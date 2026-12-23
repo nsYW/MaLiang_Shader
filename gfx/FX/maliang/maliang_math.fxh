@@ -122,21 +122,26 @@ Code
 	void MaliangHandFrame( float4x4 WorldMatrix, out float3 HoverOrigin, out float3 CamRight, out float3 WorldUp, out float3 CamFwd, out float AvgScale )
 	{
 		AvgScale = MaliangAvgScale( WorldMatrix );
+		float3x3 W3 = CastTo3x3( WorldMatrix );
+		float3 TipDir = MaliangSafeNormalize( mul( W3, float3( -1.0f, 0.0f, 0.0f ) ), float3( 0.0f, -1.0f, 0.0f ) );
+		float DownFactor = saturate( -TipDir.y );
 		#ifdef MALIANG_FINGERTIP
-			float3 AnchorLocal = float3( -2.35f, 0.0f, 0.0f );
-			float HoverFwd = 1.0f;
-			float HoverUp = 0.0f;
+			float3 AnchorLocal = float3( -2.50f, 0.20f, 0.0f );
+			float TipExtend = 0.70f;
+			float HoverFwd = 0.95f;
+			float DownDrop = 1.95f;
 		#else
-			float3 AnchorLocal = float3( -7.0f, 3.6f, 0.15f );
-			float HoverFwd = 3.2f;
-			float HoverUp = 0.8f;
+			float3 AnchorLocal = float3( -2.50f, 0.20f, 0.0f );
+			float TipExtend = 0.90f;
+			float HoverFwd = 1.15f;
+			float DownDrop = 2.55f;
 		#endif
 		float3 HandWorld = mul( WorldMatrix, float4( AnchorLocal, 1.0f ) ).xyz;
 		float3 CamToHand = CameraPosition - HandWorld;
-		CamFwd = normalize( float3( CamToHand.x, 0.0f, CamToHand.z ) + float3( 0.0f, 0.0f, -0.0001f ) );
+		CamFwd = MaliangSafeNormalize( float3( CamToHand.x, 0.0f, CamToHand.z ), float3( 0.0f, 0.0f, -1.0f ) );
 		WorldUp = float3( 0.0f, 1.0f, 0.0f );
-		CamRight = normalize( cross( WorldUp, CamFwd ) );
-		HoverOrigin = HandWorld + CamFwd * ( HoverFwd * AvgScale ) + WorldUp * ( HoverUp * AvgScale );
+		CamRight = MaliangSafeNormalize( cross( WorldUp, CamFwd ), float3( 1.0f, 0.0f, 0.0f ) );
+		HoverOrigin = HandWorld + TipDir * ( TipExtend * AvgScale ) + CamFwd * ( HoverFwd * AvgScale ) - WorldUp * ( DownDrop * DownFactor * AvgScale );
 	}
 
 	float3 MaliangToneGuard( float3 RGB, float Knee, float Ceiling, float DesatK )

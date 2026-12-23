@@ -570,9 +570,9 @@ PixelShader =
 					QiCol = lerp( QiCol, float3( 1.00f, 0.84f, 0.40f ), saturate( GoldRay * 0.78f ) );
 
 					float HeadSoft = MaliangHeadAvoidFade( Input.Tangent, 1.0f, ML_CFG_SDF_SOFTNESS );
-					float Alpha = MaliangApplyOpacity( saturate( ( Stream * 0.88f + CoreHalo * 0.50f ) * OuterFade * HeadSoft * 0.56f * lerp( 0.55f, 1.0f, ViewSoft ) ), Input.Position.xy, Input.InstanceIndex );
+					float Alpha = MaliangApplyOpacity( saturate( ( Stream * 0.88f + CoreHalo * 0.50f ) * OuterFade * HeadSoft * 0.26f * lerp( 0.55f, 1.0f, ViewSoft ) ), Input.Position.xy, Input.InstanceIndex );
 					clip( Alpha - 0.006f );
-					return MaliangPackOutput( float4( MaliangToneGuard( QiCol * 1.30f, 0.85f, 1.85f, 0.08f ), Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+					return MaliangPackOutput( float4( MaliangToneGuard( QiCol * 1.18f, 0.85f, 1.75f, 0.08f ), Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
 				#else
 					float eu = saturate( sin( Input.UV0.x * 3.14159265f ) );
 					float ev = saturate( sin( Input.UV0.y * 3.14159265f ) );

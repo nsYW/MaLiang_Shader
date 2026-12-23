@@ -939,11 +939,11 @@ PixelShader =
 					float3 LitCloud = C1.rgb * lerp( float3( 0.62f, 0.60f, 0.74f ), float3( 1.24f, 1.20f, 1.12f ), saturate( SunWrap * 0.72f + BeerPowder * 0.48f ) ) + float3( 1.00f, 0.96f, 0.86f ) * SilverEdge;
 
 					#ifdef MALIANG_MIST_RADIAL_BOOST
-						float AlphaMult = 0.42f * ML_CFG_GLOBAL_OPACITY;
+						float AlphaMult = 0.19f * ML_CFG_GLOBAL_OPACITY;
 						float Alpha = saturate( ErodedDens * PuffMask * OpacityAnim * SoftBody * AlphaMult );
 						Alpha = MaliangApplyOpacity( Alpha, Input.Position.xy, Input.InstanceIndex );
 						clip( Alpha - 0.008f );
-						float3 FinalCloud = MaliangToneGuard( LitCloud * 1.24f * ML_CFG_GLOBAL_GLOW, 0.85f, 1.85f, 0.08f );
+						float3 FinalCloud = MaliangToneGuard( LitCloud * 1.14f * ML_CFG_GLOBAL_GLOW, 0.85f, 1.75f, 0.08f );
 						return MaliangPackOutput( float4( FinalCloud, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
 					#else
 						float AlphaMult = ML_CFG_MIST_OPACITY * ML_CFG_GLOBAL_OPACITY;
