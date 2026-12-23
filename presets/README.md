@@ -2,13 +2,13 @@
 
 Ready-to-drop, zero-comment per-effect `ML_OV_*` local-override `.shader` recipes. Every file is verified by `tools/maliang.py audit`, DX11 FXC (`/O3`), and DXC SM 6.0.
 
-Drop any `.shader` straight into your mod's `gfx/FX/` folder and assign its `Effect` name in `.asset` / `.mesh` — **zero changes to global `maliang_user_config.fxh` and zero runtime overhead** (resolved at compile time via `ML_OV_*`).
+Drop any `.shader` straight into your mod's `gfx/FX/` folder (`loading_screen/gfx/FX/` for EU5) and assign its `Effect` name in `.asset` / `.mesh` — **zero changes to global `maliang_user_config.fxh` and zero runtime overhead** (resolved at compile time via `ML_OV_*`).
 
 ## Per-Effect Recipes (`presets/effects/`)
 
 | File | Effect Name(s) | Base Module | Key Local Overrides |
 | --- | --- | --- | --- |
-| `fx_sacred_fire_azure.shader` | `fx_sacred_fire_azure` | PopcornFX premul 3D flame | Faster turbulent flame + saturated chroma bloom |
+| `fx_sacred_fire_azure.shader` | `fx_sacred_fire_azure` | PopcornFX premul 3D flame | Faster turbulent flame + boosted intensity & glow |
 | `fx_plexus_constellation_tight.shader` | `fx_plexus_tight_{nodes,edges,facets}` | AE Plexus 3-pass web | Shortened `22 cm` edge / `20 cm` facet threshold, crisp `0.40` line width |
 | `fx_vortex_taiji_storm.shader` | `fx_vortex_taiji_storm` | Log-spiral vortex batch | High swirl twist (`4.6`), deeper funnel (`24 cm`), fast spin |
 | `fx_form_mandala_12fold.shader` | `fx_form_mandala_12fold` | Trapcode Form Kaleidospace | 12-fold polar symmetry, deeper displacement (`18.5`) |
@@ -23,7 +23,7 @@ Drop any `.shader` straight into your mod's `gfx/FX/` folder and assign its `Eff
 
 ```bash
 python tools/maliang.py new my_mod_jade_flame --from flame \
-  --set FLAME_SPEED=1.4 --set FLAME_INTENSITY=1.3 --set BLOOM_SATURATION=2.0 \
+  --set FLAME_SPEED=1.4 --set FLAME_INTENSITY=1.3 --set GLOBAL_GLOW=1.3 \
   -o gfx/FX/my_mod_jade_flame.shader
 
 python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.20

@@ -23,5 +23,5 @@ Effect fx_sacred_fire_azure
 	BlendState = "maliang_rt_premul"
 	RasterizerState = "maliang_no_cull"
 	DepthStencilState = "maliang_depth_ro"
-	Defines = { "MALIANG_BODY_FIRE" "MALIANG_UV1_EMBED" "ML_OV_FLAME_SPEED 1.35f" "ML_OV_FLAME_INTENSITY 1.28f" "ML_OV_GLOBAL_TURBULENCE 1.30f" "ML_OV_BLOOM_STRENGTH 1.05f" "ML_OV_BLOOM_SATURATION 2.10f" }
+	Defines = { "MALIANG_BODY_FIRE" "MALIANG_UV1_EMBED" "ML_OV_FLAME_SPEED 1.35f" "ML_OV_FLAME_INTENSITY 1.28f" "ML_OV_GLOBAL_TURBULENCE 1.30f" "ML_OV_GLOBAL_GLOW 1.30f" }
 }

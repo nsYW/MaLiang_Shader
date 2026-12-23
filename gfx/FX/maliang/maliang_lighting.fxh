@@ -272,72 +272,137 @@ PixelShader =
 			bool Valid = false;
 			float BestLum = 0.0f;
 
-			for ( int li = 0; li < 3; ++li )
-			{
-				float lt = MaliangGetPortraitLightType( li );
-				float3 lcol = Light_Color_Falloff[li].rgb;
-				float colSum = lcol.r + lcol.g + lcol.b;
-				if ( colSum <= 0.005f || colSum >= 120.0f )
+			#if defined( MALIANG_COURT_PBR ) && !defined( MALIANG_ENGINE_VIC3 ) && !defined( MALIANG_ENGINE_EU5 )
+				int MaxCourtL = min( CourtCurrentLightCount, 12 );
+				for ( int ci = 0; ci < MaxCourtL; ++ci )
 				{
-					continue;
-				}
-				float LightShadow = ( Light_InnerCone_OuterCone_AffectedByShadows[li].z > 0.5f ) ? SunLP._ShadowTerm : 1.0f;
-				float3 LDir = vec3( 0.0f );
-				float3 LInt = vec3( 0.0f );
-				bool Active = false;
-
-				if ( abs( lt - 1.0f ) < 0.01f )
-				{
-					float3 RawDir = MaliangGetPortraitLightDir( li );
-					float dlen = length( RawDir );
-					if ( abs( dlen - 1.0f ) < 0.06f )
+					float clt = CourtLight_Direction_Type[ci].w;
+					float3 LDir = vec3( 0.0f );
+					float3 LInt = vec3( 0.0f );
+					bool Active = false;
+					if ( abs( clt - 1.0f ) < 0.5f )
+					{
+						LDir = MaliangSafeNormalize( -CourtLight_Direction_Type[ci].xyz, float3( 0.0f, 1.0f, 0.0f ) );
+						LInt = CourtLight_Color_Intensity[ci].rgb;
+						Active = ( ( LInt.r + LInt.g + LInt.b ) > 0.001f );
+					}
+					else if ( clt >= 1.5f && clt <= 5.5f )
+					{
+						float3 PosToL = CourtLight_Position_Radius[ci].xyz - S.WorldPos;
+						float DistSq = max( dot( PosToL, PosToL ), 0.001f );
+						float Dist = sqrt( DistSq );
+						LDir = PosToL / Dist;
+						float Rad = max( CourtLight_Position_Radius[ci].w, 1.0f );
+						float sF = 1.0f - smoothstep( 0.0f, Rad, Dist );
+						float Atten = ( sF * sF ) / DistSq;
+						if ( abs( clt - 2.0f ) < 0.5f )
+						{
+							float3 SpotDir = MaliangSafeNormalize( CourtLight_Direction_Type[ci].xyz, float3( 0.0f, -1.0f, 0.0f ) );
+							float InAng = saturate( CourtLight_InnerCone_OuterCone_ShadowToUse[ci].x ) * 1.5707963f;
+							float OutAng = saturate( CourtLight_InnerCone_OuterCone_ShadowToUse[ci].y ) * 1.5707963f;
+							float CosI = cos( InAng );
+							float CosO = cos( OutAng );
+							float AngScale = 1.0f / max( 0.001f, CosI - CosO );
+							float AngAtt = saturate( dot( LDir, -SpotDir ) * AngScale - CosO * AngScale );
+							Atten *= AngAtt * AngAtt;
+						}
+						float Scale = ( clt > 3.5f ) ? ( ( abs( clt - 4.0f ) < 0.5f ) ? ( saturate( dot( -LDir, MaliangSafeNormalize( CourtLight_Direction_Type[ci].xyz, float3( 0.0f, -1.0f, 0.0f ) ) ) ) * 220.0f ) : 120.0f ) : 1000.0f;
+						LInt = CourtLight_Color_Intensity[ci].xyz * CourtLight_Color_Intensity[ci].w * ( Scale * Atten );
+						Active = ( ( LInt.r + LInt.g + LInt.b ) > 0.001f );
+					}
+					if ( Active )
 					{
 						Valid = true;
-						Active = true;
-						LDir = -RawDir / dlen;
-						LInt = lcol;
+						MaliangAccumOneLight( S, LDir, LInt, 1.0f, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+						float LumC = LInt.r + LInt.g + LInt.b;
+						if ( LumC > BestLum )
+						{
+							BestLum = LumC;
+							KeyDir = LDir;
+							KeyCol = LInt;
+						}
 					}
 				}
-				else if ( ( abs( lt - 2.0f ) < 0.01f || abs( lt - 3.0f ) < 0.01f ) && Light_Position_Radius[li].w > 2.0f )
+			#else
+				for ( int li = 0; li < 3; ++li )
 				{
-					Valid = true;
-					float3 PosToLight = Light_Position_Radius[li].xyz - S.WorldPos;
-					float DistSq = max( dot( PosToLight, PosToLight ), 1e-6f );
-					float InvDist = 1.0f / sqrt( DistSq );
-					float Dist = DistSq * InvDist;
-					LDir = PosToLight * InvDist;
-					float Atten = CalcLightFalloff( Light_Position_Radius[li].w, Dist, Light_Color_Falloff[li].w );
-					if ( abs( lt - 2.0f ) < 0.01f )
+					float lt = MaliangGetPortraitLightType( li );
+					float3 lcol = Light_Color_Falloff[li].rgb;
+					float colSum = lcol.r + lcol.g + lcol.b;
+					if ( colSum <= 0.005f || colSum >= 120.0f )
 					{
-						float PdotL = dot( -LDir, MaliangGetPortraitLightDir( li ) );
-						float OuterC = Light_InnerCone_OuterCone_AffectedByShadows[li].y;
-						float InnerC = max( Light_InnerCone_OuterCone_AffectedByShadows[li].x, OuterC + 1e-4f );
-						Atten *= smoothstep( OuterC, InnerC, PdotL );
+						continue;
 					}
-					if ( Atten > 0.0f )
-					{
-						Active = true;
-						LInt = lcol * Atten;
-					}
-				}
+					float LightShadow = ( Light_InnerCone_OuterCone_AffectedByShadows[li].z > 0.5f ) ? SunLP._ShadowTerm : 1.0f;
+					float3 LDir = vec3( 0.0f );
+					float3 LInt = vec3( 0.0f );
+					bool Active = false;
 
-				if ( Active )
-				{
-					MaliangAccumOneLight( S, LDir, LInt, LightShadow, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
-					if ( colSum > BestLum )
+					if ( abs( lt - 1.0f ) < 0.01f )
 					{
-						BestLum = colSum;
-						KeyDir = LDir;
-						KeyCol = LInt;
+						float3 RawDir = MaliangGetPortraitLightDir( li );
+						float dlen = length( RawDir );
+						if ( abs( dlen - 1.0f ) < 0.06f )
+						{
+							Valid = true;
+							Active = true;
+							LDir = -RawDir / dlen;
+							LInt = lcol;
+						}
+					}
+					else if ( ( abs( lt - 2.0f ) < 0.01f || abs( lt - 3.0f ) < 0.01f ) && Light_Position_Radius[li].w > 2.0f )
+					{
+						Valid = true;
+						float3 PosToLight = Light_Position_Radius[li].xyz - S.WorldPos;
+						float DistSq = max( dot( PosToLight, PosToLight ), 1e-6f );
+						float InvDist = 1.0f / sqrt( DistSq );
+						float Dist = DistSq * InvDist;
+						LDir = PosToLight * InvDist;
+						float Atten = CalcLightFalloff( Light_Position_Radius[li].w, Dist, Light_Color_Falloff[li].w );
+						if ( abs( lt - 2.0f ) < 0.01f )
+						{
+							float PdotL = dot( -LDir, MaliangGetPortraitLightDir( li ) );
+							float OuterC = Light_InnerCone_OuterCone_AffectedByShadows[li].y;
+							float InnerC = max( Light_InnerCone_OuterCone_AffectedByShadows[li].x, OuterC + 1e-4f );
+							Atten *= smoothstep( OuterC, InnerC, PdotL );
+						}
+						if ( Atten > 0.0f )
+						{
+							Active = true;
+							LInt = lcol * Atten;
+						}
+					}
+
+					if ( Active )
+					{
+						MaliangAccumOneLight( S, LDir, LInt, LightShadow, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+						if ( colSum > BestLum )
+						{
+							BestLum = colSum;
+							KeyDir = LDir;
+							KeyCol = LInt;
+						}
 					}
 				}
-			}
+			#endif
 
 			if ( !Valid )
 			{
-				MaliangAccumOneLight( S, SunLP._ToLightDir, SunLP._LightIntensity, SunLP._ShadowTerm, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
-				KeyDir = SunLP._ToLightDir;
-				KeyCol = SunLP._LightIntensity;
+				float SunSum = SunLP._LightIntensity.r + SunLP._LightIntensity.g + SunLP._LightIntensity.b;
+				if ( SunSum > 0.05f )
+				{
+					MaliangAccumOneLight( S, SunLP._ToLightDir, SunLP._LightIntensity, SunLP._ShadowTerm, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+					KeyDir = SunLP._ToLightDir;
+					KeyCol = SunLP._LightIntensity;
+				}
+				else
+				{
+					float3 VirtualDir = normalize( float3( -0.45f, 0.72f, 0.52f ) );
+					float3 VirtualCol = ( max( DiffIBL, vec3( 0.0f ) ) * 2.20f + float3( 0.24f, 0.20f, 0.16f ) ) * ( 0.65f + 0.55f * clamp( ML_CFG_COURT_AMBIENT_LIFT, 0.0f, 2.5f ) );
+					MaliangAccumOneLight( S, VirtualDir, VirtualCol, 1.0f, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+					KeyDir = VirtualDir;
+					KeyCol = VirtualCol;
+				}
 			}
 
 			if ( SssStrength > 0.01f && SssThickness > 0.01f )

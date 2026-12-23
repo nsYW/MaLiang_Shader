@@ -423,9 +423,10 @@ PixelShader =
 						float3 CoatLobe = MaliangEvalClearcoat( S, Normal, KeyDir, KeyCol, LP, 0.18f, CourtCoatM * 0.45f, CoatAtten );
 						Color = Color * CoatAtten + CoatLobe;
 					}
+					MaliangCoreCourtRelight( Normal, V, Mat._DiffuseColor, Roughness, Metalness, DiffuseIBL, ML_CFG_COURT_AMBIENT_LIFT, Color );
 					float CourtHover = saturate( MaliangGetUserData( Input.InstanceIndex, 0 ).r );
 					Color += Color * ( CourtHover * 0.35f );
-					SsaoTint = Diffuse.rgb * ( 0.08f * ( 1.0f - Metalness * 0.5f ) );
+					SsaoTint = MaliangCoreCourtSSAOColor( Diffuse.rgb, ML_CFG_COURT_AMBIENT_LIFT );
 				#endif
 
 				#ifdef MALIANG_MYTHIC_SCALE
@@ -459,7 +460,11 @@ PixelShader =
 					SsaoTint = Diffuse.rgb * ( 0.12f * FurStrandMask );
 				#endif
 
-				Color = MaliangToneGuard( Color, ML_CFG_TONEGUARD_KNEE, ML_CFG_TONEGUARD_CEIL, 0.0f );
+				#ifdef MALIANG_COURT_PBR
+					Color = MaliangToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 2.80f, ML_CFG_TONEGUARD_CEIL + 7.20f, 0.0f );
+				#else
+					Color = MaliangToneGuard( Color, ML_CFG_TONEGUARD_KNEE, ML_CFG_TONEGUARD_CEIL, 0.0f );
+				#endif
 				return MaliangPackOutput( float4( Color, OpacAlpha ), float4( SsaoTint, 1.0f ) );
 			}
 		]]

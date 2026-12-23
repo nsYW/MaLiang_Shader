@@ -18,6 +18,27 @@
 
 ---
 
+## 引擎实机效果展示
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/QQ_2026-12-23_19-10-39.png" width="100%" alt="AE Plexus 3D 星网、触地 Aux 爆星火花与丝绸玉佩 PBR" /><br/>
+      <sub><b>AE Plexus 3D 星网 + 触地 Aux 火花 + 丝绸/玉佩 PBR</b><br/>实时距离连线星核、解析弹跳触地爆星、Charlie 丝绒光泽与玉佩通透质感</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/QQ_2026-12-23_19-11-00.png" width="100%" alt="环绕竹简、自发光篆书符文与色度门控流彩泛光" /><br/>
+      <sub><b>悬浮环绕竹简 + 发光篆文 + 色度门控流彩泛光</b><br/>高饱和古字流彩晕染，同时自动抑制白领与皮肤高光过曝</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/%E5%A5%B3%E5%A8%B2.png" width="100%" alt="神话鳞甲薄膜干涉、八卦光环涡流、神瞳与贴体 SDF 仙雾" /><br/>
+      <sub><b>神话鳞甲 + 八卦涡流光环 + 神瞳 + 贴体 SDF 仙雾</b><br/>Airy 薄膜干涉蛇鳞、自发光神瞳、层叠涡流光轮与解析人体 SDF 柔化云气</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## 为什么做马良
 
 Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设施：没有 Compute Shader，没有持久化粒子缓冲，皮肤靠假自发光硬凑通透感，毛发透明裁剪满屏锯齿，大地图 `pdxmesh.shader` 单像素烧掉 **1,759 个指令槽**，普通加法泛光一开就把白领子和白胡子炸成雪盲。
@@ -49,18 +70,21 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 - **PopcornFX 级单 Pass 预乘火焰与焦烟**：采用预乘混合（`maliang_rt_premul`: `ONE / INV_SRC_ALPHA`），单次绘制同时输出底部炽烈黑体火焰（加法发光）与顶部深炭黑烟（Alpha 遮蔽），叠加双倍频无散 Beltrami 3D 旋度卷曲，像素开销仅 **181–201 槽 / 4–5 临时寄存器**。
 - **解析人体 SDF 软粒子**：用程序化躯干胶囊 + 头部球体距离场对云雾、飘带做平滑淡出，环绕人物不穿模、不糊脸。
 
-### 4. 双轨解耦架构与色度门控流彩泛光
-- **Track A（`gfx/FX/`，100% 零原版覆写本体）**：仅含 `maliang.shader`（110 套 Effect）+ `maliang_map.shader`（6 套 CK3 大地图 Effect）+ `maliang/*.fxh` 与 2 张 LUT。不触碰任何原版着色器，CK3/Vic3/EU5 大版本更新零风险，与任意大型架空 Mod 零冲突。
-- **Track B（`optional_ck3_patches/`，完全独立的 CK3 原版覆写扩展包）**：拆分为 `B1_portrait_court`、`B2_map_fast_pbr`、`B3_water_optics`、`B4_chromatic_bloom` 四个独立目录，通过 `tools/maliang_optional_patches.ps1` 按需装卸或单独打成子 Mod 避险：
+### 4. 双轨解耦架构与跨引擎实时原版补丁器
+- **Track A（`gfx/FX/`，100% 零原版覆写本体）**：仅含 `maliang.shader`（113 套 Effect）+ `maliang_map.shader`（6 套 CK3 大地图 Effect）+ `maliang/*.fxh` 与 2 张 LUT。不触碰任何原版着色器，CK3/Vic3/EU5 大版本更新零风险，与任意大型架空 Mod 零冲突。
+- **Track B（`tools/maliang_patcher.py`，零副本跨引擎实时原版补丁器）**：仓库不再堆放易过时的原版 `.shader` 静态副本；通过 `python tools/maliang.py patches` 直接读取本机 Steam 游戏原版着色器（自动探测或 `--game-dir` 指定），自动去注释并以严格单点锚校验按需注入马良挂钩，同时支持 **CK3 / Vic3 / EU5** 三款游戏：
+  - **CK3（`B1`–`B4`，7 个文件）**：肖像/朝堂（`B1`）、大地图 Fast-PBR 提帧（`B2`）、水体/河流光学（`B3`）、色度门控流彩泛光（`B4`）。
+  - **Victoria 3（`B1` / `B3` / `B4`，5 个文件）**：肖像（`B1`）、水体/河流光学（`B3`）、流彩泛光（`B4`）。
+  - **Europa Universalis V（`B1` / `B3` / `B4`，5 个文件）**：肖像含纹章（`B1` → `loading_screen/gfx/FX/`）、GBuffer 水体/河流光学（冰面/雪地/平面地图混合前注入，`B3` → `main_menu/gfx/FX/`）、流彩泛光（`B4` → `loading_screen/gfx/FX/`）。
   - **色度门控流彩泛光（`B4`）**：只对高饱和度自发光特效（`max - min` 达标）施放流彩光晕，自动过滤低饱和度白领、白须与高光皮肤。
-  - **大地图 Fast-PBR 提帧（`B2`，`ML_CFG_VANILLA_MAP_FAST_PBR = 1`）**：将 `pdxmesh.shader` 贴地建筑像素指令槽从 **1,759 压至 887**（`-49.6%`），`sincos` 从 **85 次压至 27 次**（`-68%`），保留冬雪与 PBR 质感。
+  - **大地图 Fast-PBR 提帧（`B2`，仅 CK3，`ML_CFG_VANILLA_MAP_FAST_PBR = 1`）**：将 `pdxmesh.shader` 贴地建筑像素指令槽从 **1,759 压至 887**（`-49.6%`），`sincos` 从 **85 次压至 27 次**（`-68%`），保留冬雪与 PBR 质感。
 
 ### 5. 跨游平台隔离、局部覆写与零依赖 CLI 预设工作流
 - 全部引擎差异（时间变量 `GuiTime` / `GlobalTime` / `_GCGlobalTime`、CB5 对齐、`LightDirT`、采样器索引、VS/PS `DiffuseMap`）集中收口在 `maliang_platform.fxh`，其余 14 个核心模块不动一行即可跨 CK3 / Vic3 / EU5 复用。
-- **双层参数体系（全局 `ML_CFG_*` + 单特效局部覆写 `ML_OV_*`）**：108 项数值参数全部由 `#ifdef ML_OV_*` 包裹，可在独立 `.shader` 的 `Defines` 中针对单个特效覆写任意参数，编译期折叠、**零运行时分支开销**，互不干扰全局默认值。
+- **双层参数体系（全局 `ML_CFG_*` + 单特效局部覆写 `ML_OV_*`）**：109 项活跃参数（其中 108 项数值参数由 `#ifdef ML_OV_*` 包裹），可在独立 `.shader` 的 `Defines` 中针对单个特效覆写任意参数，编译期折叠、**零运行时分支开销**，互不干扰全局默认值。
 - **AviUtl 93 风格空间动效基元**：内置 `GetColor-V2R`（VS `PdxTex2DLod0` 图色驱动 3D 立体粒子浮雕）、3 次贝塞尔 3D 样条轨迹与级联延迟（`DelayMove`），以及 `MultiSlicer_P` 切片弹出 + 轴向 `Twist` 扭转。
-- **编译器双门禁实测**：DX11 `fxc.exe /O3` **248 / 248 全过**（0 报错、0 注释、108/108 参数全活）；微软 **DXC (`vs_6_0` / `ps_6_0`)** Track A + EU5 + `ML_OV_*` 全过；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
-- **纯代码特效配方库 + 零依赖 CLI（`presets/effects/` + `tools/maliang.py`）**：摒弃失真的网页 2D 假预览，直接提供 10 套开箱即用的 `ML_OV_*` 单特效 `.shader` 配方，以及纯 Python 3 标准库命令行工具（`list` / `new` / `config` / `install` / `audit`），配合游戏内 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
+- **编译器双门禁实测**：DX11 `fxc.exe /O3` Track A **248 / 248** + CK3/Vic3 实时 Track B **33 / 33 全过**（0 报错、0 注释、109/109 参数全活）；微软 **DXC (`vs_6_0` / `ps_6_0`)** Track A EU5 **42 / 42** + EU5 实时 Track B **10 / 10 全过**；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
+- **纯代码特效配方库 + 零依赖 CLI（`presets/effects/` + `tools/maliang.py`）**：摒弃失真的网页 2D 假预览，直接提供 10 套开箱即用的 `ML_OV_*` 单特效 `.shader` 配方，以及纯 Python 3 标准库命令行工具（`list` / `new` / `config` / `install` / `patches` / `audit`），配合游戏内 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
 
 ---
 
@@ -81,23 +105,25 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 
 ## 快速上手
 
-1. 一行命令为 **CK3 / Vic3 / EU5** 安装 Track A（零原版覆写本体），或手动复制 `gfx/FX/`：
+1. 一行命令为 **CK3 / Vic3 / EU5** 安装 Track A（零原版覆写本体；`--engine eu5` 会自动安装到 `<mod>/loading_screen/gfx/FX/` 并把 `DepthBias` 调整为 `500`）：
    ```bash
    python tools/maliang.py install --mod "你的Mod路径" --engine ck3
    ```
-2. *（可选，仅 CK3）* 根目录 `gfx/FX/` 已默认做到 **零原版覆写**。如需额外启用原版肖像/朝堂（`B1`）、大地图提帧（`B2`）、水体光学（`B3`）或流彩泛光（`B4`），可按需从 `optional_ck3_patches/` 安装到独立子 Mod：
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Action install -Modules B1,B2,B3,B4 -TargetModDir "你的CK3子Mod路径"
+2. *（可选，支持 CK3 / Victoria 3 / EU5）* 根目录 `gfx/FX/` 已默认做到 **零原版覆写**。如需额外启用原版肖像/朝堂（`B1`）、CK3 大地图提帧（`B2`）、水体光学（`B3`）或流彩泛光（`B4`），可直接从本机游戏目录实时生成零注释补丁安装到主 Mod 或独立子 Mod（自动探测 Steam 库，或通过 `--game-dir` 手动指定）：
+   ```bash
+   python tools/maliang.py patches install --engine ck3  --modules B1,B2,B3,B4 --mod "你的CK3子Mod路径"
+   python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4    --mod "你的Vic3子Mod路径"
+   python tools/maliang.py patches install --engine eu5  --modules B1,B3,B4    --mod "你的EU5子Mod路径"
    ```
 3. 在 `.asset` 或 `.mesh` 材质中指定内置 Effect（如 `shader = "maliang_silk"`、`shader = "maliang_vfx_plexus_astral_nodes"`），或直接拖入 [presets/effects/](presets/README.md) 中的现成配方。
 4. 用 `tools/maliang.py` 生成单特效局部覆写 `.shader` 或修改全局参数，随后在游戏控制台输入 `reloadfx all` 实时热重载：
    ```bash
-   python tools/maliang.py new my_azure_flame --from flame --set FLAME_SPEED=1.4 --set BLOOM_SATURATION=2.1 -o gfx/FX/my_azure_flame.shader
+   python tools/maliang.py new my_azure_flame --from flame --set FLAME_SPEED=1.4 --set GLOBAL_GLOW=1.3 -o gfx/FX/my_azure_flame.shader
    python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.20
    python tools/maliang.py audit
    ```
 
-**Victoria 3** 与 **Europa Universalis V（DX12 / Vulkan）** 接入只需在 `maliang.py install` 中指定 `--engine vic3` / `--engine eu5`（或手动替换 `docs/platform_templates/maliang_platform_{vic3,eu5}.fxh`），详见 [docs/MANUAL_CN.md](docs/MANUAL_CN.md)。
+**Victoria 3** 与 **Europa Universalis V（DX12 / Vulkan）** 的生命周期目录结构（`loading_screen/` + `main_menu/`）与完整移植细节见 [docs/MANUAL_CN.md](docs/MANUAL_CN.md)。
 
 ---
 

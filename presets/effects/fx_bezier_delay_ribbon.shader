@@ -23,5 +23,5 @@ Effect fx_bezier_delay_ribbon
 	BlendState = "maliang_rt_opaque"
 	RasterizerState = "maliang_back_cull"
 	DepthStencilState = "maliang_depth_rw"
-	Defines = { "MALIANG_BEZIER_PATH" "MALIANG_UV1_EMBED" "ML_OV_BEZIER_P1 0.08f" "ML_OV_BEZIER_P2 0.96f" "ML_OV_DELAY_STEP 0.24f" "ML_OV_GLOBAL_SPEED 1.15f" }
+	Defines = { "MALIANG_BEZIER_PATH" "MALIANG_UV1_EMBED" "ML_OV_BEZIER_P1 0.08f" "ML_OV_BEZIER_P2 0.96f" "ML_OV_DELAY_STEP 0.24f" }
 }

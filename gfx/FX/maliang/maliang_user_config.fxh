@@ -127,6 +127,11 @@ Code
 	#else
 		static const float ML_CFG_VANILLA_TONEGUARD     = 1.00f;
 	#endif
+	#ifdef ML_OV_COURT_AMBIENT_LIFT
+		static const float ML_CFG_COURT_AMBIENT_LIFT    = ML_OV_COURT_AMBIENT_LIFT;
+	#else
+		static const float ML_CFG_COURT_AMBIENT_LIFT    = 1.00f;
+	#endif
 	#ifdef ML_OV_WATER_DEPTH_OPTICS
 		static const float ML_CFG_WATER_DEPTH_OPTICS    = ML_OV_WATER_DEPTH_OPTICS;
 	#else
@@ -345,22 +350,22 @@ Code
 	#ifdef ML_OV_BLOOM_STRENGTH
 		static const float ML_CFG_BLOOM_STRENGTH        = ML_OV_BLOOM_STRENGTH;
 	#else
-		static const float ML_CFG_BLOOM_STRENGTH        = 0.85f;
+		static const float ML_CFG_BLOOM_STRENGTH        = 0.58f;
 	#endif
 	#ifdef ML_OV_BLOOM_THRESHOLD
 		static const float ML_CFG_BLOOM_THRESHOLD       = ML_OV_BLOOM_THRESHOLD;
 	#else
-		static const float ML_CFG_BLOOM_THRESHOLD       = 0.72f;
+		static const float ML_CFG_BLOOM_THRESHOLD       = 0.88f;
 	#endif
 	#ifdef ML_OV_BLOOM_SATURATION
 		static const float ML_CFG_BLOOM_SATURATION      = ML_OV_BLOOM_SATURATION;
 	#else
-		static const float ML_CFG_BLOOM_SATURATION      = 1.85f;
+		static const float ML_CFG_BLOOM_SATURATION      = 1.42f;
 	#endif
 	#ifdef ML_OV_BLOOM_CHROMA_GATE
 		static const float ML_CFG_BLOOM_CHROMA_GATE     = ML_OV_BLOOM_CHROMA_GATE;
 	#else
-		static const float ML_CFG_BLOOM_CHROMA_GATE     = 0.78f;
+		static const float ML_CFG_BLOOM_CHROMA_GATE     = 0.86f;
 	#endif
 	#ifdef ML_OV_BLOOM_RADIUS
 		static const float ML_CFG_BLOOM_RADIUS          = ML_OV_BLOOM_RADIUS;
@@ -370,7 +375,7 @@ Code
 	#ifdef ML_OV_BLOOM_ANAMORPHIC
 		static const float ML_CFG_BLOOM_ANAMORPHIC      = ML_OV_BLOOM_ANAMORPHIC;
 	#else
-		static const float ML_CFG_BLOOM_ANAMORPHIC      = 0.22f;
+		static const float ML_CFG_BLOOM_ANAMORPHIC      = 0.12f;
 	#endif
 	#ifdef ML_OV_PLEXUS_LINE_DIST
 		static const float ML_CFG_PLEXUS_LINE_DIST      = ML_OV_PLEXUS_LINE_DIST;

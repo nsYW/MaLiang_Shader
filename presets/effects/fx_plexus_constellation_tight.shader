@@ -23,7 +23,7 @@ Effect fx_plexus_tight_nodes
 	BlendState = "maliang_rt_additive"
 	RasterizerState = "maliang_no_cull"
 	DepthStencilState = "maliang_depth_ro"
-	Defines = { "ML_OV_PLEXUS_LINE_DIST 22.00f" "ML_OV_PHYS_TURB_AMP 9.50f" "ML_OV_GLOBAL_GLOW 1.18f" }
+	Defines = { "ML_OV_PHYS_TURB_AMP 9.50f" "ML_OV_GLOBAL_GLOW 1.18f" }
 }
 
 Effect fx_plexus_tight_edges

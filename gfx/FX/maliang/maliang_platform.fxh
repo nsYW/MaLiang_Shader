@@ -210,6 +210,22 @@ ConstantBuffer( 5 )
 	float  HasPropertiesMapOverride;
 };
 
+ConstantBuffer( SceneLightConstants )
+{
+	float4 CourtLight_Color_Intensity[20];
+	float4 CourtLight_Position_Radius[20];
+	float4 CourtLight_Direction_Type[20];
+	float4 CourtLight_InnerCone_OuterCone_ShadowToUse[20];
+	int    CourtCurrentLightCount;
+	float  CourtEmissiveStrength;
+	float  CourtGemCubeStrength;
+	float  CourtSecondaryShadowStrength;
+	float  CourtShadowDepthFactor;
+	float  CourtPad1;
+	float  CourtPad2;
+	float  CourtPad3;
+};
+
 Code
 [[
 	float MaliangTime()

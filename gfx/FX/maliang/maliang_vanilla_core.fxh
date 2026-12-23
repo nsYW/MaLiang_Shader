@@ -314,5 +314,45 @@ PixelShader =
 				WaterRGB += float3( 1.00f, 0.94f, 0.82f ) * ( Glint * 0.40f * gs );
 			}
 		}
+
+		void MaliangCoreCourtRelight(
+			float3 N,
+			float3 V,
+			float3 DiffuseRGB,
+			float  Roughness,
+			float  Metalness,
+			float3 DiffIBL,
+			float  Strength,
+			inout float3 Color )
+		{
+			float s = clamp( Strength, 0.0f, 3.0f );
+			if ( s <= 0.005f )
+			{
+				return;
+			}
+			float3 CleanCol = max( Color, vec3( 0.0f ) );
+			float Lum = dot( CleanCol, float3( 0.2126f, 0.7152f, 0.0722f ) );
+			float DarkW = 1.0f / ( 1.0f + Lum * 2.2f );
+			float UpBounce = saturate( -N.y * 0.5f + 0.5f );
+			float3 BounceEnv = lerp( float3( 0.055f, 0.050f, 0.046f ), float3( 0.095f, 0.075f, 0.058f ), UpBounce );
+			float3 SafeAlbedo = max( max( DiffuseRGB, vec3( 0.0f ) ), float3( 0.024f, 0.022f, 0.020f ) * saturate( 1.0f - Metalness ) );
+			float NdotV = saturate( dot( N, V ) );
+			float g = 1.0f - NdotV;
+			float Grazing = g * g * ( 0.35f + 0.65f * g );
+			float Dielectric = saturate( 1.0f - Metalness * 2.5f );
+			float3 SheenAlbedo = lerp( SafeAlbedo, float3( 0.18f, 0.16f, 0.14f ), 0.32f * saturate( Roughness ) );
+			float3 MicroSheen = ( max( DiffIBL, vec3( 0.0f ) ) * 0.45f + BounceEnv * 0.14f ) * SheenAlbedo * ( Grazing * Dielectric );
+			Color = CleanCol * ( 1.0f + 0.32f * s * DarkW )
+				+ max( DiffIBL, vec3( 0.0f ) ) * ( 0.90f * s )
+				+ BounceEnv * SafeAlbedo * ( 0.85f * s * DarkW )
+				+ MicroSheen * s;
+		}
+
+		float3 MaliangCoreCourtSSAOColor( float3 DiffuseRGB, float Strength )
+		{
+			float s = saturate( Strength * 0.75f );
+			float3 BounceTint = saturate( max( DiffuseRGB, vec3( 0.0f ) ) * 0.48f + float3( 0.12f, 0.10f, 0.085f ) );
+			return lerp( vec3( 0.0f ), BounceTint, s );
+		}
 	]]
 }

@@ -18,6 +18,27 @@
 
 ---
 
+## In-Engine Showcase
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/QQ_2026-12-23_19-10-39.png" width="100%" alt="AE Plexus 3D Web, Aux Bounce Sparks &amp; Silk/Jade PBR" /><br/>
+      <sub><b>AE Plexus 3D Web + Aux Bounce Sparks + Silk &amp; Jade PBR</b><br/>Stateless distance-gated nodes/edges, analytic floor impact sparks, and Charlie sheen silk</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/QQ_2026-12-23_19-11-00.png" width="100%" alt="Orbiting Bamboo Slips &amp; Chroma-Gated Glyph Bloom" /><br/>
+      <sub><b>Orbiting Relics + Emissive Runes + Chroma-Gated Bloom</b><br/>Vivid colored glyph glow with white collars &amp; skin protected from flashbang blowout</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/%E5%A5%B3%E5%A8%B2.png" width="100%" alt="Mythic Scales, Bagua Halo Vortex, Eye VFX &amp; Body-SDF Mist" /><br/>
+      <sub><b>Mythic Scales + Bagua Halo + Eye VFX + Body-SDF Mist</b><br/>Airy thin-film iridescence, glowing eyes, layered vortex aura, and soft portrait-SDF mist</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Why MaLiang Exists
 
 Clausewitz portrait and accessory shaders were never built for custom physics, procedural VFX, or layered material optics. There are no Compute Shaders in portrait passes, no persistent particle buffers, and vanilla `pdxmesh.shader` burns **1,759 PS instruction slots** on map assets while vanilla portraits fake skin scattering with flat emissive tints and clip alpha beards into jagged stairs.
@@ -49,19 +70,22 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 - **PopcornFX-Style Single-Pass Fire-to-Smoke**: Uses premultiplied alpha (`BlendState maliang_rt_premul`: `ONE / INV_SRC_ALPHA`) so one draw pass outputs additive glowing blackbody flames at the base and alpha-blended dark charcoal smoke at the tips, deformed by 2-octave divergence-free Beltrami 3D curl fields (`181–201` PS slots, 4–5 temp registers).
 - **Analytic Portrait Body+Head SDF**: Soft-fades mist and ribbons against a procedural torso capsule + head sphere so VFX wrap around characters without hard clipping planes.
 
-### 4. Dual-Track Zero-Conflict Architecture & Chroma-Gated Bloom
-- **Track A (`gfx/FX/`, Zero Vanilla Conflict)**: `maliang.shader` (110 Effects) + `maliang_map.shader` (6 CK3 map Effects) + `maliang/*.fxh`. Ships with **zero vanilla shader overrides** so it stays safe across Paradox DLC updates and total conversions.
-- **Track B (`optional_ck3_patches/`, Decoupled Optional CK3 Overrides)**: Split into 4 independent pick-and-choose modules (`B1_portrait_court`, `B2_map_fast_pbr`, `B3_water_optics`, `B4_chromatic_bloom`) managed via `tools/maliang_optional_patches.ps1` — drop high-churn B1–B3 into a separate submod or skip them entirely on new CK3 patches:
+### 4. Dual-Track Zero-Conflict Architecture & Cross-Engine Live Patcher
+- **Track A (`gfx/FX/`, Zero Vanilla Conflict)**: `maliang.shader` (113 Effects) + `maliang_map.shader` (6 CK3 map Effects) + `maliang/*.fxh`. Ships with **zero vanilla shader overrides** so it stays safe across Paradox DLC updates and total conversions.
+- **Track B (`tools/maliang_patcher.py`, Zero-Copy Cross-Engine Live Vanilla Patcher)**: Instead of bundling stale static vanilla `.shader` copies, `python tools/maliang.py patches` reads your local Steam installation (CK3, Victoria 3, or EU5), strips comments, and injects zero-comment MaLiang hooks on the fly with strict anchor verification into any target mod or optional submod:
+  - **CK3 (`B1`–`B4`, 7 shaders)**: Portrait & Royal Court (`B1`), Map Fast-PBR (`B2`), Water/River Optics (`B3`), and Chromatic Bloom (`B4`).
+  - **Victoria 3 (`B1`, `B3`, `B4`, 5 shaders)**: Portrait (`B1`), Water/River Optics (`B3`), and Chromatic Bloom (`B4`).
+  - **Europa Universalis V (`B1`, `B3`, `B4`, 5 shaders)**: Portrait incl. CoA (`B1` → `loading_screen/gfx/FX/`), GBuffer Water/River Optics pre-ice/snow/flatmap (`B3` → `main_menu/gfx/FX/`), and Chromatic Bloom (`B4` → `loading_screen/gfx/FX/`).
   - **Chroma-Gated Portrait Bloom (`B4`)**: Extracts saturated emissive VFX (`max(RGB) - min(RGB)`) while automatically gating out achromatic whites — vivid colored glow without turning white collars, beards, or skin into flashbangs.
-  - **Map Fast-PBR (`B2`, `ML_CFG_VANILLA_MAP_FAST_PBR = 1`)**: Cuts `pdxmesh.shader` `snap_to_terrain` pixel shader cost in half while keeping winter snow and PBR shading.
+  - **Map Fast-PBR (`B2`, CK3 only, `ML_CFG_VANILLA_MAP_FAST_PBR = 1`)**: Cuts `pdxmesh.shader` `snap_to_terrain` pixel shader cost in half while keeping winter snow and PBR shading.
 
 ### 5. Cross-Engine Isolation, Per-Effect Overrides &amp; Zero-Dependency CLI
 - All Clausewitz/Jomini bindings (time uniform, CB5 layout, `LightDirT`, `VS_OUTPUT_PDXMESHPORTRAIT`, LUT slots, VS/PS `DiffuseMap`) live solely inside `maliang_platform.fxh`.
 - **Two-Layer Configuration (`ML_CFG_*` + `ML_OV_*`)**: Every numeric knob in `maliang_user_config.fxh` is wrapped in `#ifdef ML_OV_*`, allowing per-Effect compile-time overrides inside standalone `.shader` files with **zero runtime cost** and zero modification to global defaults.
 - **AviUtl 93 Motion Primitives**: Built-in `GetColor-V2R` (`VS_maliang_getcolor` sampling `DiffuseMap` at LOD0 for 3D image-driven particle relief), 3D cubic-Bezier spline paths + staggered `DelayMove`, and `MultiSlicer_P` + axial `Twist` deformation.
-- Verified with **FXC (`/O3` SM 5.0)**: `248 / 248` shader permutations passing (`0` errors, `0` comments, `108 / 108` live knobs).
-- Verified with **Microsoft DXC (`vs_6_0` / `ps_6_0`)**: Track A + EU5 + `ML_OV_*` permutations passing cleanly for DX12 & Vulkan; zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt` for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
-- **Pure-Code Effect Presets + CLI (`presets/effects/` + `tools/maliang.py`)**: 10 ready-to-drop per-effect `ML_OV_*` `.shader` recipes and a zero-dependency Python 3 CLI (`list`, `new`, `config`, `install`, `audit`) paired with native in-game `reloadfx all` hot-reload — WYSIWYG directly inside the real engine instead of a fake 2D browser preview.
+- Verified with **FXC (`/O3` SM 5.0)**: `248 / 248` Track A permutations + `33 / 33` CK3 & Victoria 3 live-patched Track B permutations passing (`0` errors, `0` comments, `109 / 109` live knobs).
+- Verified with **Microsoft DXC (`vs_6_0` / `ps_6_0`)**: `42 / 42` Track A EU5 + `10 / 10` EU5 live-patched Track B permutations passing cleanly for DX12 & Vulkan; zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt` for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
+- **Pure-Code Effect Presets + CLI (`presets/effects/` + `tools/maliang.py`)**: 10 ready-to-drop per-effect `ML_OV_*` `.shader` recipes and a zero-dependency Python 3 CLI (`list`, `new`, `config`, `install`, `patches`, `audit`) paired with native in-game `reloadfx all` hot-reload — WYSIWYG directly inside the real engine instead of a fake 2D browser preview.
 
 ---
 
@@ -82,23 +106,25 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 
 ## Quick Start
 
-1. Install Track A (`gfx/FX/maliang*`, zero vanilla overrides) for **CK3**, **Victoria 3**, or **EU5** in one command (or copy `gfx/FX/` manually):
+1. Install Track A (`gfx/FX/maliang*`, zero vanilla overrides) for **CK3**, **Victoria 3**, or **EU5** in one command (for `--engine eu5`, this automatically targets `<mod>/loading_screen/gfx/FX/` and adjusts `DepthBias = 500`):
    ```bash
    python tools/maliang.py install --mod "path/to/your_mod" --engine ck3
    ```
-2. *(Optional, CK3 only)* Core `gfx/FX/` contains **zero vanilla overrides**. If you also want vanilla portrait/court (`B1`), map Fast-PBR (`B2`), water optics (`B3`), or chromatic bloom (`B4`), install any module from `optional_ck3_patches/` into your mod or a separate optional submod:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Action install -Modules B1,B2,B3,B4 -TargetModDir "path\to\your_ck3_mod"
+2. *(Optional, CK3 / Victoria 3 / EU5)* Core `gfx/FX/` contains **zero vanilla overrides**. If you also want vanilla portrait/court (`B1`), CK3 map Fast-PBR (`B2`), water optics (`B3`), or chromatic bloom (`B4`), live-patch them directly from your installed game files into your mod or a separate optional submod (auto-detects Steam libraries, or pass `--game-dir`):
+   ```bash
+   python tools/maliang.py patches install --engine ck3  --modules B1,B2,B3,B4 --mod "path/to/your_ck3_mod"
+   python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4    --mod "path/to/your_vic3_mod"
+   python tools/maliang.py patches install --engine eu5  --modules B1,B3,B4    --mod "path/to/your_eu5_mod"
    ```
 3. Assign any built-in Effect (`shader = "maliang_silk"`, `shader = "maliang_vfx_plexus_astral_nodes"`) or drop in any preset from [presets/effects/](presets/README.md).
 4. Generate custom per-effect local overrides (`ML_OV_*`) or tune global knobs with `tools/maliang.py`, then run `reloadfx all` in the game console for instant real-engine hot-reload:
    ```bash
-   python tools/maliang.py new my_azure_flame --from flame --set FLAME_SPEED=1.4 --set BLOOM_SATURATION=2.1 -o gfx/FX/my_azure_flame.shader
+   python tools/maliang.py new my_azure_flame --from flame --set FLAME_SPEED=1.4 --set GLOBAL_GLOW=1.3 -o gfx/FX/my_azure_flame.shader
    python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.20
    python tools/maliang.py audit
    ```
 
-For **Victoria 3** and **Europa Universalis V (DX12 / Vulkan)** setup, pass `--engine vic3` / `--engine eu5` to `maliang.py install` (or swap in `docs/platform_templates/maliang_platform_{vic3,eu5}.fxh`) — see [docs/MANUAL_EN.md](docs/MANUAL_EN.md) for exact steps and primitive composition recipes.
+For **Victoria 3** and **Europa Universalis V (DX12 / Vulkan)** details — including EU5's `loading_screen/` + `main_menu/` lifecycle VFS roots and manual setup notes — see [docs/MANUAL_EN.md](docs/MANUAL_EN.md).
 
 ---
 
