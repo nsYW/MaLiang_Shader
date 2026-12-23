@@ -1,7 +1,7 @@
-# MaLiang Shader v8.0 — Operation & Developer Manual
+# MaLiang Shader v8.5 — Operation & Developer Manual
 
 This manual covers two workflows:
-1. **Players & Artists**: Installation, Track B toggle, live visual tuning in MaLiang Studio, and in-game `reloadfx all` hot-reload.
+1. **Players & Artists**: Installation, global presets (`presets/`), zero-dependency CLI (`tools/maliang.py`), Track B toggling, and in-game `reloadfx all` hot-reload.
 2. **Mod & Tech-Art Developers**: Composing custom shaders from the 15 `.fxh` primitive modules, mesh vertex attribute packing contracts, and porting across **CK3**, **Victoria 3**, and **Europa Universalis V (DX12 & Vulkan)**.
 
 ---
@@ -39,23 +39,38 @@ powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Act
 
 ---
 
-## 2. Live Tuning with MaLiang Studio & Hot-Reload
+## 2. Preset Library, CLI (`tools/maliang.py`) & In-Game Hot-Reload
 
-1. Open `tools/maliang_studio.html` directly in any modern browser (offline single-file app; no Node or server needed).
-2. Click **`EN` / `中文`** in the top-right bar to switch languages live without resetting sliders.
-3. Four left-panel tabs organize all **101** live knobs:
-   - **PBR Materials**: Silk Charlie sheen & dual-axis anisotropy, gold brocade micro-glint, jade Beer-Lambert SSS & 2-layer Snell parallax, bronze cavity patina, Airy thin-film scale iridescence, Marschner hair, ToneGuard, cloth wind waves, and analytic body SDF.
-   - **Track B Overrides**: Vanilla portrait/court master weight, `ML_CFG_VANILLA_MAP_FAST_PBR` (`1` = Fast-PBR, `0` = vanilla path), water optics, and chroma-gated bloom controls.
-   - **VFX Engine**: 11 live 3D Canvas preview topologies (Back Funnel Vortex, Full-Body Cyclone, Ground Converge, 3D Volume Cloud, Radial Expansion, **AE Plexus** lines/facets/3D primitives, **Multi-Bounce + Aux Splash + Trails**, **Trapcode Form Silk**, **Form 3D Kaleidospace Mandala**, **Stardust Black Hole + Shield**, and **PopcornFX Fire + Smoke**). Drag the canvas horizontally to orbit 360°.
-   - **Cross-Game**: Switch between `CK3`, `VIC3`, and `EU5` to inspect and export a complete, engine-verified, zero-comment `maliang_platform.fxh`.
-4. Click **Export `user_config.fxh`** and save over `gfx/FX/maliang/maliang_user_config.fxh`.
-5. In-game (debug mode), open the console (`~`) and run:
-   ```text
-   reloadfx all
-   ```
-   Changes apply within 2–4 seconds without restarting. Use **Import `.fxh`** to reload existing configs.
+MaLiang uses a **pure-code preset library + zero-dependency Python 3 CLI + native in-game hot-reload** workflow. The CLI reads Effects directly from `gfx/FX/maliang.shader` and all **108** live knobs from `maliang_user_config.fxh` (single source of truth, zero parameter drift), letting you iterate directly under real engine lighting and noise.
 
-> **Zero-Comment Rule**: All `.shader` and `.fxh` files must contain zero comments (`//`, `/* */`, or `#` comment lines) to prevent Clausewitz preprocessor edge cases. Studio exports follow this strictly.
+```bash
+# 1) Inspect built-in Effects, short aliases, 108 live knobs, and ready-to-drop presets
+python tools/maliang.py list aliases
+python tools/maliang.py list knobs --group FLAME
+python tools/maliang.py list presets
+
+# 2) One-command Track A + engine bridge install (ck3 / vic3 / eu5) with presets
+python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --preset xianqin_imperial --effects fx_sacred_fire_azure,fx_plexus_constellation_tight
+
+# 3) Apply a global config preset, tweak individual knobs, or diff against defaults
+python tools/maliang.py config --preset wuxia_arcane
+python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.22
+python tools/maliang.py config --diff
+
+# 4) Compose a zero-comment per-effect local override .shader (ML_OV_*, zero runtime cost, auto Shadow pass)
+python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
+
+# 5) Run full static audit (zero-comment, 108-knob parity, Effect/state integrity, SPIR-V UB scan)
+python tools/maliang.py audit
+```
+
+After editing configs or adding a preset `.shader`, open the in-game console (`~` in `-debug_mode`) and run:
+```text
+reloadfx all
+```
+Changes reload in 2–4 seconds with no restart. See [presets/README.md](../presets/README.md) for the full catalog of global configs and per-effect recipes.
+
+> **Zero-Comment Rule**: All `.shader` and `.fxh` files must contain zero comments (`//`, `/* */`, or `#` comment lines) to prevent Clausewitz preprocessor edge cases. Files emitted by `maliang.py` enforce this automatically and `maliang.py audit` verifies every file.
 
 ---
 
@@ -85,7 +100,7 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 
 | File | Stage | Public Primitives / Entrypoints |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | Shared | 101 `ML_CFG_*` constants, `MaliangEvalSizeCurve`, `MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | Shared | 108 `ML_CFG_*` constants (all `ML_OV_*` overridable), `MaliangEvalSizeCurve`, `MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | Shared | `MaliangTime`, `MaliangGetPortraitLightDir/Type`, `MaliangPackOutput`, `MaliangApplyOpacity`, `MaliangColorMaskBlend`, samplers, `ConstantBuffer(5)` |
 | `maliang_states.fxh` | State | `maliang_no_cull`, `maliang_back_cull`, `maliang_shadow_rs`, `maliang_rt_opaque/alpha/additive/premul`, `maliang_alpha_to_coverage`, `maliang_depth_rw/ro` |
 | `maliang_math.fxh` | Shared | `MaliangSafeNormalize`, `MaliangSafeAtan2`, `MaliangRotX/Y/Z`, `MaliangHash3`, `MaliangBeltramiCurl3D`, `MaliangCapsuleSDF`, `MaliangPortraitBodySDF`, `MaliangSoftBodyFade`, `MaliangHeadAvoidFade`, `MaliangDecodeQuad`, `MaliangBillboardBasis`, `MaliangHandFrame`, `MaliangToneGuard`, `MaliangPrismRimFast`, `MaliangBoxSDF`, `MaliangSegSDF`, `MaliangColorOverLife`, `MaliangSampleCurlCloud`, `MaliangSampleVolume3D`, `MaliangSharpenA2C` |
@@ -142,7 +157,7 @@ Effect my_custom_getcolor_emblem
 	Defines = { "ML_OV_GLOBAL_SPEED 1.35f" "ML_OV_BEZIER_P1 0.10f" "ML_OV_BEZIER_P2 0.95f" "ML_OV_DELAY_STEP 0.24f" "ML_OV_GETCOLOR_DEPTH 24.0f" "ML_OV_TWIST_RATE 0.032f" }
 }
 ```
-- In MaLiang Studio's export panel, switch to **Per-Effect Override (`ML_OV_*`)** to auto-diff modified sliders against defaults and export standalone `.shader` blocks.
+- Generate standalone zero-comment override `.shader` files from any built-in Effect or alias with validated parameter names and automatic companion `Shadow` passes: `python tools/maliang.py new my_fx --from getcolor --set GETCOLOR_DEPTH=24.0 --set DELAY_STEP=0.24 -o gfx/FX/my_fx.shader`.
 - Three ready-to-use AviUtl 93-inspired Effects ship out of the box: `maliang_vfx_getcolor_3d` (VS `PdxTex2DLod0` image-driven 3D solid particle relief + staggered Bezier wave), `maliang_vfx_pbr3d_bezier` (cubic-Bezier 3D spline trajectories with analytic tangent banking), and `maliang_vfx_pbr3d_slicer` (`MultiSlicer_P` staggered slice pop + axial `Twist` deformation).
 
 ---
@@ -179,7 +194,7 @@ Effect my_custom_getcolor_emblem
 
 | Title | Graphics Backend | Track A (`maliang.shader` + 15 modules) | Track B & `maliang_map.shader` | Verification |
 | --- | --- | --- | --- | --- |
-| **Crusader Kings III** | DX11 | Native (default) | Native | FXC `/O3` 242/242 PASS |
+| **Crusader Kings III** | DX11 | Native (default) | Native | FXC `/O3` 248/248 PASS |
 | **Crusader Kings III** | Vulkan (`PDX_GLSL`) | Native (0 inverted `smoothstep`, 0 `rsqrt`, 0 `atan2(0,0)`) | Native | Full GLSL 4.50 static gate clean |
 | **Victoria 3** | DX11 / Vulkan | Drop in `maliang_platform_vic3.fxh` | CK3 only (do not copy) | FXC bridge verified |
 | **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | Drop in `maliang_platform_eu5.fxh` + `DepthBias = 500` (portraits/accessories/VFX) | CK3 only (EU5 maps use `pdx_mesh2`) | DXC 1.9 `vs_6_0`/`ps_6_0` 42/42 PASS |
@@ -187,14 +202,14 @@ Effect my_custom_getcolor_emblem
 ### Europa Universalis V (DX12 & Vulkan) — 3-Step Setup
 
 1. Copy only Track A: `maliang.shader`, `maliang_noise_lut.dds`, `maliang_optics_lut.dds`, and `maliang/*.fxh` (omit CK3 Track B overrides and `maliang_map.shader`).
-2. Replace `gfx/FX/maliang/maliang_platform.fxh` with `docs/platform_templates/maliang_platform_eu5.fxh` (or export via MaLiang Studio → **Cross-Game → EU5**). It aligns all 5 verified EU5 engine differences:
+2. Replace `gfx/FX/maliang/maliang_platform.fxh` with `docs/platform_templates/maliang_platform_eu5.fxh` (or run `python tools/maliang.py install --mod "path/to/eu5_mod" --engine eu5`). It aligns all 5 verified EU5 engine differences:
    - Includes `"standardfuncsgfx.fxh"` and reads `_GCGlobalTime` in `MaliangTime()` (removes CK3-only `portrait_coa.fxh` & `shader_utility.fxh`).
    - Matches EU5 `ConstantBuffer(5)` (`LightDirT`, `PatternColorOverrides[16]`, `vCoaOffsetAndScale`) and `VS_OUTPUT_PDXMESHPORTRAIT` (`InstanceIndex : TEXCOORD7`, no `ShadowProj`).
    - Binds `MaliangNoiseLUT` / `MaliangOpticsLUT` at `Index = 13 / 14` (right after `CoatOfArms` at `Index = 12`, strictly inside Vulkan's guaranteed 16-sampler per-stage baseline).
    - `maliang_materials.fxh` automatically switches to EU5's 4-argument `ApplyVariationPatterns` and `Overlay(Diffuse.rgb, CoaCol.rgb)` when `MALIANG_ENGINE_EU5` is active.
 3. In `gfx/FX/maliang/maliang_states.fxh`, change `maliang_shadow_rs` `DepthBias` from `40000` to `500` (EU5 warns values above `10000` cause shadows to fall through meshes).
 
-> **EU5 Vulkan Technical Note**: EU5 compiles HLSL directly to DXIL (DX12) and **SPIR-V (Vulkan)** through bundled **DXC (`dxcompiler.dll`, SM 6.x)**. Every MaLiang v8.0 module is free of SPIR-V / GLSL 4.50 undefined behavior (~88 inverted `smoothstep` calls fixed, all `pow(neg, 2)` replaced with `x * x`, all `atan2` guarded, zero `rsqrt`, zero `PdxCalculateLod`, exact `VS_OUTPUT_PDXMESHSHADOWSTANDARD` stage matching). EU5 portraits still run on `cw/pdxmesh.fxh` (`VS_INPUT_PDXMESHSTANDARD`), so `maliang.shader` works directly; EU5 next-gen map units use bindless `cw/mesh2/pdx_mesh2.fxh`, where you can include MaLiang's pixel-stage optical helpers (`maliang_lighting.fxh`, `maliang_materials.fxh`) directly into custom map shaders.
+> **EU5 Vulkan Technical Note**: EU5 compiles HLSL directly to DXIL (DX12) and **SPIR-V (Vulkan)** through bundled **DXC (`dxcompiler.dll`, SM 6.x)**. Every MaLiang v8.5 module is free of SPIR-V / GLSL 4.50 undefined behavior (~88 inverted `smoothstep` calls fixed, all `pow(neg, 2)` replaced with `x * x`, all `atan2` guarded, zero `rsqrt`, zero `PdxCalculateLod`, exact `VS_OUTPUT_PDXMESHSHADOWSTANDARD` stage matching). EU5 portraits still run on `cw/pdxmesh.fxh` (`VS_INPUT_PDXMESHSTANDARD`), so `maliang.shader` works directly; EU5 next-gen map units use bindless `cw/mesh2/pdx_mesh2.fxh`, where you can include MaLiang's pixel-stage optical helpers (`maliang_lighting.fxh`, `maliang_materials.fxh`) directly into custom map shaders.
 
 ### Victoria 3 — 2-Step Setup
 
@@ -206,6 +221,6 @@ Effect my_custom_getcolor_emblem
 ## 7. Troubleshooting
 
 - **Edits don't appear in-game**: Verify you overwrote `gfx/FX/maliang/maliang_user_config.fxh` inside the active mod folder and executed `reloadfx all`.
-- **Shader compile failure after manual edit**: Remove any `//`, `/* */`, or `#` comment lines; re-exporting from MaLiang Studio guarantees clean syntax.
-- **White collars/beards glowing too brightly**: Raise `ML_CFG_BLOOM_CHROMA_GATE` (`0.78 → 0.88`) or `ML_CFG_BLOOM_THRESHOLD` in Studio's **Track B Overrides** tab.
+- **Shader compile failure after manual edit**: Run `python tools/maliang.py audit` to catch stray `//`, `/* */`, or `#` comment lines, invalid Effect entrypoints, or typoed `ML_OV_*` overrides.
+- **White collars/beards glowing too brightly**: Run `python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set BLOOM_THRESHOLD=0.78` and execute `reloadfx all`.
 - **Mod conflict or new CK3 DLC patch**: Run `tools\maliang_optional_patches.ps1 -Action remove -Modules B1,B2,B3 -TargetModDir "path\to\your_mod"` (or disable the separate B1–B3 submod in the launcher) while keeping 100% of Track A active.

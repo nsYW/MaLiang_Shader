@@ -2,7 +2,7 @@
   <img src="assets/thumbnail.png" width="256" height="256" alt="马良着色器 · MaLiang Shader" />
 </p>
 
-<h1 align="center">马良着色器 · MaLiang Shader v8.0</h1>
+<h1 align="center">马良着色器 · MaLiang Shader v8.5</h1>
 
 <p align="center">
   <strong>面向 Paradox Clausewitz / Jomini 引擎的模块化次时代 PBR、解析动力学与无状态 GPU 特效着色器套件</strong><br/>
@@ -13,7 +13,7 @@
   <a href="README.md">English</a> ·
   <a href="docs/MANUAL_CN.md">完整操作与开发者手册 (中文)</a> ·
   <a href="docs/MANUAL_EN.md">Developer Manual (EN)</a> ·
-  <a href="tools/maliang_studio.html">马良工坊 (可视化调参)</a>
+  <a href="presets/README.md">纯代码预设库与 CLI</a>
 </p>
 
 ---
@@ -55,10 +55,12 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
   - **色度门控流彩泛光（`B4`）**：只对高饱和度自发光特效（`max - min` 达标）施放流彩光晕，自动过滤低饱和度白领、白须与高光皮肤。
   - **大地图 Fast-PBR 提帧（`B2`，`ML_CFG_VANILLA_MAP_FAST_PBR = 1`）**：将 `pdxmesh.shader` 贴地建筑像素指令槽从 **1,759 压至 887**（`-49.6%`），`sincos` 从 **85 次压至 27 次**（`-68%`），保留冬雪与 PBR 质感。
 
-### 5. 跨游平台隔离与可视化「马良工坊」
-- 全部引擎差异（时间变量 `GuiTime` / `GlobalTime` / `_GCGlobalTime`、CB5 对齐、`LightDirT`、采样器索引）集中收口在 `maliang_platform.fxh`，其余 14 个核心模块不动一行即可跨 CK3 / Vic3 / EU5 复用。
-- **编译器双门禁实测**：DX11 `fxc.exe /O3` **242 / 242 全过**（0 报错、0 注释、108 项参数全活）；微软 **DXC 1.9 (`vs_6_0` / `ps_6_0`)** Track A **42 / 42 全过**；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与缺失 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
-- **`tools/maliang_studio.html`**：单文件离线双语可视化调参台，内置 11 种实时 3D Canvas 拓扑预览（含 Plexus / 弹跳爆星 / Form 丝绸万花筒 / 黑洞 / PopcornFX 圣火），支持导入导出 `.fxh` 与一键生成 CK3 / Vic3 / EU5 平台桥接文件；导出后控制台敲 `reloadfx all` 秒级热重载。
+### 5. 跨游平台隔离、局部覆写与零依赖 CLI 预设工作流
+- 全部引擎差异（时间变量 `GuiTime` / `GlobalTime` / `_GCGlobalTime`、CB5 对齐、`LightDirT`、采样器索引、VS/PS `DiffuseMap`）集中收口在 `maliang_platform.fxh`，其余 14 个核心模块不动一行即可跨 CK3 / Vic3 / EU5 复用。
+- **双层参数体系（全局 `ML_CFG_*` + 单特效局部覆写 `ML_OV_*`）**：108 项数值参数全部由 `#ifdef ML_OV_*` 包裹，可在独立 `.shader` 的 `Defines` 中针对单个特效覆写任意参数，编译期折叠、**零运行时分支开销**，互不干扰全局默认值。
+- **AviUtl 93 风格空间动效基元**：内置 `GetColor-V2R`（VS `PdxTex2DLod0` 图色驱动 3D 立体粒子浮雕）、3 次贝塞尔 3D 样条轨迹与级联延迟（`DelayMove`），以及 `MultiSlicer_P` 切片弹出 + 轴向 `Twist` 扭转。
+- **编译器双门禁实测**：DX11 `fxc.exe /O3` **248 / 248 全过**（0 报错、0 注释、108/108 参数全活）；微软 **DXC (`vs_6_0` / `ps_6_0`)** Track A + EU5 + `ML_OV_*` 全过；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
+- **纯代码预设库 + 零依赖 CLI（`presets/` + `tools/maliang.py`）**：摒弃失真的网页 2D 假预览，直接提供 4 套全局 `.fxh` 预设、10 套开箱即用的 `ML_OV_*` 单特效 `.shader` 配方，以及纯 Python 3 标准库命令行工具（`list` / `new` / `config` / `install` / `audit`），配合游戏内 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
 
 ---
 
@@ -79,15 +81,23 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 
 ## 快速上手
 
-1. 将 `gfx/FX/maliang.shader`、`gfx/FX/maliang_noise_lut.dds`、`gfx/FX/maliang_optics_lut.dds` 与 `gfx/FX/maliang/` 复制到你的 Mod 的 `gfx/FX/` 目录（CK3 大地图额外复制 `maliang_map.shader`）。
+1. 一行命令为 **CK3 / Vic3 / EU5** 安装 Track A（零原版覆写本体），或手动复制 `gfx/FX/`：
+   ```bash
+   python tools/maliang.py install --mod "你的Mod路径" --engine ck3 --preset xianqin_imperial
+   ```
 2. *（可选，仅 CK3）* 根目录 `gfx/FX/` 已默认做到 **零原版覆写**。如需额外启用原版肖像/朝堂（`B1`）、大地图提帧（`B2`）、水体光学（`B3`）或流彩泛光（`B4`），可按需从 `optional_ck3_patches/` 安装到独立子 Mod：
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Action install -Modules B1,B2,B3,B4 -TargetModDir "你的CK3子Mod路径"
    ```
-3. 在 `.asset` 或 `.mesh` 材质中指定对应 Effect（如 `shader = "maliang_silk"`、`shader = "maliang_jade"`、`shader = "maliang_vfx_plexus_astral_nodes"`）。
-4. 浏览器双击打开 `tools/maliang_studio.html`，实时调节 **101** 项参数并导出覆盖 `gfx/FX/maliang/maliang_user_config.fxh`，游戏控制台输入 `reloadfx all` 即刻生效。
+3. 在 `.asset` 或 `.mesh` 材质中指定内置 Effect（如 `shader = "maliang_silk"`、`shader = "maliang_vfx_plexus_astral_nodes"`），或直接拖入 [presets/effects/](presets/README.md) 中的现成配方。
+4. 用 `tools/maliang.py` 生成单特效局部覆写 `.shader` 或修改全局参数，随后在游戏控制台输入 `reloadfx all` 实时热重载：
+   ```bash
+   python tools/maliang.py new my_azure_flame --from flame --set FLAME_SPEED=1.4 --set BLOOM_SATURATION=2.1 -o gfx/FX/my_azure_flame.shader
+   python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.20
+   python tools/maliang.py audit
+   ```
 
-**Victoria 3** 与 **Europa Universalis V（DX12 / Vulkan）** 接入请替换 `docs/platform_templates/maliang_platform_vic3.fxh` 或 `maliang_platform_eu5.fxh`（亦可在马良工坊「跨游桥接」页一键导出），详见 [docs/MANUAL_CN.md](docs/MANUAL_CN.md)。
+**Victoria 3** 与 **Europa Universalis V（DX12 / Vulkan）** 接入只需在 `maliang.py install` 中指定 `--engine vic3` / `--engine eu5`（或手动替换 `docs/platform_templates/maliang_platform_{vic3,eu5}.fxh`），详见 [docs/MANUAL_CN.md](docs/MANUAL_CN.md)。
 
 ---
 

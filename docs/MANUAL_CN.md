@@ -1,7 +1,7 @@
-# 马良着色器 · MaLiang Shader v8.0 操作与开发者手册
+# 马良着色器 · MaLiang Shader v8.5 操作与开发者手册
 
 本文档面向两类读者：
-1. **玩家与美术调参者**：安装、启停 Track B 原版覆写、使用「马良工坊」可视化调参并游戏内热重载。
+1. **玩家与美术调参者**：通过纯代码预设库（`presets/`）与零依赖 CLI（`tools/maliang.py`）安装、切换风格配置、启停 Track B 原版覆写，并在游戏内实时热重载。
 2. **Mod 与技术美术开发者**：调用 15 个核心 `.fxh` 基元模块组合新特效/新材质、按顶点属性协议构建自定义网格、跨 CK3 / Vic3 / EU5（含 DX12 与 Vulkan）移植。
 
 ---
@@ -39,23 +39,38 @@ powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Act
 
 ---
 
-## 2. 使用「马良工坊」实时调参与热重载
+## 2. 使用纯代码预设库与 CLI（`tools/maliang.py`）实时调参
 
-1. 用任意现代浏览器直接双击打开 `tools/maliang_studio.html`（纯本地单文件，无需联网或安装 Node/Python）。
-2. 右上角可实时切换 **`中文` / `EN`** 界面语言。
-3. 左侧四个标签页覆盖全部 **101 项参数**：
-   - **PBR 材质**：丝绸经纬、织金闪光、玉石透光与双层棉絮视差、青铜包浆、鳞甲虹彩、毛发双高光、ToneGuard、布料微风与人体 SDF。
-   - **原版覆写**：Track B 原版人物/朝堂开关、`ML_CFG_VANILLA_MAP_FAST_PBR`（`1` 为提帧高速路径，`0` 还原原版）、水体光学、流彩泛光阈值与色度门限。
-   - **VFX 引擎**：11 种实时 3D Canvas 拓扑预览（漏斗漩涡、气旋龙卷、聚气升腾、体积湍流云、八方扩散、AE Plexus 连线成面、多段弹跳 + Aux 爆星 + 解析残影、Trapcode Form 丝绸、Form 3D 万花筒曼陀罗、Stardust 黑洞与护体球罩、PopcornFX 湍流火焰），按住画布左右拖动可 360° 旋转视角。
-   - **跨游桥接**：一键切换 `CK3` / `VIC3` / `EU5` 并导出完整、零注释、CB5 与采样器索引实测对齐的 `maliang_platform.fxh`。
-4. 点击 **「导出 user_config.fxh」** 覆盖 `gfx/FX/maliang/maliang_user_config.fxh`。
-5. 在开启 Debug 模式的游戏中按 `~` 打开控制台，输入：
-   ```text
-   reloadfx all
-   ```
-   无需重启游戏，2–4 秒内所有材质与特效即刻生效。也可点击 **「导入 .fxh」** 读回已有配置文件继续微调。
+马良采用 **「纯代码预设库 + 零依赖 Python 3 CLI + 引擎内真实热重载」** 工作流：直接以 `gfx/FX/maliang.shader` 与 `maliang_user_config.fxh` 为单一真相源（零参数漂移），在真实引擎光照与噪波下所见即所得调参。
 
-> **重要规范**：所有 `.shader` 与 `.fxh` 文件必须保持 **零注释**（不能出现 `//`、`/* */` 或 `#` 注释行），避免 Clausewitz 宏展开与部分驱动解析异常。马良工坊导出的文件已自动满足零注释要求。
+```bash
+# 1) 浏览所有内置 Effect、简称别名、108 项活跃参数与现成预设
+python tools/maliang.py list aliases
+python tools/maliang.py list knobs --group FLAME
+python tools/maliang.py list presets
+
+# 2) 一键安装 Track A + 引擎桥接（ck3 / vic3 / eu5）+ 预设到目标 Mod
+python tools/maliang.py install --mod "你的Mod路径" --engine ck3 --preset xianqin_imperial --effects fx_sacred_fire_azure,fx_plexus_constellation_tight
+
+# 3) 应用全局预设、微调单个全局参数，或查看相对默认值的改动差异
+python tools/maliang.py config --preset wuxia_arcane
+python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.22
+python tools/maliang.py config --diff
+
+# 4) 生成零注释单特效局部覆写 .shader（ML_OV_* 编译期覆写，零运行时开销，自动附带 Shadow Pass）
+python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
+
+# 5) 一键全量审计（零注释 / 108 项参数一致性 / Effect 入口与状态合法性 / SPIR-V 静态检查）
+python tools/maliang.py audit
+```
+
+修改配置或新增预设 `.shader` 后，在开启 `-debug_mode` 的游戏中按 `~` 打开控制台输入：
+```text
+reloadfx all
+```
+2–4 秒内所有材质、噪波、光照与特效即刻刷新，无需重启游戏。全部现成全局预设与单特效配方清单见 [presets/README.md](../presets/README.md)。
+
+> **重要规范**：所有 `.shader` 与 `.fxh` 文件必须保持 **零注释**（不能出现 `//`、`/* */` 或 `#` 注释行），避免 Clausewitz 宏展开与部分驱动解析异常。`maliang.py` 生成的文件自动满足零注释规范，也可用 `maliang.py audit` 随时校验。
 
 ---
 
@@ -85,7 +100,7 @@ powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Act
 
 | 文件 | 阶段 | 核心公开函数 / 入口 |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | 共用 | 101 项 `ML_CFG_*` 常量、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | 共用 | 108 项 `ML_CFG_*` 常量（全部支持 `ML_OV_*` 局部覆写）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | 共用 | `MaliangTime`、`MaliangGetPortraitLightDir/Type`、`MaliangPackOutput`、`MaliangApplyOpacity`、`MaliangColorMaskBlend`、全部 `TextureSampler` 与 `ConstantBuffer(5)` |
 | `maliang_states.fxh` | 状态 | `maliang_no_cull`、`maliang_back_cull`、`maliang_shadow_rs`、`maliang_rt_opaque/alpha/additive/premul`、`maliang_alpha_to_coverage`、`maliang_depth_rw/ro` |
 | `maliang_math.fxh` | 共用 | `MaliangSafeNormalize`、`MaliangSafeAtan2`、`MaliangRotX/Y/Z`、`MaliangHash3`、`MaliangBeltramiCurl3D`、`MaliangCapsuleSDF`、`MaliangPortraitBodySDF`、`MaliangSoftBodyFade`、`MaliangHeadAvoidFade`、`MaliangDecodeQuad`、`MaliangBillboardBasis`、`MaliangHandFrame`、`MaliangToneGuard`、`MaliangPrismRimFast`、`MaliangBoxSDF`、`MaliangSegSDF`、`MaliangColorOverLife`、`MaliangSampleCurlCloud`、`MaliangSampleVolume3D`、`MaliangSharpenA2C` |
@@ -142,7 +157,7 @@ Effect my_custom_getcolor_emblem
 	Defines = { "ML_OV_GLOBAL_SPEED 1.35f" "ML_OV_BEZIER_P1 0.10f" "ML_OV_BEZIER_P2 0.95f" "ML_OV_DELAY_STEP 0.24f" "ML_OV_GETCOLOR_DEPTH 24.0f" "ML_OV_TWIST_RATE 0.032f" }
 }
 ```
-- 也可在马良工坊右侧导出栏切换至 **「单特效局部覆写 (ML_OV_*)」**，自动比对全局默认值并仅输出变动项，直接复制或导出独立 `.shader`。
+- 也可直接用命令行一键生成零注释的局部覆写 `.shader`（自动校验参数名与类型，并同步带出基础 `Defines` 与可选 `Shadow` Pass）：`python tools/maliang.py new my_fx --from getcolor --set GETCOLOR_DEPTH=24.0 --set DELAY_STEP=0.24 -o gfx/FX/my_fx.shader`。
 - 内置 3 个 AviUtl 93 风格开箱即用基元 Effect：`maliang_vfx_getcolor_3d`（VS `PdxTex2DLod0` 图色采样驱动 3D 实体粒子浮雕与聚散）、`maliang_vfx_pbr3d_bezier`（3 次贝塞尔缓动 + 3D 空间贝塞尔巡航轨迹）、`maliang_vfx_pbr3d_slicer`（`MultiSlicer_P` 级联切片弹出 + 轴向 `Twist` 扭转）。
 
 ---
@@ -182,7 +197,7 @@ Effect my_custom_getcolor_emblem
 
 | 游戏 | 渲染后端 | Track A (`maliang.shader` + 15 模块) | Track B 原版覆写 & `maliang_map.shader` | 验证状态 |
 | --- | --- | --- | --- | --- |
-| **Crusader Kings III** | DX11 | 原生支持（默认配置） | 原生支持 | FXC `/O3` 242/242 实测通过 |
+| **Crusader Kings III** | DX11 | 原生支持（默认配置） | 原生支持 | FXC `/O3` 248/248 实测通过 |
 | **Crusader Kings III** | Vulkan (`PDX_GLSL`) | 原生支持（0 反向 smoothstep / 0 `rsqrt` / 0 `atan2(0,0)`） | 原生支持 | 静态全量 GLSL 4.50 门禁清零 |
 | **Victoria 3** | DX11 / Vulkan | 替换 `maliang_platform_vic3.fxh` 后完整支持 | 仅限 CK3（勿复制） | FXC 跨游桥接实测通过 |
 | **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | 替换 `maliang_platform_eu5.fxh` + `DepthBias = 500` 后完整支持肖像/挂件/VFX | 仅限 CK3（EU5 地图使用 `pdx_mesh2` 管线） | 微软 DXC 1.9 `vs_6_0`/`ps_6_0` 42/42 实测通过 |
@@ -190,7 +205,7 @@ Effect my_custom_getcolor_emblem
 ### EU5（DX12 与 Vulkan）接入 3 步走
 
 1. 复制 Track A 文件：`maliang.shader`、`maliang_noise_lut.dds`、`maliang_optics_lut.dds`、`maliang/*.fxh`（**不要**复制 CK3 的 Track B 7 个原版覆写和 `maliang_map.shader`）。
-2. 用 `docs/platform_templates/maliang_platform_eu5.fxh`（或马良工坊「跨游桥接 → EU5」导出的文件）覆盖 `gfx/FX/maliang/maliang_platform.fxh`。该模板已按 EU5 引擎实测对齐以下 5 项差异：
+2. 用 `docs/platform_templates/maliang_platform_eu5.fxh`（或直接运行 `python tools/maliang.py install --mod "你的EU5 Mod" --engine eu5`）覆盖 `gfx/FX/maliang/maliang_platform.fxh`。该模板已按 EU5 引擎实测对齐以下 5 项差异：
    - 引入 `"standardfuncsgfx.fxh"` 并用 `_GCGlobalTime` 驱动 `MaliangTime()`（不再包含 CK3 独有的 `portrait_coa.fxh` / `shader_utility.fxh`）。
    - `ConstantBuffer(5)` 使用 EU5 的 `LightDirT` 结构体、`PatternColorOverrides[16]` 与 `vCoaOffsetAndScale`。
    - `VS_OUTPUT_PDXMESHPORTRAIT` 移除 CK3 独有的 `ShadowProj`，`InstanceIndex` 位于 `TEXCOORD7`。
@@ -199,7 +214,7 @@ Effect my_custom_getcolor_emblem
 3. 在 `gfx/FX/maliang/maliang_states.fxh` 中，将 `maliang_shadow_rs` 的 `DepthBias` 从 `40000` 改为 `500`（EU5 引擎明确警告 `DepthBias > 10000` 会导致阴影穿透模型）。
 
 > **为什么 EU5 Vulkan 能直接跑马良？**
-> EU5 在 Windows/Linux 上通过内置 **DXC (`dxcompiler.dll`, SM 6.x)** 直接把 HLSL 编译为 DXIL（DX12）或 **SPIR-V（Vulkan）**。马良 v8.0 已彻底清零 SPIR-V 与 GLSL 4.50 的所有未定义行为：全部 ~88 处反向 `smoothstep(hi, lo, x)` 改为 `1.0f - smoothstep(lo, hi, x)`，全部负数底 `pow(x, 2.0f)` 改为 `x * x`，全部 11 处 `atan2` 加零点保护，零 `rsqrt`，零 `PdxCalculateLod`（EU5 引擎标注该方法在 Vulkan 上编译失败），阴影 VS/PS 阶段接口严格对齐 `VS_OUTPUT_PDXMESHSHADOWSTANDARD`。
+> EU5 在 Windows/Linux 上通过内置 **DXC (`dxcompiler.dll`, SM 6.x)** 直接把 HLSL 编译为 DXIL（DX12）或 **SPIR-V（Vulkan）**。马良 v8.5 已彻底清零 SPIR-V 与 GLSL 4.50 的所有未定义行为：全部 ~88 处反向 `smoothstep(hi, lo, x)` 改为 `1.0f - smoothstep(lo, hi, x)`，全部负数底 `pow(x, 2.0f)` 改为 `x * x`，全部 11 处 `atan2` 加零点保护，零 `rsqrt`，零 `PdxCalculateLod`（EU5 引擎标注该方法在 Vulkan 上编译失败），阴影 VS/PS 阶段接口严格对齐 `VS_OUTPUT_PDXMESHSHADOWSTANDARD`。
 >
 > *边界说明*：EU5 肖像仍沿用经典 `cw/pdxmesh.fxh`（`VS_INPUT_PDXMESHSTANDARD` + `JointVertexMatrices`），可直接跑完整 `maliang.shader`；EU5 新一代大地图单位/建筑已迁移至 Bindless `cw/mesh2/pdx_mesh2.fxh` 管线，如需在大地图调用马良 PBR 光学函数，只需把 `maliang_lighting.fxh` / `maliang_materials.fxh` 的纯像素光学函数按需引入 EU5 材质着色器即可。
 
@@ -213,6 +228,6 @@ Effect my_custom_getcolor_emblem
 ## 7. 常见排查
 
 - **修改参数后游戏内没变化**：确认保存路径为 `gfx/FX/maliang/maliang_user_config.fxh`（非下载目录副本），并在游戏内执行 `reloadfx all`。
-- **导出着色器报编译错误**：检查是否手写添加了 `//` 或 `#` 注释；用马良工坊导入再导出可自动清理格式。
-- **人物白领子或白胡子泛光过亮**：在马良工坊「原版覆写 → 流彩光学泛光」中调高 `ML_CFG_BLOOM_CHROMA_GATE`（默认 `0.78`，可拉至 `0.85–0.92`）或提高 `ML_CFG_BLOOM_THRESHOLD`。
+- **修改着色器报编译错误**：运行 `python tools/maliang.py audit` 检查是否误添了 `//`、`/* */` 或 `#` 注释行，以及 Effect 入口名与 `ML_OV_*` 宏名是否拼写正确。
+- **人物白领子或白胡子泛光过亮**：执行 `python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set BLOOM_THRESHOLD=0.78`（或在 `maliang_user_config.fxh` 中直接提高对应值）后 `reloadfx all`。
 - **与其他画质 Mod 联用或 CK3 大版本更新冲突**：执行 `tools\maliang_optional_patches.ps1 -Action remove -Modules B1,B2,B3 -TargetModDir "你的Mod路径"`（或在启动器取消勾选独立 B1–B3 子 Mod），核心 Track A 零冲突继续运行。

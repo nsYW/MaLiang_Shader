@@ -2,7 +2,7 @@
   <img src="assets/thumbnail.png" width="256" height="256" alt="MaLiang Shader" />
 </p>
 
-<h1 align="center">MaLiang Shader · 马良着色器 v8.0</h1>
+<h1 align="center">MaLiang Shader · 马良着色器 v8.5</h1>
 
 <p align="center">
   <strong>Modular PBR, Analytic Dynamics &amp; Stateless GPU VFX Shader Suite for Paradox Clausewitz / Jomini Games</strong><br/>
@@ -13,7 +13,7 @@
   <a href="README_CN.md">简体中文</a> ·
   <a href="docs/MANUAL_EN.md">Developer Manual (EN)</a> ·
   <a href="docs/MANUAL_CN.md">开发者手册 (中文)</a> ·
-  <a href="tools/maliang_studio.html">MaLiang Studio (Visual UI)</a>
+  <a href="presets/README.md">Preset Library &amp; CLI</a>
 </p>
 
 ---
@@ -55,11 +55,13 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
   - **Chroma-Gated Portrait Bloom (`B4`)**: Extracts saturated emissive VFX (`max(RGB) - min(RGB)`) while automatically gating out achromatic whites — vivid colored glow without turning white collars, beards, or skin into flashbangs.
   - **Map Fast-PBR (`B2`, `ML_CFG_VANILLA_MAP_FAST_PBR = 1`)**: Cuts `pdxmesh.shader` `snap_to_terrain` pixel shader cost in half while keeping winter snow and PBR shading.
 
-### 5. Cross-Engine Isolation & Visual Workstation (`MaLiang Studio`)
-- All Clausewitz/Jomini bindings (time uniform, CB5 layout, `LightDirT`, `VS_OUTPUT_PDXMESHPORTRAIT`, LUT slots) live solely inside `maliang_platform.fxh`.
-- Verified with **FXC (`/O3` SM 5.0)**: `242 / 242` shader permutations passing (`0` errors, `0` comments, `101 / 101` live knobs).
-- Verified with **Microsoft DXC 1.9 (`vs_6_0` / `ps_6_0`)**: `42 / 42` Track A vertex & pixel shaders passing cleanly for EU5 DX12 & Vulkan; zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt` for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
-- **`tools/maliang_studio.html`**: Offline single-file bilingual (CN/EN) configurator with live 3D Canvas preview (Vortex, Plexus, Multi-Bounce + Aux, Form Silk/Mandala, Black Hole, PopcornFX Fire), `.fxh` import/export, and 1-click CK3 / Vic3 / EU5 platform bridge generation. Edit, export, and run `reloadfx all` in-game — no restart required.
+### 5. Cross-Engine Isolation, Per-Effect Overrides &amp; Zero-Dependency CLI
+- All Clausewitz/Jomini bindings (time uniform, CB5 layout, `LightDirT`, `VS_OUTPUT_PDXMESHPORTRAIT`, LUT slots, VS/PS `DiffuseMap`) live solely inside `maliang_platform.fxh`.
+- **Two-Layer Configuration (`ML_CFG_*` + `ML_OV_*`)**: Every numeric knob in `maliang_user_config.fxh` is wrapped in `#ifdef ML_OV_*`, allowing per-Effect compile-time overrides inside standalone `.shader` files with **zero runtime cost** and zero modification to global defaults.
+- **AviUtl 93 Motion Primitives**: Built-in `GetColor-V2R` (`VS_maliang_getcolor` sampling `DiffuseMap` at LOD0 for 3D image-driven particle relief), 3D cubic-Bezier spline paths + staggered `DelayMove`, and `MultiSlicer_P` + axial `Twist` deformation.
+- Verified with **FXC (`/O3` SM 5.0)**: `248 / 248` shader permutations passing (`0` errors, `0` comments, `108 / 108` live knobs).
+- Verified with **Microsoft DXC (`vs_6_0` / `ps_6_0`)**: Track A + EU5 + `ML_OV_*` permutations passing cleanly for DX12 & Vulkan; zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt` for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
+- **Pure-Code Preset Library + CLI (`presets/` + `tools/maliang.py`)**: Drop-in global `.fxh` configs, 10 ready-to-use per-effect `ML_OV_*` `.shader` recipes, and a zero-dependency Python 3 CLI (`list`, `new`, `config`, `install`, `audit`) paired with native in-game `reloadfx all` hot-reload — WYSIWYG directly inside the real engine instead of a fake 2D browser preview.
 
 ---
 
@@ -80,15 +82,23 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 
 ## Quick Start
 
-1. Copy `gfx/FX/maliang.shader`, `gfx/FX/maliang_noise_lut.dds`, `gfx/FX/maliang_optics_lut.dds`, and `gfx/FX/maliang/` into your mod's `gfx/FX/` folder (plus `gfx/FX/maliang_map.shader` for CK3 maps).
+1. Install Track A (`gfx/FX/maliang*`, zero vanilla overrides) for **CK3**, **Victoria 3**, or **EU5** in one command (or copy `gfx/FX/` manually):
+   ```bash
+   python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --preset xianqin_imperial
+   ```
 2. *(Optional, CK3 only)* Core `gfx/FX/` contains **zero vanilla overrides**. If you also want vanilla portrait/court (`B1`), map Fast-PBR (`B2`), water optics (`B3`), or chromatic bloom (`B4`), install any module from `optional_ck3_patches/` into your mod or a separate optional submod:
    ```powershell
    powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Action install -Modules B1,B2,B3,B4 -TargetModDir "path\to\your_ck3_mod"
    ```
-3. Assign any MaLiang effect in your `.asset` / `.mesh` material (e.g. `shader = "maliang_silk"`, `shader = "maliang_jade"`, `shader = "maliang_vfx_plexus_astral_nodes"`).
-4. Open `tools/maliang_studio.html` in any browser to tune all **101** live parameters, export `maliang_user_config.fxh`, and run `reloadfx all` in the game console.
+3. Assign any built-in Effect (`shader = "maliang_silk"`, `shader = "maliang_vfx_plexus_astral_nodes"`) or drop in any preset from [presets/effects/](presets/README.md).
+4. Generate custom per-effect local overrides (`ML_OV_*`) or tune global knobs with `tools/maliang.py`, then run `reloadfx all` in the game console for instant real-engine hot-reload:
+   ```bash
+   python tools/maliang.py new my_azure_flame --from flame --set FLAME_SPEED=1.4 --set BLOOM_SATURATION=2.1 -o gfx/FX/my_azure_flame.shader
+   python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.20
+   python tools/maliang.py audit
+   ```
 
-For **Victoria 3** and **Europa Universalis V (DX12 / Vulkan)** setup, swap in `docs/platform_templates/maliang_platform_vic3.fxh` or `maliang_platform_eu5.fxh` (or export via MaLiang Studio's **Cross-Game** tab) — see [docs/MANUAL_EN.md](docs/MANUAL_EN.md) for exact steps and primitive composition recipes.
+For **Victoria 3** and **Europa Universalis V (DX12 / Vulkan)** setup, pass `--engine vic3` / `--engine eu5` to `maliang.py install` (or swap in `docs/platform_templates/maliang_platform_{vic3,eu5}.fxh`) — see [docs/MANUAL_EN.md](docs/MANUAL_EN.md) for exact steps and primitive composition recipes.
 
 ---
 
