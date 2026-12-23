@@ -246,7 +246,7 @@ def cmd_list(args: argparse.Namespace) -> int:
             print(f"  {k['short']:28s} {k['type']:5s} default={k['default']:8s} override={k['ov'] or '(global #define only)'}")
         return 0
 
-    eff_dir = repo_root() / "presets" / "effects"
+    eff_dir = repo_root() / "presets"
     effs = sorted(eff_dir.glob("*.shader")) if eff_dir.exists() else []
     print(f"Per-effect local override presets ({len(effs)}):")
     for p in effs:
@@ -358,7 +358,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         raise SystemExit("Error: --with-map (maliang_map.shader) is CK3-only.")
 
     plat_src = (src_fx / "maliang" / "maliang_platform.fxh") if engine == "ck3" else (
-        root / "docs" / "platform_templates" / f"maliang_platform_{engine}.fxh"
+        root / "docs" / f"maliang_platform_{engine}.fxh"
     )
     if not plat_src.exists():
         raise SystemExit(f"Error: platform template missing: {plat_src}")
@@ -378,7 +378,7 @@ def cmd_install(args: argparse.Namespace) -> int:
         plan.append((plat_src if fxh.name == "maliang_platform.fxh" else fxh, dst_ml / fxh.name))
 
     if args.effects:
-        eff_dir = root / "presets" / "effects"
+        eff_dir = root / "presets"
         wanted = [x.strip() for x in args.effects.split(",") if x.strip()]
         eff_files = sorted(eff_dir.glob("*.shader")) if wanted == ["all"] else [
             eff_dir / (w if w.endswith(".shader") else f"{w}.shader") for w in wanted
@@ -469,10 +469,9 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
     shader_files = [fx_dir / "maliang.shader"] + ([fx_dir / "maliang_map.shader"] if (fx_dir / "maliang_map.shader").exists() else [])
     fxh_files = sorted(ml_dir.glob("*.fxh"))
-    tpl_dir = root / "docs" / "platform_templates"
-    tpl_files = sorted(tpl_dir.glob("*.fxh")) if tpl_dir.exists() else []
+    tpl_files = sorted((root / "docs").glob("maliang_platform_*.fxh")) if (root / "docs").exists() else []
     pdir = Path(args.presets_dir) if args.presets_dir else (root / "presets")
-    preset_files = sorted((pdir / "effects").glob("*.shader")) if (pdir / "effects").exists() else []
+    preset_files = sorted(pdir.glob("*.shader")) if pdir.exists() else []
 
     # 1. Zero-comment + SPIR-V/GLSL static UB audit
     all_files = shader_files + fxh_files + tpl_files + preset_files
@@ -569,7 +568,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_inst.add_argument("--mod", required=True, help="Target Paradox mod root directory")
     p_inst.add_argument("--engine", default="ck3", choices=["ck3", "vic3", "eu5"], help="Target Clausewitz/Jomini engine")
     p_inst.add_argument("--with-map", action="store_true", help="Also copy maliang_map.shader (CK3 only)")
-    p_inst.add_argument("--effects", help="Comma-separated effect presets from presets/effects/ (or 'all')")
+    p_inst.add_argument("--effects", help="Comma-separated effect presets from presets/ (or 'all')")
     p_inst.add_argument("--dry-run", action="store_true", help="Preview copied files without modifying disk")
     p_inst.set_defaults(func=cmd_install)
 

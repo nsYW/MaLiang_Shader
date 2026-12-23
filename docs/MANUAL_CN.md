@@ -1,7 +1,7 @@
 # 马良着色器 · MaLiang Shader v1.0 操作与开发者手册
 
 本文档面向两类读者：
-1. **玩家与美术调参者**：通过特效配方库（`presets/effects/`）与零依赖 CLI（`tools/maliang.py`）安装、微调参数、启停 Track B 原版覆写，并在游戏内实时热重载。
+1. **玩家与美术调参者**：通过特效配方库（`presets/`）与零依赖 CLI（`tools/maliang.py`）安装、微调参数、启停 Track B 原版覆写，并在游戏内实时热重载。
 2. **Mod 与技术美术开发者**：调用 15 个核心 `.fxh` 基元模块组合新特效/新材质、按顶点属性协议构建自定义网格、跨 CK3 / Vic3 / EU5（含 DX12 与 Vulkan）移植。
 
 ---
@@ -223,7 +223,7 @@ python tools/maliang.py patches install --engine eu5 --modules B1,B3,B4 --mod "�
 
 `install --engine eu5` 自动完成以下 3 步（手动安装请对照执行）：
 1. 将 Track A 文件（`maliang.shader`、两张 LUT、`maliang/*.fxh`，自动跳过仅限 CK3 的 `maliang_map.shader`）安装至 `<mod>/loading_screen/gfx/FX/`，确保 EU5 全部生命周期根目录（`loading_screen/`、`main_menu/`、`in_game/`）均可解析 `maliang/*.fxh`。
-2. 用 `docs/platform_templates/maliang_platform_eu5.fxh` 替换 `maliang/maliang_platform.fxh`，自动对齐实测的 5 项 EU5 引擎差异：
+2. 用 `docs/maliang_platform_eu5.fxh` 替换 `maliang/maliang_platform.fxh`，自动对齐实测的 5 项 EU5 引擎差异：
    - 引入 `"standardfuncsgfx.fxh"` 并用 `_GCGlobalTime` 驱动 `MaliangTime()`（不再包含 CK3 独有的 `portrait_coa.fxh` / `shader_utility.fxh`）。
    - `ConstantBuffer(5)` 使用 EU5 的 `LightDirT` 结构体、`PatternColorOverrides[16]` 与 `vCoaOffsetAndScale`。
    - `VS_OUTPUT_PDXMESHPORTRAIT` 移除 CK3 独有的 `ShadowProj`，`InstanceIndex` 位于 `TEXCOORD7`。
@@ -244,7 +244,7 @@ python tools/maliang.py install --mod "你的Vic3 Mod" --engine vic3
 python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4 --mod "你的Vic3 Mod"
 ```
 
-手动等效步骤：复制 Track A 文件（不复制 `maliang_map.shader`）到 `<mod>/gfx/FX/`，并用 `docs/platform_templates/maliang_platform_vic3.fxh` 覆盖 `maliang/maliang_platform.fxh`（引入 `"sharedconstants.fxh"`、`GlobalTime`、`LightDirT`、`PatternColorOverrides[16]` 与 Vulkan 16 槽安全的 `Index = 13 / 14`）。
+手动等效步骤：复制 Track A 文件（不复制 `maliang_map.shader`）到 `<mod>/gfx/FX/`，并用 `docs/maliang_platform_vic3.fxh` 覆盖 `maliang/maliang_platform.fxh`（引入 `"sharedconstants.fxh"`、`GlobalTime`、`LightDirT`、`PatternColorOverrides[16]` 与 Vulkan 16 槽安全的 `Index = 13 / 14`）。
 
 ---
 

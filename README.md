@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/thumbnail.png" width="256" height="256" alt="MaLiang Shader" />
+  <img src="docs/thumbnail.png" width="256" height="256" alt="MaLiang Shader" />
 </p>
 
 <h1 align="center">MaLiang Shader · 马良着色器 v1.0</h1>
@@ -116,7 +116,7 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
    python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4    --mod "path/to/your_vic3_mod"
    python tools/maliang.py patches install --engine eu5  --modules B1,B3,B4    --mod "path/to/your_eu5_mod"
    ```
-3. Assign any built-in Effect (`shader = "maliang_silk"`, `shader = "maliang_vfx_plexus_astral_nodes"`) or drop in any preset from [presets/effects/](presets/README.md).
+3. Assign any built-in Effect (`shader = "maliang_silk"`, `shader = "maliang_vfx_plexus_astral_nodes"`) or drop in any preset from [presets/](presets/README.md).
 4. Generate custom per-effect local overrides (`ML_OV_*`) or tune global knobs with `tools/maliang.py`, then run `reloadfx all` in the game console for instant real-engine hot-reload:
    ```bash
    python tools/maliang.py new my_azure_flame --from flame --set FLAME_SPEED=1.4 --set GLOBAL_GLOW=1.3 -o gfx/FX/my_azure_flame.shader

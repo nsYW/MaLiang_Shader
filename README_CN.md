@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/thumbnail.png" width="256" height="256" alt="马良着色器 · MaLiang Shader" />
+  <img src="docs/thumbnail.png" width="256" height="256" alt="马良着色器 · MaLiang Shader" />
 </p>
 
 <h1 align="center">马良着色器 · MaLiang Shader v1.0</h1>
@@ -115,7 +115,7 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
    python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4    --mod "你的Vic3子Mod路径"
    python tools/maliang.py patches install --engine eu5  --modules B1,B3,B4    --mod "你的EU5子Mod路径"
    ```
-3. 在 `.asset` 或 `.mesh` 材质中指定内置 Effect（如 `shader = "maliang_silk"`、`shader = "maliang_vfx_plexus_astral_nodes"`），或直接拖入 [presets/effects/](presets/README.md) 中的现成配方。
+3. 在 `.asset` 或 `.mesh` 材质中指定内置 Effect（如 `shader = "maliang_silk"`、`shader = "maliang_vfx_plexus_astral_nodes"`），或直接拖入 [presets/](presets/README.md) 中的现成配方。
 4. 用 `tools/maliang.py` 生成单特效局部覆写 `.shader` 或修改全局参数，随后在游戏控制台输入 `reloadfx all` 实时热重载：
    ```bash
    python tools/maliang.py new my_azure_flame --from flame --set FLAME_SPEED=1.4 --set GLOBAL_GLOW=1.3 -o gfx/FX/my_azure_flame.shader

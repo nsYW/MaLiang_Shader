@@ -4,7 +4,7 @@ Ready-to-drop, zero-comment per-effect `ML_OV_*` local-override `.shader` recipe
 
 Drop any `.shader` straight into your mod's `gfx/FX/` folder (`loading_screen/gfx/FX/` for EU5) and assign its `Effect` name in `.asset` / `.mesh` — **zero changes to global `maliang_user_config.fxh` and zero runtime overhead** (resolved at compile time via `ML_OV_*`).
 
-## Per-Effect Recipes (`presets/effects/`)
+## Per-Effect Recipes (`presets/`)
 
 | File | Effect Name(s) | Base Module | Key Local Overrides |
 | --- | --- | --- | --- |

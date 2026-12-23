@@ -1,7 +1,7 @@
 # MaLiang Shader v1.0 — Operation & Developer Manual
 
 This manual covers two workflows:
-1. **Players & Artists**: Installation, per-effect recipes (`presets/effects/`), zero-dependency CLI (`tools/maliang.py`), Track B toggling, and in-game `reloadfx all` hot-reload.
+1. **Players & Artists**: Installation, per-effect recipes (`presets/`), zero-dependency CLI (`tools/maliang.py`), Track B toggling, and in-game `reloadfx all` hot-reload.
 2. **Mod & Tech-Art Developers**: Composing custom shaders from the 15 `.fxh` primitive modules, mesh vertex attribute packing contracts, and porting across **CK3**, **Victoria 3**, and **Europa Universalis V (DX12 & Vulkan)**.
 
 ---
@@ -221,7 +221,7 @@ python tools/maliang.py patches install --engine eu5 --modules B1,B3,B4 --mod "p
 
 What `install --engine eu5` handles automatically (if installing manually, replicate these steps):
 1. Installs Track A (`maliang.shader`, both LUTs, and `maliang/*.fxh`, omitting CK3-only `maliang_map.shader`) into `<mod>/loading_screen/gfx/FX/` so every lifecycle VFS stage (`loading_screen/`, `main_menu/`, `in_game/`) can resolve `maliang/*.fxh`.
-2. Replaces `maliang/maliang_platform.fxh` with `docs/platform_templates/maliang_platform_eu5.fxh`, aligning all 5 verified EU5 engine differences:
+2. Replaces `maliang/maliang_platform.fxh` with `docs/maliang_platform_eu5.fxh`, aligning all 5 verified EU5 engine differences:
    - Includes `"standardfuncsgfx.fxh"` and reads `_GCGlobalTime` in `MaliangTime()` (removes CK3-only `portrait_coa.fxh` & `shader_utility.fxh`).
    - Matches EU5 `ConstantBuffer(5)` (`LightDirT`, `PatternColorOverrides[16]`, `vCoaOffsetAndScale`) and `VS_OUTPUT_PDXMESHPORTRAIT` (`InstanceIndex : TEXCOORD7`, no `ShadowProj`).
    - Binds `MaliangNoiseLUT` / `MaliangOpticsLUT` at `Index = 13 / 14` (right after `CoatOfArms` at `Index = 12`, strictly inside Vulkan's guaranteed 16-sampler per-stage baseline).
@@ -238,7 +238,7 @@ python tools/maliang.py install --mod "path/to/vic3_mod" --engine vic3
 python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4 --mod "path/to/vic3_mod"
 ```
 
-Manual equivalent: copy Track A (skip `maliang_map.shader`) to `<mod>/gfx/FX/` and replace `maliang/maliang_platform.fxh` with `docs/platform_templates/maliang_platform_vic3.fxh` (`"sharedconstants.fxh"`, `GlobalTime`, `LightDirT`, `PatternColorOverrides[16]`, `Index = 13 / 14`).
+Manual equivalent: copy Track A (skip `maliang_map.shader`) to `<mod>/gfx/FX/` and replace `maliang/maliang_platform.fxh` with `docs/maliang_platform_vic3.fxh` (`"sharedconstants.fxh"`, `GlobalTime`, `LightDirT`, `PatternColorOverrides[16]`, `Index = 13 / 14`).
 
 ---
 
