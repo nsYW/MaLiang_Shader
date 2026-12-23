@@ -52,8 +52,9 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 ### 1. 单次采样八波段光学图集（`maliang_optics_lut.dds`）
 把 8 组物理光学积分离线烘焙进同一张 `256×256` RGBA16F 纹理，运行时仅需 1 次 LOD0 采样：
 - **Airy 薄膜干涉**：同时覆盖神话鳞甲/羽翼的介质虹彩，与青铜氧化层的金属包浆变色。
-- **Kulla-Conty 多重散射 BRDF + Charlie 丝绒织物光泽**：补回高粗糙度材质的能量损失，消除原版布料发灰发死。
-- **Beer-Lambert 玉石吸收 + 双层斯涅尔折射视差**：模拟玉石内部棉絮与厚度透光，而非贴一张亮色图假装半透明。
+- **Kulla-Conty 多重散射 + Charlie 丝绒 + Filament 各向异性 IBL 弯曲反射 + 独立清漆层 + Jimenez 多反弹彩色 AO + RNM 经纬微法线**：消除高粗糙度发灰与脏黑缝隙，让丝绸、战国漆器与拉丝青铜在环境光下呈现真实物理层次。
+- **NVIDIA Neural Materials 风格 Tiny-MLP 神经织锦（`maliang_neural_brocade`）**：纯 HLSL 2 层 8 神经元神经网络 BTF（零 Tensor Core、DX11/DX12/Vulkan 全通），还原云锦/螺钿/曜变天目瓷随视角变幻的复杂多层流彩。
+- **Beer-Lambert 玉石折射视差 + IGN 无网格薄纱透明（`maliang_silk_gauze`）+ 5 套整身材质变身（`maliang_statue_{gold,jade,terracotta}` / `maliang_{frost,ember}_body`）+ 炽热焦边溶解（`maliang_vfx_dissolve_{burn,jade}`）**。
 - **普朗克黑体辐射色带（1,000K–12,000K）**、丝绸视角偏色、玉缘光与色散棱镜。
 
 ### 2. 精确余子式 LBS 蒙皮与 `C¹` 解析布料波纹 TBN
@@ -65,26 +66,27 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 所有粒子运动、碰撞、连线与火烟均由「顶点属性 + 时间 `T`」闭式求解，零 CPU 更新开销、零读写缓冲、完全帧率无关：
 - **AE Plexus 动态连线与成面（`maliang_plexus.fxh`）**：边与三角面在 `Normal`/`Tangent`+`UV1` 编码邻点位移；运行时各端点独立求同一确定性轨迹 `MaliangPlexusTrajectory()`，按实时 3D 距离动态拉伸连线、生成菲涅尔晶面或裁剪退化。
 - **多段弹性碰撞 + Particular Aux 爆星 + rikky 解析残影**：分段抛物线 `MaliangAnalyticBounceY()` 闭式算出三段弹跳与精确首次触地时刻 `FirstHitT`，触发触地二次爆星（Aux）；残影（Trail）直接回溯 `T - Δt` 并叠加三色生命周期渐变，另内置 `rikky` 风格悬停突进（`MaliangErraticDart`）。
-- **单面片解析光线追踪 3D 几何粒子（`maliang_primitives.fxh`）**：在单个 Billboard 四边形上解析求交 3D 受光球体、旋转 OBB 线框立方体与六棱晶石，彻底摆脱廉价 2D 纸片贴图且不增加面数。
+- **单面片解析光线追踪 3D 几何粒子（`maliang_primitives.fxh`）**：在单个 Billboard 四边形上解析求交 3D 受光球体、**4× RGSS 旋转网格亚像素超采样**旋转 OBB 线框立方体与 `fwidth` 锐边六棱晶石，彻底摆脱廉价 2D 纸片且边缘零锯齿、不增加面数。
+- **胡渊鸣太极 / 离线物理 VAT 顶点动画回放（`maliang_vfx_vat_cloth` + `tools/maliang_vat_packer.py`）**：将离线 Taichi MPM/XPBD、Blender、Maya 或 Houdini 物理布料/破碎序列烘焙为 RGBA8/RGBA16F `.dds` VAT 纹理与 QuantTaichi 8+8 位 `UV1` 打包网格，在零 Compute Shader 的 P 社引擎中以 120 FPS 同步回放网格与阴影。
 - **Trapcode Form 与 Stardust 变形器（`maliang_form.fxh` / `maliang_physics.fxh`）**：双倍频 3D 分形粒沙丝绸场、4–12 瓣 3D 万花筒曼陀罗、椭球护体罩切面绕流，以及带多普勒红蓝移与引力透镜弧的黑洞奇点。
 - **PopcornFX 级单 Pass 预乘火焰与焦烟**：采用预乘混合（`maliang_rt_premul`: `ONE / INV_SRC_ALPHA`），单次绘制同时输出底部炽烈黑体火焰（加法发光）与顶部深炭黑烟（Alpha 遮蔽），叠加双倍频无散 Beltrami 3D 旋度卷曲，像素开销仅 **181–201 槽 / 4–5 临时寄存器**。
 - **解析人体 SDF 软粒子**：用程序化躯干胶囊 + 头部球体距离场对云雾、飘带做平滑淡出，环绕人物不穿模、不糊脸。
 
 ### 4. 双轨解耦架构与跨引擎实时原版补丁器
-- **Track A（`gfx/FX/`，100% 零原版覆写本体）**：含 `maliang.shader`（113 套 Effect）+ **跨三游通用 `maliang_map.shader`**（6 套大地图 Fast-PBR Effect，`--with-map` 自动适配 **CK3 / Vic3 / EU5**）+ `maliang/*.fxh` 与 2 张 LUT。不触碰任何原版着色器，CK3/Vic3/EU5 大版本更新零风险，与任意大型架空 Mod 零冲突。
+- **Track A（`gfx/FX/`，100% 零原版覆写本体）**：含 `maliang.shader`（133 套 Effect）+ **跨三游通用 `maliang_map.shader`**（6 套大地图 Fast-PBR Effect，`--with-map` 自动适配 **CK3 / Vic3 / EU5**）+ `maliang/*.fxh` 与 2 张 LUT。不触碰任何原版着色器，CK3/Vic3/EU5 大版本更新零风险，与任意大型架空 Mod 零冲突。
 - **Track B（`tools/maliang_patcher.py`，零副本跨引擎实时原版补丁器）**：仓库不再堆放易过时的原版 `.shader` 静态副本；通过 `python tools/maliang.py patches` 直接读取本机 Steam 游戏原版着色器（自动探测或 `--game-dir` 指定），自动去注释并以严格单点锚校验按需注入马良挂钩，同时支持 **CK3 / Vic3 / EU5** 三款游戏：
-  - **CK3（`B1`–`B5`，8 个文件）**：肖像/朝堂（`B1`，含深黑布料物理反射兜底与 HDR 补光）、大地图 Fast-PBR 提帧（`B2`）、水体/河流光学（`B3`）、色度门控流彩泛光（`B4`）、**3D 专属整体调色（`B5`，严格不碰任何 2D UI 菜单与文字）**。
-  - **Victoria 3（`B1` / `B3` / `B4` / `B5`，6 个文件）**：肖像（`B1`）、水体/河流光学（`B3`）、流彩泛光（`B4`）、3D 专属整体调色（`B5`）。
-  - **Europa Universalis V（`B1` / `B3` / `B4` / `B5`，6 个文件）**：肖像含纹章（`B1` → `loading_screen/gfx/FX/`）、GBuffer 水体/河流光学（冰面/雪地/平面地图混合前注入，`B3` → `main_menu/gfx/FX/`）、流彩泛光（`B4`）、3D 专属整体调色（`B5` → `loading_screen/gfx/FX/`）。
+  - **CK3（`B1`–`B5`，8 个文件）**：肖像/朝堂（`B1`，含深黑布料物理反射兜底与 HDR 补光）、大地图 Fast-PBR 提帧（`B2`）、水体/河流光学与零贴图浅水阳光焦散（`B3`）、色度门控流彩泛光（`B4`）、**3D 专属整体调色 + AgX 电影高光滚落（`B5`，专治朱红/金箔过曝偏色，严格不碰 2D UI 菜单）**。
+  - **Victoria 3（`B1` / `B3` / `B4` / `B5`，6 个文件）**：肖像（`B1`）、水体/河流光学与浅水焦散（`B3`）、流彩泛光（`B4`）、3D 专属 AgX 整体调色（`B5`）。
+  - **Europa Universalis V（`B1` / `B3` / `B4` / `B5`，6 个文件）**：肖像含纹章（`B1` → `loading_screen/gfx/FX/`）、GBuffer 水体/河流光学与浅水焦散（`B3` → `main_menu/gfx/FX/`）、流彩泛光（`B4`）、3D 专属 AgX 整体调色（`B5` → `loading_screen/gfx/FX/`）。
   - **色度门控流彩泛光（`B4`）**：只对高饱和度自发光特效（`max - min` 达标）施放流彩光晕，自动过滤低饱和度白领、白须与高光皮肤。
   - **大地图 Fast-PBR 提帧（`B2`，仅 CK3，`ML_CFG_VANILLA_MAP_FAST_PBR = 1`）**：将 `pdxmesh.shader` 贴地建筑像素指令槽从 **1,759 压至 887**（`-49.6%`），`sincos` 从 **85 次压至 27 次**（`-68%`），保留冬雪与 PBR 质感。
 
 ### 5. 跨游平台隔离、局部覆写与零依赖 CLI 预设工作流
 - 全部引擎差异（时间变量 `GuiTime` / `GlobalTime` / `_GCGlobalTime`、CB5 对齐、`LightDirT`、采样器索引、VS/PS `DiffuseMap`）集中收口在 `maliang_platform.fxh`，其余 14 个核心模块不动一行即可跨 CK3 / Vic3 / EU5 复用。
-- **双层参数体系（全局 `ML_CFG_*` + 单特效局部覆写 `ML_OV_*`）**：121 项活跃参数（其中 120 项数值参数由 `#ifdef ML_OV_*` 包裹，含 11 项 3D 整体调色 `GRADE_*`、`COURT_AMBIENT_LIFT` 朝堂补光与 `BODY_SCALE` 体型比例缩放），可在独立 `.shader` 的 `Defines` 中针对单个特效覆写任意参数，编译期折叠、**零运行时分支开销**，互不干扰全局默认值。
+- **双层参数体系（全局 `ML_CFG_*` + 单特效局部覆写 `ML_OV_*`）**：132 项活跃参数（含 `CLEARCOAT` / `ANISO_IBL` / `NEURAL_BROCADE` / `GRADE_AGX` / `WATER_CAUSTICS` / `DISSOLVE_*` / `MORPH_*` / `VAT_*` / `COURT_AMBIENT_LIFT` / `BODY_SCALE`），可在独立 `.shader` 的 `Defines` 中针对单个特效覆写任意参数，编译期折叠、**零运行时分支开销**。
 - **AviUtl 93 风格空间动效基元**：内置 `GetColor-V2R`（VS `PdxTex2DLod0` 图色驱动 3D 立体粒子浮雕）、3 次贝塞尔 3D 样条轨迹与级联延迟（`DelayMove`），以及 `MultiSlicer_P` 切片弹出 + 轴向 `Twist` 扭转。
-- **编译器双门禁实测**：DX11 `fxc.exe /O3` Track A **248 / 248** + CK3/Vic3 实时 Track B **37 / 37 全过**（0 报错、0 注释、121/121 参数全活）；微软 **DXC (`vs_6_0` / `ps_6_0`)** Track A EU5 **42 / 42** + EU5 实时 Track B **12 / 12 全过**；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
-- **全 DCC 通吃零依赖工程工具链（`tools/` + `presets/` + `examples/`）**：10 套开箱即用 `ML_OV_*` 特效配方、统一 CLI（`tools/maliang.py`）、跨游实时补丁器（`tools/maliang_patcher.py`）、原生 **Blender 3.6/4.x**（`tools/maliang_blender_addon.py`）与 **Autodesk Maya 2020–2025**（`tools/maliang_maya_packer.py`）一键打包工具、通用 **`.mesh` / `.glb` / `.obj`** 命令行打包器（`tools/maliang_mesh_packer.py` —— 可直接原地给已蒙皮 P 社 `.mesh` 注入 `UV1_EMBED` 或导出含完整 `UV1`+`TANGENT` 的 glTF 2.0 `.glb` 供 3ds Max / C4D / Houdini 导入）、可复现 DDS LUT 离线烘焙器（`tools/bake_luts.py`）与 `.asset` / EU5 `cw/mesh2` / 三游 Mod 描述符模板（`examples/`），配合 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
+- **编译器双门禁实测**：DX11 `fxc.exe /O3` 与微软 **DXC (`vs_6_0` / `ps_6_0`)** 全链路验证 Track A（133 套 Effect + 三游大地图 10/10 + VAT VS 6/6）与三游实时 Track B **49 / 49 全过**（0 报错、0 注释、132/132 参数全活）；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
+- **全 DCC 通吃零依赖工程工具链（`tools/` + `presets/` + `examples/`）**：10 套开箱即用 `ML_OV_*` 特效配方、统一 CLI（`tools/maliang.py`）、跨游实时补丁器（`tools/maliang_patcher.py`）、原生 **Blender 3.6/4.x**（`tools/maliang_blender_addon.py`）与 **Autodesk Maya 2020–2025**（`tools/maliang_maya_packer.py`）一键打包工具、通用 **`.mesh` / `.glb` / `.obj`** 命令行打包器（`tools/maliang_mesh_packer.py`）、**Taichi / 离线物理 VAT 烘焙与 QuantTaichi 位打包器**（`tools/maliang_vat_packer.py`）、可复现 DDS LUT 离线烘焙器（`tools/bake_luts.py`）与模板样例（`examples/`）。
 
 ---
 

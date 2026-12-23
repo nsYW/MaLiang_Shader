@@ -82,6 +82,22 @@ VertexShader =
 			inout float3 Nrm,
 			inout float3 Tan )
 		{
+			#ifdef MALIANG_VAT_DEFORM
+				float Tv = MaliangTime() * ML_CFG_GLOBAL_SPEED * ML_CFG_VAT_FPS;
+				float3 WPosV = float3( GetMatrixData( WorldMatrix, 0, 3 ), GetMatrixData( WorldMatrix, 1, 3 ), GetMatrixData( WorldMatrix, 2, 3 ) );
+				float InstPhV = frac( dot( WPosV, float3( 0.137f, 0.293f, 0.419f ) ) );
+				float FrameV = frac( Tv * 0.35f + InstPhV );
+				float4 VatSample = PdxTex2DLod0( DiffuseMap, float2( saturate( UV1In.x ), FrameV ) );
+				#ifdef MALIANG_VAT_HDR
+					float3 VatDisp = VatSample.xyz * ML_CFG_VAT_AMP;
+				#else
+					float3 VatDisp = ( VatSample.xyz * 2.0f - vec3( 1.0f ) ) * ML_CFG_VAT_AMP;
+				#endif
+				Pos += VatDisp;
+				float3 VatN = MaliangSafeNormalize( Nrm + VatDisp * 0.045f, Nrm );
+				Nrm = VatN;
+				Tan = MaliangSafeNormalize( Tan - Nrm * dot( Tan, Nrm ), Tan );
+			#endif
 			#ifdef MALIANG_CLOTH_DYN
 				float T = MaliangTime() * ML_CFG_GLOBAL_SPEED;
 				float3 WPos = float3( GetMatrixData( WorldMatrix, 0, 3 ), GetMatrixData( WorldMatrix, 1, 3 ), GetMatrixData( WorldMatrix, 2, 3 ) );
@@ -231,16 +247,15 @@ VertexShader =
 				float3 Nrm = In.Normal;
 				float3 Tan = In.Tangent.xyz;
 
-				#ifdef PDX_MESH_BLENDSHAPES
-					#ifdef MALIANG_CLOTH_DYN
+				#if defined( MALIANG_CLOTH_DYN ) || defined( MALIANG_VAT_DEFORM )
+					#ifdef PDX_MESH_BLENDSHAPES
 						ApplyBlendShapes( Pos, Nrm, Tan, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
-					#else
-						ApplyBlendShapesPositionOnly( Pos, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
 					#endif
-				#endif
-				#ifdef MALIANG_CLOTH_DYN
 					MaliangSkinExactLBS( In, Input.InstanceIndices.x, Pos, Nrm, Tan );
 				#else
+					#ifdef PDX_MESH_BLENDSHAPES
+						ApplyBlendShapesPositionOnly( Pos, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
+					#endif
 					MaliangSkinPosOnly( In, Input.InstanceIndices.x, Pos );
 				#endif
 

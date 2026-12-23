@@ -1045,3 +1045,157 @@ Effect maliang_vfx_pbr3d_bezier
 	DepthStencilState = "maliang_depth_rw"
 	Defines = { "MALIANG_BEZIER_PATH" "MALIANG_UV1_EMBED" }
 }
+
+Effect maliang_neural_brocade
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "MALIANG_NEURAL_BROCADE" "MALIANG_SILK" "MALIANG_SKIP_CURVATURE" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_neural_brocadeShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_silk_gauze
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	RasterizerState = "maliang_no_cull"
+	Defines = { "MALIANG_SILK" "MALIANG_IGN_GAUZE" "MALIANG_SKIP_CURVATURE" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_silk_gauzeShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_vfx_dissolve_burn
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	RasterizerState = "maliang_no_cull"
+	Defines = { "MALIANG_BRONZE_LACQUER" "MALIANG_BURN_DISSOLVE" "MALIANG_DISSOLVE_ANIM" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_vfx_dissolve_burnShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_vfx_dissolve_jade
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	RasterizerState = "maliang_no_cull"
+	Defines = { "MALIANG_JADE" "MALIANG_BURN_DISSOLVE" "MALIANG_DISSOLVE_ANIM" "MALIANG_DISSOLVE_JADE" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_vfx_dissolve_jadeShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_statue_gold
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "MALIANG_BRONZE_LACQUER" "ML_OV_MORPH_MODE 1" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_statue_goldShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_statue_jade
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "MALIANG_JADE" "ML_OV_MORPH_MODE 2" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_statue_jadeShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_statue_terracotta
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "ML_OV_MORPH_MODE 3" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_statue_terracottaShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_frost_body
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "MALIANG_JADE" "ML_OV_MORPH_MODE 4" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_frost_bodyShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_ember_body
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "ML_OV_MORPH_MODE 5" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_ember_bodyShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_vfx_vat_cloth
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	RasterizerState = "maliang_no_cull"
+	Defines = { "MALIANG_VAT_DEFORM" "MALIANG_VAT_PBR" "MALIANG_SILK" "MALIANG_SKIP_CURVATURE" "MALIANG_UV1_EMBED" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_vfx_vat_clothShadow
+{
+	VertexShader = "VS_maliang_shadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "MALIANG_VAT_DEFORM" "MALIANG_UV1_EMBED" "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}

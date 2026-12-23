@@ -244,6 +244,33 @@ Code
 		sincos( Ang, Sa, Ca );
 		return MaliangRotY( N, Ca, Sa );
 	}
+
+	float3 MaliangBlendNormalRNM( float3 BaseN, float3 DetailN )
+	{
+		float3 t = BaseN + float3( 0.0f, 0.0f, 1.0f );
+		float3 u = float3( -DetailN.x, -DetailN.y, DetailN.z );
+		return MaliangSafeNormalize( t * dot( t, u ) - u * max( t.z, 1e-4f ), BaseN );
+	}
+
+	float MaliangIGN( float2 PixelPos )
+	{
+		return frac( 52.9829189f * frac( dot( PixelPos, float2( 0.06711056f, 0.00583715f ) ) ) );
+	}
+
+	float2 MaliangUnpackQuant8x2( float Packed )
+	{
+		float q = floor( saturate( Packed ) * 65535.0f + 0.5f );
+		float hi = floor( q * 0.00390625f );
+		float lo = q - hi * 256.0f;
+		return float2( hi * 0.00392157f, lo * 0.00392157f );
+	}
+
+	float MaliangSmoothMin( float a, float b, float k )
+	{
+		float kk = max( k, 1e-4f );
+		float h = saturate( 0.5f + 0.5f * ( b - a ) / kk );
+		return lerp( b, a, h ) - kk * h * ( 1.0f - h );
+	}
 ]]
 
 PixelShader =

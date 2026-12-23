@@ -134,12 +134,78 @@ PixelShader =
 			float HairLum = max( dot( BaseRGB, float3( 0.2126f, 0.7152f, 0.0722f ) ), 0.005f );
 			float DarkDamp = lerp( 0.35f, 1.0f, smoothstep( 0.01f, 0.22f, HairLum ) );
 
+			float RootAO = lerp( 0.64f, 1.0f, smoothstep( 0.04f, 0.72f, UV0.y ) );
 			float3 ColR = lerp( BaseRGB * 0.65f + vec3( 0.35f ), vec3( 0.92f ), 0.35f ) * DarkDamp;
 			float3 ColTRT = BaseRGB * ( 0.85f + BaseRGB * 1.60f );
-			float3 DirectStrand = ( ColR * ( SpecR * 0.26f ) + ColTRT * ( SpecTRT * 0.42f + BackScatter * 0.16f ) ) * SafeKey * ( F_hair * NoL * ShadowTerm * S.SpecAO );
-			float3 RimSheen = DiffuseIBL * BaseRGB * ( g2 * 0.24f * S.MicroAO );
+			float3 DirectStrand = ( ColR * ( SpecR * 0.26f ) + ColTRT * ( SpecTRT * 0.42f + BackScatter * 0.16f ) ) * SafeKey * ( F_hair * NoL * ShadowTerm * S.SpecAO * RootAO );
+			float3 RimSheen = DiffuseIBL * BaseRGB * ( g2 * 0.24f * S.MicroAO * RootAO );
 
 			Color += ( DirectStrand + RimSheen ) * ( StrandMask * ML_CFG_HAIR_SHEEN );
+		}
+
+		void MaliangApplyMaterialMorph(
+			int    MorphMode,
+			float  MorphStrength,
+			float2 UV0,
+			float  NdotV,
+			inout float3 DiffuseRGB,
+			inout float  Roughness,
+			inout float  Metalness,
+			inout float  SpecRaw,
+			out float3   MorphEmissive )
+		{
+			MorphEmissive = vec3( 0.0f );
+			float ms = saturate( MorphStrength );
+			if ( MorphMode <= 0 || ms <= 0.005f )
+			{
+				return;
+			}
+			float4 mNoise = PdxTex2D( MaliangNoiseLUT, UV0 * 4.5f );
+			float luma = dot( DiffuseRGB, float3( 0.2126f, 0.7152f, 0.0722f ) );
+			float shadeVar = 0.68f + 0.48f * luma + ( mNoise.r - 0.5f ) * 0.14f;
+			if ( MorphMode == 1 )
+			{
+				DiffuseRGB = lerp( DiffuseRGB, float3( 0.96f, 0.76f, 0.30f ) * shadeVar, ms );
+				Roughness = lerp( Roughness, clamp( 0.18f + mNoise.g * 0.14f, 0.12f, 0.42f ), ms );
+				Metalness = lerp( Metalness, 0.96f, ms );
+				SpecRaw = lerp( SpecRaw, 0.85f, ms );
+			}
+			else if ( MorphMode == 2 )
+			{
+				float3 jadeCol = lerp( float3( 0.24f, 0.62f, 0.46f ), float3( 0.62f, 0.86f, 0.74f ), smoothstep( 0.20f, 0.82f, mNoise.r * 0.6f + luma * 0.4f ) );
+				DiffuseRGB = lerp( DiffuseRGB, jadeCol * ( 0.78f + 0.34f * shadeVar ), ms );
+				Roughness = lerp( Roughness, clamp( 0.14f + mNoise.g * 0.12f, 0.10f, 0.36f ), ms );
+				Metalness = lerp( Metalness, 0.02f, ms );
+				SpecRaw = lerp( SpecRaw, 0.42f, ms );
+				MorphEmissive = float3( 0.16f, 0.48f, 0.36f ) * ( pow( saturate( 1.0f - NdotV ), 2.4f ) * 0.32f * ms );
+			}
+			else if ( MorphMode == 3 )
+			{
+				float3 terra = lerp( float3( 0.38f, 0.30f, 0.24f ), float3( 0.52f, 0.44f, 0.36f ), mNoise.r );
+				DiffuseRGB = lerp( DiffuseRGB, terra * shadeVar, ms );
+				Roughness = lerp( Roughness, clamp( 0.74f + mNoise.g * 0.16f, 0.55f, 0.94f ), ms );
+				Metalness = lerp( Metalness, 0.04f, ms );
+				SpecRaw = lerp( SpecRaw, 0.08f, ms );
+			}
+			else if ( MorphMode == 4 )
+			{
+				float3 iceCol = lerp( float3( 0.44f, 0.74f, 0.94f ), float3( 0.86f, 0.96f, 1.00f ), smoothstep( 0.25f, 0.85f, mNoise.g ) );
+				DiffuseRGB = lerp( DiffuseRGB, iceCol * ( 0.75f + 0.32f * luma ), ms );
+				Roughness = lerp( Roughness, clamp( 0.12f + mNoise.r * 0.16f, 0.08f, 0.38f ), ms );
+				Metalness = lerp( Metalness, 0.05f, ms );
+				SpecRaw = lerp( SpecRaw, 0.55f, ms );
+				MorphEmissive = float3( 0.45f, 0.78f, 1.00f ) * ( pow( saturate( 1.0f - NdotV ), 2.0f ) * 0.48f * ms );
+			}
+			else
+			{
+				float crack = smoothstep( 0.52f, 0.80f, mNoise.r * 0.65f + mNoise.g * 0.35f );
+				float3 charCol = float3( 0.07f, 0.055f, 0.050f ) * shadeVar;
+				DiffuseRGB = lerp( DiffuseRGB, charCol, ms );
+				Roughness = lerp( Roughness, clamp( 0.82f - crack * 0.35f, 0.30f, 0.92f ), ms );
+				Metalness = lerp( Metalness, 0.06f, ms );
+				float3 ember = MaliangSampleBlackbody( lerp( 1400.0f, 3600.0f, crack ) );
+				MorphEmissive = ember * ( crack * 1.65f * ms );
+			}
 		}
 
 		float3 MaliangJadeInteriorParallax(
@@ -195,6 +261,11 @@ PixelShader =
 					NormalSampleRaw = PdxTex2D( NormalMap, UV0 );
 				#endif
 
+				#ifdef MALIANG_VAT_PBR
+					float2 VatQ = MaliangUnpackQuant8x2( Input.UV1.y );
+					Diffuse = float4( lerp( float3( 0.66f, 0.14f, 0.12f ), float3( 0.88f, 0.72f, 0.38f ), VatQ.x ), 1.0f );
+				#endif
+
 				#if ( defined( MALIANG_HAIR ) && !defined( MALIANG_HAIR_OPAQUE ) ) || defined( MALIANG_FEATHER_FUR )
 					clip( Diffuse.a - 1e-4f );
 				#endif
@@ -208,6 +279,12 @@ PixelShader =
 				float FaceSign = PDX_IsFrontFace ? 1.0f : -1.0f;
 				float3 NormalTS = UnpackRRxGNormal( NormalSampleRaw ) * FaceSign;
 				float3 NormalTSMacro = UnpackRRxGNormal( NormalMacroRaw ) * FaceSign;
+
+				#if defined( MALIANG_SILK ) || defined( MALIANG_NEURAL_BROCADE )
+					float4 MicroWeaveN = PdxTex2D( MaliangNoiseLUT, UV0 * float2( 48.0f, 36.0f ) );
+					float3 WeaveDetailN = MaliangSafeNormalize( float3( ( MicroWeaveN.ba - 0.5f ) * 0.24f, 1.0f ), float3( 0.0f, 0.0f, 1.0f ) );
+					NormalTS = MaliangBlendNormalRNM( NormalTS, WeaveDetailN );
+				#endif
 
 				#ifdef MALIANG_SKIN
 					AddDecals( Diffuse.rgb, NormalTS, Properties, UV0, Input.InstanceIndex, 0, PreSkinColorDecalCount );
@@ -258,6 +335,36 @@ PixelShader =
 
 				float OpacAlpha = MaliangApplyOpacity( Diffuse.a, Input.Position.xy, Input.InstanceIndex );
 
+				#ifdef MALIANG_IGN_GAUZE
+					float GauzeMask = saturate( Diffuse.a * ML_CFG_GLOBAL_OPACITY );
+					clip( GauzeMask - MaliangIGN( Input.Position.xy ) );
+					OpacAlpha = 1.0f;
+				#endif
+
+				float3 DissolveEmissive = vec3( 0.0f );
+				#ifdef MALIANG_BURN_DISSOLVE
+					float DissAmt = saturate( ML_CFG_DISSOLVE_AMOUNT );
+					#ifdef MALIANG_DISSOLVE_ANIM
+						float DissCycle = 0.5f - 0.5f * cos( MaliangTime() * 0.85f * ML_CFG_GLOBAL_SPEED );
+						DissAmt = saturate( max( DissAmt, DissCycle * 0.82f ) );
+					#endif
+					if ( DissAmt > 0.005f )
+					{
+						float4 dNoise = PdxTex2D( MaliangNoiseLUT, UV0 * 3.2f );
+						float dField = dNoise.r * 0.62f + dNoise.g * 0.38f;
+						float dDelta = dField - DissAmt;
+						clip( dDelta );
+						float edgeW = max( ML_CFG_DISSOLVE_EDGE, 0.02f );
+						float edgeT = 1.0f - smoothstep( 0.0f, edgeW, dDelta );
+						#ifdef MALIANG_DISSOLVE_JADE
+							float3 dEdgeCol = lerp( float3( 0.20f, 0.92f, 0.74f ), float3( 0.92f, 1.00f, 0.96f ), edgeT );
+						#else
+							float3 dEdgeCol = MaliangSampleBlackbody( lerp( 1350.0f, 4400.0f, edgeT ) );
+						#endif
+						DissolveEmissive = dEdgeCol * ( edgeT * edgeT * 2.65f * ML_CFG_GLOBAL_GLOW );
+					}
+				#endif
+
 				float3 MaliangT = normalize( Input.Tangent );
 				float3 MaliangB = normalize( Input.Bitangent );
 				float3 MaliangN0 = normalize( Input.Normal );
@@ -303,6 +410,11 @@ PixelShader =
 				MaliangComputeMicroGeoAndSpecAA( NormalTS, NormalTSMacro, Normal, Input.WorldSpacePos, NdotV, Roughness, MicroAO, SpecAO, ConvexEdge );
 
 				float3 AlbedoAdj = Diffuse.rgb;
+				float3 MorphEmissive = vec3( 0.0f );
+				if ( ML_CFG_MORPH_MODE > 0 )
+				{
+					MaliangApplyMaterialMorph( ML_CFG_MORPH_MODE, ML_CFG_MORPH_STRENGTH, UV0, NdotV, AlbedoAdj, Roughness, Metalness, SpecRaw, MorphEmissive );
+				}
 				#if defined( MALIANG_BRONZE_LACQUER ) || defined( MALIANG_COURT_PBR )
 					float BronzeMask = smoothstep( 0.32f, 0.72f, Metalness );
 					float GrooveMask = saturate( ( 1.0f - MicroAO ) * 2.4f ) * BronzeMask;
@@ -402,9 +514,21 @@ PixelShader =
 				#ifdef MALIANG_JADE
 					float3 InteriorFloc = MaliangJadeInteriorParallax( S, UV0, Diffuse.rgb, BeerTint, DiffuseIBL, JadeMask, SmoothMask );
 					float CoatAtten;
-					float3 JadePolish = MaliangEvalClearcoat( S, Normal, KeyDir, KeyCol, LP, 0.19f, 0.32f * JadeMask * SmoothMask, CoatAtten );
+					float3 JadePolish = MaliangEvalClearcoat( S, Normal, KeyDir, KeyCol, LP, 0.19f, 0.32f * JadeMask * SmoothMask * ML_CFG_CLEARCOAT, CoatAtten );
 					Color = Color * CoatAtten + InteriorFloc + JadePolish;
 					SsaoTint = Diffuse.rgb * ( 0.28f * JadeMask );
+				#endif
+
+				#ifdef MALIANG_NEURAL_BROCADE
+					float3 BrocadeH = MaliangSafeNormalize( V + KeyDir, Normal );
+					float BrocadeNoL = saturate( dot( Normal, KeyDir ) );
+					float BrocadeNoH = saturate( dot( Normal, BrocadeH ) );
+					float3 NeuralBTF = MaliangEvalTinyMLP_Brocade( NdotV, BrocadeNoH, abs( dot( S.T, BrocadeH ) ), abs( dot( S.B, BrocadeH ) ), AlbedoAdj );
+					float3 BrocadeIrr = KeyCol * ( BrocadeNoL * LP._ShadowTerm ) + DiffuseIBL * 0.65f;
+					float BrocadeCoatA;
+					float3 BrocadeCoat = MaliangEvalClearcoat( S, S.GeoN, KeyDir, KeyCol, LP, 0.16f, 0.38f * ML_CFG_CLEARCOAT, BrocadeCoatA );
+					Color = Color * BrocadeCoatA + NeuralBTF * BrocadeIrr * ( 0.72f * ML_CFG_NEURAL_BROCADE ) + BrocadeCoat;
+					SsaoTint = AlbedoAdj * 0.16f;
 				#endif
 
 				#ifdef MALIANG_BRONZE_LACQUER
@@ -412,7 +536,7 @@ PixelShader =
 					{
 						float3 CoatN = MaliangSafeNormalize( lerp( Normal, S.GeoN, 0.42f ), Normal );
 						float CoatAtten;
-						float3 CoatLobe = MaliangEvalClearcoat( S, CoatN, KeyDir, KeyCol, LP, 0.14f, LacquerMask * 0.68f, CoatAtten );
+						float3 CoatLobe = MaliangEvalClearcoat( S, CoatN, KeyDir, KeyCol, LP, 0.14f, LacquerMask * 0.68f * ML_CFG_CLEARCOAT, CoatAtten );
 						Color = Color * CoatAtten + CoatLobe;
 					}
 					SsaoTint = Diffuse.rgb * ( 0.06f * Metalness );
@@ -423,7 +547,7 @@ PixelShader =
 					if ( CourtCoatM > 0.01f )
 					{
 						float CoatAtten;
-						float3 CoatLobe = MaliangEvalClearcoat( S, Normal, KeyDir, KeyCol, LP, 0.18f, CourtCoatM * 0.45f, CoatAtten );
+						float3 CoatLobe = MaliangEvalClearcoat( S, Normal, KeyDir, KeyCol, LP, 0.18f, CourtCoatM * 0.45f * ML_CFG_CLEARCOAT, CoatAtten );
 						Color = Color * CoatAtten + CoatLobe;
 					}
 					MaliangCoreCourtRelight( Normal, V, Mat._DiffuseColor, Roughness, Metalness, DiffuseIBL, ML_CFG_COURT_AMBIENT_LIFT, Color );
@@ -438,7 +562,7 @@ PixelShader =
 						float Grazing = ( 1.0f - NdotV ) * ( 1.0f - NdotV );
 						float3 AirySheen = ( Diffuse.rgb * 0.38f + F_airy * 1.45f ) * ( SpecularIBL + SpecularLight * 0.60f + DiffuseIBL * 0.28f );
 						float CoatAtten;
-						float3 KeratinCoat = MaliangEvalClearcoat( S, Normal, KeyDir, KeyCol, LP, 0.18f, 0.42f * ScaleMask, CoatAtten );
+						float3 KeratinCoat = MaliangEvalClearcoat( S, Normal, KeyDir, KeyCol, LP, 0.18f, 0.42f * ScaleMask * ML_CFG_CLEARCOAT, CoatAtten );
 						float3 RimSSS = ( DiffuseIBL + DiffuseLight * 0.30f ) * Diffuse.rgb * ( Grazing * ( 1.0f - NdotV ) * 0.22f * ScaleMask * ( 0.85f + 0.30f * ConvexEdge ) );
 						Color = Color * CoatAtten + AirySheen * ( Grazing * 0.45f * ScaleMask * ML_CFG_SCALE_IRID ) + KeratinCoat + RimSSS;
 						SsaoTint = Diffuse.rgb * ( 0.12f * ScaleMask );
@@ -462,6 +586,8 @@ PixelShader =
 					OpacAlpha = MaliangSharpenA2C( OpacAlpha, UV0, DiffuseMap, 0.46f );
 					SsaoTint = Diffuse.rgb * ( 0.12f * FurStrandMask );
 				#endif
+
+				Color += MorphEmissive + DissolveEmissive;
 
 				#ifdef MALIANG_COURT_PBR
 					Color = MaliangToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 2.80f, ML_CFG_TONEGUARD_CEIL + 7.20f, 0.0f );

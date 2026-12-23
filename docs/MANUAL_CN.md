@@ -10,7 +10,7 @@
 
 ```text
 gfx/FX/                                          # 核心 Track A（100% 零原版覆写，抗游戏更新）
-├── maliang.shader                               # 113 套 PBR / 动力学 / GPU 特效 Effect
+├── maliang.shader                               # 133 套 PBR / 神经织锦 / 材质变身 / 动力学 / VAT / GPU 特效 Effect
 ├── maliang_map.shader                           # 6 套跨引擎大地图 Fast-PBR Effect（CK3 默认，Vic3/EU5 见 docs/maliang_map_*.shader）
 ├── maliang_noise_lut.dds                        # 256×256 RGBA8 预烘焙 Curl+FBM 噪波图（9 Mips）
 ├── maliang_optics_lut.dds                       # 256×256 RGBA16F 八波段光学 LUT（9 Mips）
@@ -20,6 +20,7 @@ tools/                                           # 零依赖 Python 3 工具链
 ├── maliang.py                                   # 统一 CLI：list / new / config / install / patches / audit
 ├── maliang_patcher.py                           # 跨引擎 Track B 实时原版补丁器（CK3 / Vic3 / EU5）
 ├── maliang_mesh_packer.py                       # 通用 .mesh (@@b@) / .glb (glTF 2.0) / .obj 顶点打包与检验器
+├── maliang_vat_packer.py                        # Taichi / 离线物理序列 VAT (.dds) 烘焙与 QuantTaichi 8+8 位打包器
 ├── maliang_blender_addon.py                     # 可直接安装的 Blender 3.6/4.x 侧边栏一键打包插件
 ├── maliang_maya_packer.py                       # 原生 Autodesk Maya 2020-2025 打包窗口（适配 PdxExporter）
 └── bake_luts.py                                 # 可复现 DDS LUT 离线烘焙与完整性校验工具

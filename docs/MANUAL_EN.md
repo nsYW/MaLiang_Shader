@@ -10,7 +10,7 @@ This manual covers two workflows:
 
 ```text
 gfx/FX/                                          # Core Track A (100% ZERO vanilla overrides)
-├── maliang.shader                               # 113 PBR / Dynamics / GPU VFX Effects
+├── maliang.shader                               # 133 PBR / Neural Brocade / Morph / Dynamics / VAT / GPU VFX Effects
 ├── maliang_map.shader                           # 6 Cross-Engine Map Fast-PBR Effects (CK3 default; Vic3/EU5 in docs/maliang_map_*.shader)
 ├── maliang_noise_lut.dds                        # Prebaked 256×256 RGBA8 Curl+FBM LUT (9 mips)
 ├── maliang_optics_lut.dds                       # Prebaked 256×256 RGBA16F 8-Band Atlas (9 mips)
@@ -20,6 +20,7 @@ tools/                                           # Zero-dependency Python 3 tool
 ├── maliang.py                                   # Unified CLI: list / new / config / install / patches / audit
 ├── maliang_patcher.py                           # Cross-engine Track B live vanilla patcher (CK3 / Vic3 / EU5)
 ├── maliang_mesh_packer.py                       # Universal .mesh (@@b@) / .glb (glTF 2.0) / .obj vertex packer
+├── maliang_vat_packer.py                        # Offline Taichi / Cloth / Shatter VAT (.dds) & QuantTaichi 8+8-bit packer
 ├── maliang_blender_addon.py                     # Installable Blender 3.6/4.x N-panel one-click vertex packer
 ├── maliang_maya_packer.py                       # Native Autodesk Maya 2020-2025 UI window (PdxExporter ready)
 └── bake_luts.py                                 # Reproducible DDS LUT baker & verifier (optics + curl/FBM noise)

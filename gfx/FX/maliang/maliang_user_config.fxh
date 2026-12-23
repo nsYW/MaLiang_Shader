@@ -62,6 +62,21 @@ Code
 	#else
 		static const float ML_CFG_SILK_GLINT            = 1.00f;
 	#endif
+	#ifdef ML_OV_CLEARCOAT
+		static const float ML_CFG_CLEARCOAT             = ML_OV_CLEARCOAT;
+	#else
+		static const float ML_CFG_CLEARCOAT             = 1.00f;
+	#endif
+	#ifdef ML_OV_ANISO_IBL
+		static const float ML_CFG_ANISO_IBL             = ML_OV_ANISO_IBL;
+	#else
+		static const float ML_CFG_ANISO_IBL             = 0.72f;
+	#endif
+	#ifdef ML_OV_NEURAL_BROCADE
+		static const float ML_CFG_NEURAL_BROCADE        = ML_OV_NEURAL_BROCADE;
+	#else
+		static const float ML_CFG_NEURAL_BROCADE        = 0.85f;
+	#endif
 	#ifdef ML_OV_JADE_SSS
 		static const float ML_CFG_JADE_SSS              = ML_OV_JADE_SSS;
 	#else
@@ -192,6 +207,11 @@ Code
 	#else
 		static const float ML_CFG_GRADE_VIGNETTE        = 0.00f;
 	#endif
+	#ifdef ML_OV_GRADE_AGX
+		static const float ML_CFG_GRADE_AGX             = ML_OV_GRADE_AGX;
+	#else
+		static const float ML_CFG_GRADE_AGX             = 0.00f;
+	#endif
 	#ifdef ML_OV_WATER_DEPTH_OPTICS
 		static const float ML_CFG_WATER_DEPTH_OPTICS    = ML_OV_WATER_DEPTH_OPTICS;
 	#else
@@ -201,6 +221,11 @@ Code
 		static const float ML_CFG_WATER_MICRO_GLINT     = ML_OV_WATER_MICRO_GLINT;
 	#else
 		static const float ML_CFG_WATER_MICRO_GLINT     = 1.00f;
+	#endif
+	#ifdef ML_OV_WATER_CAUSTICS
+		static const float ML_CFG_WATER_CAUSTICS        = ML_OV_WATER_CAUSTICS;
+	#else
+		static const float ML_CFG_WATER_CAUSTICS        = 0.85f;
 	#endif
 	#ifdef ML_OV_DYN_WIND_AMP
 		static const float ML_CFG_DYN_WIND_AMP          = ML_OV_DYN_WIND_AMP;
@@ -601,6 +626,36 @@ Code
 		static const float ML_CFG_SLICER_SPREAD         = ML_OV_SLICER_SPREAD;
 	#else
 		static const float ML_CFG_SLICER_SPREAD         = 8.50f;
+	#endif
+	#ifdef ML_OV_DISSOLVE_AMOUNT
+		static const float ML_CFG_DISSOLVE_AMOUNT       = ML_OV_DISSOLVE_AMOUNT;
+	#else
+		static const float ML_CFG_DISSOLVE_AMOUNT       = 0.00f;
+	#endif
+	#ifdef ML_OV_DISSOLVE_EDGE
+		static const float ML_CFG_DISSOLVE_EDGE         = ML_OV_DISSOLVE_EDGE;
+	#else
+		static const float ML_CFG_DISSOLVE_EDGE         = 0.09f;
+	#endif
+	#ifdef ML_OV_MORPH_MODE
+		static const int   ML_CFG_MORPH_MODE            = ML_OV_MORPH_MODE;
+	#else
+		static const int   ML_CFG_MORPH_MODE            = 0;
+	#endif
+	#ifdef ML_OV_MORPH_STRENGTH
+		static const float ML_CFG_MORPH_STRENGTH        = ML_OV_MORPH_STRENGTH;
+	#else
+		static const float ML_CFG_MORPH_STRENGTH        = 1.00f;
+	#endif
+	#ifdef ML_OV_VAT_AMP
+		static const float ML_CFG_VAT_AMP               = ML_OV_VAT_AMP;
+	#else
+		static const float ML_CFG_VAT_AMP               = 12.0f;
+	#endif
+	#ifdef ML_OV_VAT_FPS
+		static const float ML_CFG_VAT_FPS               = ML_OV_VAT_FPS;
+	#else
+		static const float ML_CFG_VAT_FPS               = 1.00f;
 	#endif
 
 	float MaliangEvalSizeCurve( float Life, float SStart, float SPeak, float SEnd )

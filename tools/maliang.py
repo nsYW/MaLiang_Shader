@@ -45,6 +45,16 @@ ALIASES = {
     "slicer": "maliang_vfx_pbr3d_slicer",
     "mist": "maliang_vfx_mist_radial_alpha",
     "particles": "maliang_vfx_particles_calm",
+    "brocade": "maliang_neural_brocade",
+    "gauze": "maliang_silk_gauze",
+    "dissolve": "maliang_vfx_dissolve_burn",
+    "dissolve_jade": "maliang_vfx_dissolve_jade",
+    "statue_gold": "maliang_statue_gold",
+    "statue_jade": "maliang_statue_jade",
+    "terracotta": "maliang_statue_terracotta",
+    "frost": "maliang_frost_body",
+    "ember": "maliang_ember_body",
+    "vat_cloth": "maliang_vfx_vat_cloth",
 }
 
 TRACK_B_PREFIXES = ("ML_CFG_BLOOM_", "ML_CFG_VANILLA_", "ML_CFG_WATER_", "ML_CFG_GRADE_")
@@ -56,16 +66,16 @@ GRADE_PRESETS: dict[str, tuple[str, dict[str, str]]] = {
             "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.00", "GRADE_CONTRAST": "1.00",
             "GRADE_SHADOW_LIFT": "0.00", "GRADE_HIGHLIGHT_ROLL": "0.00", "GRADE_SATURATION": "1.00",
             "GRADE_VIBRANCE": "0.00", "GRADE_TEMPERATURE": "0.00", "GRADE_TINT": "0.00",
-            "GRADE_SPLIT_TONE": "0.00", "GRADE_VIGNETTE": "0.00",
+            "GRADE_SPLIT_TONE": "0.00", "GRADE_VIGNETTE": "0.00", "GRADE_AGX": "0.00",
         },
     ),
     "ancient_scroll": (
-        "Warm bronze-gold Chinese scroll look with soft shadow rescue",
+        "Warm bronze-gold Chinese scroll look with AgX red/gold rolloff & shadow rescue",
         {
             "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.06", "GRADE_CONTRAST": "1.04",
             "GRADE_SHADOW_LIFT": "0.26", "GRADE_HIGHLIGHT_ROLL": "0.18", "GRADE_SATURATION": "1.02",
             "GRADE_VIBRANCE": "0.18", "GRADE_TEMPERATURE": "0.12", "GRADE_TINT": "0.02",
-            "GRADE_SPLIT_TONE": "0.24", "GRADE_VIGNETTE": "0.14",
+            "GRADE_SPLIT_TONE": "0.24", "GRADE_VIGNETTE": "0.14", "GRADE_AGX": "0.45",
         },
     ),
     "ink_celadon": (
@@ -74,16 +84,16 @@ GRADE_PRESETS: dict[str, tuple[str, dict[str, str]]] = {
             "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.05", "GRADE_CONTRAST": "1.08",
             "GRADE_SHADOW_LIFT": "0.22", "GRADE_HIGHLIGHT_ROLL": "0.24", "GRADE_SATURATION": "0.94",
             "GRADE_VIBRANCE": "0.20", "GRADE_TEMPERATURE": "-0.10", "GRADE_TINT": "-0.08",
-            "GRADE_SPLIT_TONE": "0.34", "GRADE_VIGNETTE": "0.16",
+            "GRADE_SPLIT_TONE": "0.34", "GRADE_VIGNETTE": "0.16", "GRADE_AGX": "0.35",
         },
     ),
     "cinematic_warm": (
-        "Filmic warm-gold highlights & cool slate shadows (palace drama)",
+        "Filmic AgX warm-gold highlights & cool slate shadows (palace drama)",
         {
             "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.04", "GRADE_CONTRAST": "1.10",
             "GRADE_SHADOW_LIFT": "0.24", "GRADE_HIGHLIGHT_ROLL": "0.22", "GRADE_SATURATION": "1.04",
             "GRADE_VIBRANCE": "0.14", "GRADE_TEMPERATURE": "0.16", "GRADE_TINT": "0.00",
-            "GRADE_SPLIT_TONE": "0.42", "GRADE_VIGNETTE": "0.24",
+            "GRADE_SPLIT_TONE": "0.42", "GRADE_VIGNETTE": "0.24", "GRADE_AGX": "0.65",
         },
     ),
     "crisp_daylight": (
@@ -92,7 +102,7 @@ GRADE_PRESETS: dict[str, tuple[str, dict[str, str]]] = {
             "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.10", "GRADE_CONTRAST": "1.03",
             "GRADE_SHADOW_LIFT": "0.28", "GRADE_HIGHLIGHT_ROLL": "0.15", "GRADE_SATURATION": "1.02",
             "GRADE_VIBRANCE": "0.22", "GRADE_TEMPERATURE": "0.02", "GRADE_TINT": "0.00",
-            "GRADE_SPLIT_TONE": "0.08", "GRADE_VIGNETTE": "0.00",
+            "GRADE_SPLIT_TONE": "0.08", "GRADE_VIGNETTE": "0.00", "GRADE_AGX": "0.25",
         },
     ),
     "dark_rescue": (
@@ -101,7 +111,7 @@ GRADE_PRESETS: dict[str, tuple[str, dict[str, str]]] = {
             "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.06", "GRADE_CONTRAST": "1.00",
             "GRADE_SHADOW_LIFT": "0.38", "GRADE_HIGHLIGHT_ROLL": "0.12", "GRADE_SATURATION": "1.00",
             "GRADE_VIBRANCE": "0.08", "GRADE_TEMPERATURE": "0.00", "GRADE_TINT": "0.00",
-            "GRADE_SPLIT_TONE": "0.00", "GRADE_VIGNETTE": "0.00",
+            "GRADE_SPLIT_TONE": "0.00", "GRADE_VIGNETTE": "0.00", "GRADE_AGX": "0.00",
         },
     ),
 }

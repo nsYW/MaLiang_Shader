@@ -313,6 +313,24 @@ PixelShader =
 				float Glint = ( p64 * p64 * 0.52f + p16 * 0.042f ) * NoL * ZoomAtten * lerp( 0.25f, 1.0f, ShadowTerm );
 				WaterRGB += float3( 1.00f, 0.94f, 0.82f ) * ( Glint * 0.40f * gs );
 			}
+			float cs = saturate( ML_CFG_WATER_CAUSTICS );
+			if ( cs > 0.005f )
+			{
+				float ZoomC = saturate( 1.0f - ZoomFactor * 0.88f );
+				float ShallowC = saturate( exp( -d * 0.72f ) ) * smoothstep( 0.015f, 0.18f, d );
+				if ( ZoomC * ShallowC > 0.01f )
+				{
+					float2 cp = WorldPos.xz * ( ( IsRiver > 0.5f ) ? 1.55f : 0.78f );
+					float w1 = sin( cp.x * 1.15f + cp.y * 0.85f + TimeSec * 1.40f ) * cos( cp.x * 0.72f - cp.y * 1.24f - TimeSec * 1.10f );
+					float w2 = sin( cp.x * 2.05f - cp.y * 1.65f - TimeSec * 1.75f ) * cos( cp.x * 1.48f + cp.y * 1.92f + TimeSec * 1.30f );
+					float cNet = 1.0f - abs( w1 * 0.58f + w2 * 0.42f );
+					float c2 = cNet * cNet;
+					float c4 = c2 * c2;
+					float Caustic = saturate( ( c4 * c4 - 0.18f ) * 1.45f ) * ShallowC * ZoomC * lerp( 0.20f, 1.0f, ShadowTerm );
+					float ShoreFoam = saturate( exp( -d * 2.8f ) ) * smoothstep( 0.45f, 0.92f, 0.5f + 0.5f * w1 ) * ZoomC;
+					WaterRGB += float3( 0.22f, 0.34f, 0.30f ) * ( Caustic * 0.42f * cs ) + float3( 0.16f, 0.19f, 0.20f ) * ( ShoreFoam * 0.18f * cs );
+				}
+			}
 		}
 
 		float3 MaliangCoreCourtAlbedoFloor( float3 DiffuseRGB, float Metalness, float Strength )
@@ -406,6 +424,24 @@ PixelShader =
 			if ( abs( con - 1.0f ) > 0.001f )
 			{
 				lin = max( 0.18f * pow( max( lin * 5.5555556f, vec3( 1e-5f ) ), vec3( con ) ), vec3( 0.0f ) );
+			}
+
+			float agx = saturate( ML_CFG_GRADE_AGX );
+			if ( agx > 0.001f )
+			{
+				float3 inset = float3(
+					dot( lin, float3( 0.84247906f, 0.07843360f, 0.07922375f ) ),
+					dot( lin, float3( 0.04232824f, 0.87846864f, 0.07916613f ) ),
+					dot( lin, float3( 0.04237565f, 0.07843360f, 0.87914297f ) )
+				);
+				inset = max( inset, vec3( 1e-5f ) );
+				float3 rolledAgx = ( inset * 1.18f ) / ( vec3( 1.0f ) + inset * 0.28f );
+				float3 outset = float3(
+					dot( rolledAgx, float3(  1.19687900f, -0.09802088f, -0.09902974f ) ),
+					dot( rolledAgx, float3( -0.05289685f,  1.15190313f, -0.09896118f ) ),
+					dot( rolledAgx, float3( -0.05297163f, -0.09804345f,  1.15107367f ) )
+				);
+				lin = lerp( lin, max( outset, vec3( 0.0f ) ), agx );
 			}
 
 			float hr = saturate( ML_CFG_GRADE_HIGHLIGHT_ROLL );

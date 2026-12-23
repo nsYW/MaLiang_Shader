@@ -127,6 +127,47 @@ PixelShader =
 			return 0.5f / max( lerp( 2.0f * NdotL * NdotV, NdotL + NdotV, Alpha ), 1e-4f );
 		}
 
+		float3 MaliangMultiBounceAO( float AO, float3 Albedo )
+		{
+			float3 a =  2.0404f * Albedo - vec3( 0.3324f );
+			float3 b = -4.7951f * Albedo + vec3( 0.6417f );
+			float3 c =  2.7552f * Albedo + vec3( 0.6903f );
+			return max( vec3( AO ), ( ( AO * a + b ) * AO + c ) * AO );
+		}
+
+		float3 MaliangAnisoBentNormal( float3 N, float3 T, float3 B, float3 V, float Aniso, float Roughness )
+		{
+			float3 anisoDir = ( Aniso >= 0.0f ) ? B : T;
+			float3 anisoTan = MaliangSafeNormalize( cross( anisoDir, V ), T );
+			float3 bentN = MaliangSafeNormalize( cross( anisoTan, anisoDir ), N );
+			float bendAmt = saturate( abs( Aniso ) * clamp( 5.0f * Roughness, 0.0f, 1.0f ) * 0.55f );
+			return MaliangSafeNormalize( lerp( N, bentN, bendAmt ), N );
+		}
+
+		float3 MaliangEvalTinyMLP_Brocade( float NdotV, float NdotH, float AbsTdotH, float AbsBdotH, float3 BaseRGB )
+		{
+			float4 x = float4( NdotV, NdotH, AbsTdotH, AbsBdotH );
+			float4 h0 = max( vec4( 0.0f ), float4(
+				dot( x, float4( -1.35f,  1.85f,  1.20f, -0.45f ) ) - 0.18f,
+				dot( x, float4(  0.90f,  1.60f, -0.55f,  1.35f ) ) - 0.24f,
+				dot( x, float4( -1.75f,  0.65f,  1.40f,  1.10f ) ) + 0.12f,
+				dot( x, float4(  1.25f, -0.85f,  0.95f, -1.20f ) ) + 0.05f
+			) );
+			float4 h1 = max( vec4( 0.0f ), float4(
+				dot( x, float4( -1.60f,  1.10f, -1.10f,  1.50f ) ) + 0.10f,
+				dot( x, float4(  0.65f,  2.10f,  0.40f,  0.40f ) ) - 0.52f,
+				dot( x, float4( -1.90f,  0.30f,  0.85f,  0.85f ) ) + 0.28f,
+				dot( x, float4(  0.40f,  1.45f, -1.25f,  0.75f ) ) - 0.20f
+			) );
+			float3 neuralOut = saturate( float3(
+				dot( h0, float4(  0.48f,  0.22f,  0.62f,  0.18f ) ) + dot( h1, float4(  0.16f,  0.74f,  0.42f, -0.12f ) ),
+				dot( h0, float4(  0.34f,  0.54f,  0.28f, -0.10f ) ) + dot( h1, float4(  0.44f,  0.66f,  0.30f,  0.38f ) ),
+				dot( h0, float4( -0.14f,  0.48f,  0.18f,  0.52f ) ) + dot( h1, float4(  0.68f,  0.56f,  0.58f,  0.24f ) )
+			) );
+			float3 tint = lerp( BaseRGB * 1.25f + vec3( 0.08f ), float3( 1.00f, 0.88f, 0.62f ), saturate( h1.y * 0.75f ) );
+			return neuralOut * tint;
+		}
+
 		float MaliangDGGX( float NdotH, float Alpha2 )
 		{
 			float d = ( NdotH * NdotH ) * ( Alpha2 - 1.0f ) + 1.0f;
@@ -181,8 +222,14 @@ PixelShader =
 			float3x3 CubeRot = CastTo3x3( LP._CubemapYRotation );
 			float3 DiffuseRad = PdxTexCubeLod( EnvironmentMap, mul( CubeRot, S.N ), ( PDX_NumMips - 1.0f - PDX_MipOffset ) ).rgb * LP._CubemapIntensity;
 
-			float3 ReflDir = reflect( -S.V, S.N );
-			float3 DomRefl = GetSpecularDominantDir( S.N, ReflDir, S.Alpha );
+			float3 ReflN = S.N;
+			#if defined( MALIANG_SILK ) || defined( MALIANG_NEURAL_BROCADE )
+				ReflN = MaliangAnisoBentNormal( S.N, S.T, S.B, S.V, 0.65f * ML_CFG_ANISO_IBL, S.Roughness );
+			#elif defined( MALIANG_BRONZE_LACQUER )
+				ReflN = MaliangAnisoBentNormal( S.N, S.T, S.B, S.V, -0.50f * ML_CFG_ANISO_IBL * S.Metalness, S.Roughness );
+			#endif
+			float3 ReflDir = reflect( -S.V, ReflN );
+			float3 DomRefl = GetSpecularDominantDir( ReflN, ReflDir, S.Alpha );
 			float3 SpecRad = PdxTexCubeLod( EnvironmentMap, mul( CubeRot, DomRefl ), BurleyToMipSimple( S.Roughness ) ).rgb * LP._CubemapIntensity;
 
 			S.BrdfLut = MaliangSampleBrdfLut( S.NdotV, S.Roughness );
@@ -198,7 +245,8 @@ PixelShader =
 			float3 Edss = saturate( vec3( 1.0f ) - ( FssEss + FmsEms ) );
 
 			float Horizon = min( 1.0f + dot( DomRefl, S.N ), 1.0f );
-			DiffIBL = DiffuseRad * ( S.DiffuseColor * Edss + FmsEms * ( 0.35f + 0.65f * S.Metalness ) ) * S.MicroAO;
+			float3 ColoredAO = MaliangMultiBounceAO( S.MicroAO, S.DiffuseColor );
+			DiffIBL = DiffuseRad * ( S.DiffuseColor * Edss + FmsEms * ( 0.35f + 0.65f * S.Metalness ) ) * ColoredAO;
 			SpecIBL = SpecRad * FssEss * ( Horizon * Horizon ) * S.SpecAO;
 			DirectMS = vec3( 1.0f ) + S.F0 * min( ( 1.0f / max( Ess, 0.25f ) - 1.0f ) * 0.45f, 0.38f );
 		}

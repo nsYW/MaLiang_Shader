@@ -24,8 +24,10 @@ jobs:
       - name: Verify prebaked DDS LUTs (headers, 9 mips, 8 optics bands, curl noise)
         run: python tools/bake_luts.py --verify
 
-      - name: Run vertex packer packing contract self-tests
-        run: python tools/maliang_mesh_packer.py --self-test
+      - name: Run vertex packer & offline VAT packer self-tests
+        run: |
+          python tools/maliang_mesh_packer.py --self-test
+          python tools/maliang_vat_packer.py self-test
 
       - name: Bytecode-compile all Python tools
-        run: python -m py_compile tools/maliang.py tools/maliang_patcher.py tools/bake_luts.py tools/maliang_mesh_packer.py tools/maliang_blender_addon.py tools/maliang_maya_packer.py
+        run: python -m py_compile tools/maliang.py tools/maliang_patcher.py tools/bake_luts.py tools/maliang_mesh_packer.py tools/maliang_vat_packer.py tools/maliang_blender_addon.py tools/maliang_maya_packer.py
