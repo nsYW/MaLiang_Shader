@@ -1,0 +1,31 @@
+name: MaLiang Shader Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Audit shaders, presets, live knobs, and SPIR-V UB rules
+        run: python tools/maliang.py audit
+
+      - name: Verify prebaked DDS LUTs (headers, 9 mips, 8 optics bands, curl noise)
+        run: python tools/bake_luts.py --verify
+
+      - name: Run vertex packer packing contract self-tests
+        run: python tools/maliang_mesh_packer.py --self-test
+
+      - name: Bytecode-compile all Python tools
+        run: python -m py_compile tools/maliang.py tools/maliang_patcher.py tools/bake_luts.py tools/maliang_mesh_packer.py tools/maliang_blender_addon.py

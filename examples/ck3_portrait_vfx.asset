@@ -1,0 +1,68 @@
+# MaLiang Shader v1.0 — Minimal CK3 Portrait & VFX .asset Material Assignment Examples
+# Replace mesh/texture filenames with your own .mesh and .dds assets.
+
+pdxmesh = {
+	name = "example_dyn_silk_robe_mesh"
+	file = "example_dyn_silk_robe.mesh"
+
+	meshsettings = {
+		name = "robe_shape"
+		index = 0
+		texture_diffuse = "example_robe_diffuse.dds"
+		texture_normal = "example_robe_normal.dds"
+		texture_properties = "example_robe_properties.dds"
+		shader = "maliang_silk_dyn"
+		shader_file = "gfx/FX/maliang.shader"
+	}
+}
+
+pdxmesh = {
+	name = "example_jade_pendant_mesh"
+	file = "example_jade_pendant.mesh"
+
+	meshsettings = {
+		name = "jade_shape"
+		index = 0
+		texture_diffuse = "example_jade_diffuse.dds"
+		texture_normal = "example_jade_normal.dds"
+		texture_properties = "example_jade_properties.dds"
+		shader = "maliang_jade_dyn"
+		shader_file = "gfx/FX/maliang.shader"
+	}
+}
+
+pdxmesh = {
+	name = "example_plexus_web_mesh"
+	file = "example_plexus_web.mesh"
+
+	meshsettings = {
+		name = "plexus_nodes"
+		index = 0
+		shader = "maliang_vfx_plexus_astral_nodes"
+		shader_file = "gfx/FX/maliang.shader"
+	}
+	meshsettings = {
+		name = "plexus_edges"
+		index = 1
+		shader = "maliang_vfx_plexus_astral_edges"
+		shader_file = "gfx/FX/maliang.shader"
+	}
+	meshsettings = {
+		name = "plexus_facets"
+		index = 2
+		shader = "maliang_vfx_plexus_astral_facets"
+		shader_file = "gfx/FX/maliang.shader"
+	}
+}
+
+pdxmesh = {
+	name = "example_azure_flame_preset_mesh"
+	file = "example_flame_quads.mesh"
+
+	meshsettings = {
+		name = "flame_shape"
+		index = 0
+		shader = "fx_sacred_fire_azure"
+		shader_file = "gfx/FX/fx_sacred_fire_azure.shader"
+	}
+}

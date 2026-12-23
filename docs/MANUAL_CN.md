@@ -18,7 +18,15 @@ gfx/FX/                                          # 核心 Track A（100% 零原�
 
 tools/                                           # 零依赖 Python 3 工具链
 ├── maliang.py                                   # 统一 CLI：list / new / config / install / patches / audit
-└── maliang_patcher.py                           # 跨引擎 Track B 实时原版补丁器（CK3 / Vic3 / EU5）
+├── maliang_patcher.py                           # 跨引擎 Track B 实时原版补丁器（CK3 / Vic3 / EU5）
+├── maliang_mesh_packer.py                       # 独立命令行顶点打包器（Billboard / Plexus / 布料 UV1_EMBED）
+├── maliang_blender_addon.py                     # 可直接安装的 Blender 3.6/4.x 侧边栏一键打包插件
+└── bake_luts.py                                 # 可复现 DDS LUT 离线烘焙与完整性校验工具
+
+examples/                                        # 开箱即用资产样例与三游 Mod 描述符模板
+├── ck3_portrait_vfx.asset                       # .asset 材质挂接样例（丝绸 / 玉石 / Plexus / 预设）
+├── eu5_mesh2_pbr_snippet.fxh                    # EU5 新一代 Bindless cw/mesh2 光学复用代码片段
+└── descriptors/                                 # ck3_descriptor.mod 与 vic3/eu5_metadata.json 模板
 ```
 
 - **Track A（`gfx/FX/`，零原版覆写）**：只新增 `maliang*` 文件，不覆写任何原版着色器，CK3/Vic3/EU5 大版本更新安全无忧，可与任意架空/大改 Mod 叠加。
@@ -47,7 +55,7 @@ python tools/maliang.py patches remove --engine eu5 --modules B1,B3 --mod "你�
 马良采用 **「纯代码预设库 + 零依赖 Python 3 CLI + 引擎内真实热重载」** 工作流：直接以 `gfx/FX/maliang.shader` 与 `maliang_user_config.fxh` 为单一真相源（零参数漂移），在真实引擎光照与噪波下所见即所得调参。
 
 ```bash
-# 1) 浏览所有内置 Effect、简称别名、109 项活跃参数与现成预设
+# 1) 浏览所有内置 Effect、简称别名、110 项活跃参数与现成预设
 python tools/maliang.py list aliases
 python tools/maliang.py list knobs --group FLAME
 python tools/maliang.py list presets
@@ -62,7 +70,7 @@ python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.2
 # 4) 生成零注释单特效局部覆写 .shader（ML_OV_* 编译期覆写，零运行时开销，自动附带 Shadow Pass）
 python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
 
-# 5) 一键全量审计（零注释 / 109 项活跃参数 / Effect 与 ML_OV_* 可达性 / SPIR-V 静态检查）
+# 5) 一键全量审计（零注释 / 110 项活跃参数 / Effect 与 ML_OV_* 可达性 / SPIR-V 静态检查）
 python tools/maliang.py audit
 ```
 
@@ -102,7 +110,7 @@ reloadfx all
 
 | 文件 | 阶段 | 核心公开函数 / 入口 |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | 共用 | 109 项 `ML_CFG_*` 参数（108 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | 共用 | 110 项 `ML_CFG_*` 参数（109 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | 共用 | `MaliangTime`、`MaliangGetPortraitLightDir/Type`、`MaliangPackOutput`、`MaliangApplyOpacity`、`MaliangColorMaskBlend`、全部 `TextureSampler` 与 `ConstantBuffer(5)` |
 | `maliang_states.fxh` | 状态 | `maliang_no_cull`、`maliang_back_cull`、`maliang_shadow_rs`、`maliang_rt_opaque/alpha/additive/premul`、`maliang_alpha_to_coverage`、`maliang_depth_rw/ro` |
 | `maliang_math.fxh` | 共用 | `MaliangSafeNormalize`、`MaliangSafeAtan2`、`MaliangRotX/Y/Z`、`MaliangHash3`、`MaliangBeltramiCurl3D`、`MaliangCapsuleSDF`、`MaliangPortraitBodySDF`、`MaliangSoftBodyFade`、`MaliangHeadAvoidFade`、`MaliangDecodeQuad`、`MaliangBillboardBasis`、`MaliangHandFrame`、`MaliangToneGuard`、`MaliangPrismRimFast`、`MaliangBoxSDF`、`MaliangSegSDF`、`MaliangColorOverLife`、`MaliangSampleCurlCloud`、`MaliangSampleVolume3D`、`MaliangSharpenA2C` |
@@ -147,7 +155,7 @@ return MaliangPackOutput( float4( PremulRGB, OutAlpha ), float4( 1.0f, 1.0f, 1.0
 原理：在 `ONE / INV_SRC_ALPHA` 混合下，`OutAlpha → 0` 时退化为纯加法发光（火焰），`OutAlpha > 0` 且 `PremulRGB` 偏暗时退化为标准遮蔽 Alpha 混合（炭黑浓烟）。
 
 **配方 D：单特效局部参数覆写 (`ML_OV_*`) 与 AviUtl 93 基元组合（零运行时开销）**
-- `maliang_user_config.fxh` 中全部 108 项数值参数均按 `ML_CFG_* ↔ ML_OV_*` 规则支持单特效编译期覆写。未声明时继承全局，声明后仅影响当前 `Effect`：
+- `maliang_user_config.fxh` 中全部 109 项数值参数均按 `ML_CFG_* ↔ ML_OV_*` 规则支持单特效编译期覆写。未声明时继承全局，声明后仅影响当前 `Effect`：
 ```hlsl
 Effect my_custom_getcolor_emblem
 {
@@ -187,9 +195,10 @@ Effect my_custom_getcolor_emblem
    - **连线（Edges）**：每条候选邻边是一个 4 顶点四边形，`Position` 存端点 `A0`，`Normal` 存单位方向 `normalize(B0 - A0)`，`UV1.x = length(B0 - A0)`，`UV1.y = EdgeSeed`，`UV0.x ∈ {0, 1}` 区分端点，`UV0.y ∈ {0, 1}` 区分丝带两侧。
    - **三角面（Facets）**：每个候选三角形的 3 个顶点各自把自身锚点放 `Position`，另外两个顶点的相对方向分别放 `Normal` / `Tangent`，相对距离分别放 `UV1.x` / `UV1.y`，重心坐标放 `UV0.xy`（`(0,0)` / `(1,0)` / `(0,1)`）。
 
-4. **CK3 肖像坐标系约定（换骨骼 / 非人形模型必读）**
-   - CK3 成年人形肖像单位为厘米（cm），脚底约 `Y ≈ 0`，地面碰撞默认 `FloorY = 7 cm`，躯干中心约 `Y ≈ 105–126 cm`，头部中心约 `(0, 156, -2)`（挂在 `head` 骨骼的头空间特效自动减 `156`）；手部/指尖特效推荐绑在远节指尖骨骼 `bn_r_fi_index3`，`MaliangHandFrame` 沿骨骼实测指尖方向 `(-2.50, 0.20, 0)` 与姿态自适应下移 `DownDrop` 自动贴合垂臂与抬手掐诀姿势。
-   - 若用于矮人、巨兽或非 CK3 比例角色，仅需调整 `maliang_math.fxh`（`MaliangPortraitBodySDF` / `MaliangHandFrame`）与 `maliang_physics.fxh`（`FloorY` / `ShieldC`）中的常量。
+4. **CK3 肖像坐标系与 `ML_CFG_BODY_SCALE` 体型缩放（非人形模型必读）**
+   - CK3 成年人形肖像单位为厘米（cm），地面碰撞默认 `FloorY = 7 cm`，躯干中心约 `Y ≈ 105–126 cm`，头部中心约 `(0, 156, -2)`；手部/指尖特效推荐绑在远节指尖骨骼 `bn_r_fi_index3`。
+   - 若用于矮人、幼童、巨人或神话/非人形骨骼，无需修改 `.fxh` 源码，直接通过 `BODY_SCALE`（`ML_CFG_BODY_SCALE` / `ML_OV_BODY_SCALE`，默认 `1.00`）即可同步缩放全部躯干/头部 SDF、护体球罩与地面高度。
+   - **一键打包工具**：直接安装 `tools/maliang_blender_addon.py`（Blender 3.6/4.x 右侧 `MaLiang` 面板）或运行 `python tools/maliang_mesh_packer.py <billboard|plexus|cloth>` 即可自动完成全部顶点属性编码；挂接示例见 `examples/ck3_portrait_vfx.asset`。
 
 ---
 

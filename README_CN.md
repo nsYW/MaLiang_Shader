@@ -23,15 +23,15 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/QQ_2026-12-23_19-10-39.png" width="100%" alt="AE Plexus 3D 星网、触地 Aux 爆星火花与丝绸玉佩 PBR" /><br/>
+      <img src="docs/showcase_plexus_silk.png" width="100%" alt="AE Plexus 3D 星网、触地 Aux 爆星火花与丝绸玉佩 PBR" /><br/>
       <sub><b>AE Plexus 3D 星网 + 触地 Aux 火花 + 丝绸/玉佩 PBR</b><br/>实时距离连线星核、解析弹跳触地爆星、Charlie 丝绒光泽与玉佩通透质感</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/QQ_2026-12-23_19-11-00.png" width="100%" alt="环绕竹简、自发光篆书符文与色度门控流彩泛光" /><br/>
+      <img src="docs/showcase_runes_bloom.png" width="100%" alt="环绕竹简、自发光篆书符文与色度门控流彩泛光" /><br/>
       <sub><b>悬浮环绕竹简 + 发光篆文 + 色度门控流彩泛光</b><br/>高饱和古字流彩晕染，同时自动抑制白领与皮肤高光过曝</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/%E5%A5%B3%E5%A8%B2.png" width="100%" alt="神话鳞甲薄膜干涉、八卦光环涡流、神瞳与贴体 SDF 仙雾" /><br/>
+      <img src="docs/showcase_nuwa_scales.png" width="100%" alt="神话鳞甲薄膜干涉、八卦光环涡流、神瞳与贴体 SDF 仙雾" /><br/>
       <sub><b>神话鳞甲 + 八卦涡流光环 + 神瞳 + 贴体 SDF 仙雾</b><br/>Airy 薄膜干涉蛇鳞、自发光神瞳、层叠涡流光轮与解析人体 SDF 柔化云气</sub>
     </td>
   </tr>
@@ -81,10 +81,10 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 
 ### 5. 跨游平台隔离、局部覆写与零依赖 CLI 预设工作流
 - 全部引擎差异（时间变量 `GuiTime` / `GlobalTime` / `_GCGlobalTime`、CB5 对齐、`LightDirT`、采样器索引、VS/PS `DiffuseMap`）集中收口在 `maliang_platform.fxh`，其余 14 个核心模块不动一行即可跨 CK3 / Vic3 / EU5 复用。
-- **双层参数体系（全局 `ML_CFG_*` + 单特效局部覆写 `ML_OV_*`）**：109 项活跃参数（其中 108 项数值参数由 `#ifdef ML_OV_*` 包裹），可在独立 `.shader` 的 `Defines` 中针对单个特效覆写任意参数，编译期折叠、**零运行时分支开销**，互不干扰全局默认值。
+- **双层参数体系（全局 `ML_CFG_*` + 单特效局部覆写 `ML_OV_*`）**：110 项活跃参数（其中 109 项数值参数由 `#ifdef ML_OV_*` 包裹，含 `COURT_AMBIENT_LIFT` 朝堂补光与 `BODY_SCALE` 体型比例缩放），可在独立 `.shader` 的 `Defines` 中针对单个特效覆写任意参数，编译期折叠、**零运行时分支开销**，互不干扰全局默认值。
 - **AviUtl 93 风格空间动效基元**：内置 `GetColor-V2R`（VS `PdxTex2DLod0` 图色驱动 3D 立体粒子浮雕）、3 次贝塞尔 3D 样条轨迹与级联延迟（`DelayMove`），以及 `MultiSlicer_P` 切片弹出 + 轴向 `Twist` 扭转。
-- **编译器双门禁实测**：DX11 `fxc.exe /O3` Track A **248 / 248** + CK3/Vic3 实时 Track B **33 / 33 全过**（0 报错、0 注释、109/109 参数全活）；微软 **DXC (`vs_6_0` / `ps_6_0`)** Track A EU5 **42 / 42** + EU5 实时 Track B **10 / 10 全过**；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
-- **纯代码特效配方库 + 零依赖 CLI（`presets/effects/` + `tools/maliang.py`）**：摒弃失真的网页 2D 假预览，直接提供 10 套开箱即用的 `ML_OV_*` 单特效 `.shader` 配方，以及纯 Python 3 标准库命令行工具（`list` / `new` / `config` / `install` / `patches` / `audit`），配合游戏内 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
+- **编译器双门禁实测**：DX11 `fxc.exe /O3` Track A **248 / 248** + CK3/Vic3 实时 Track B **33 / 33 全过**（0 报错、0 注释、110/110 参数全活）；微软 **DXC (`vs_6_0` / `ps_6_0`)** Track A EU5 **42 / 42** + EU5 实时 Track B **10 / 10 全过**；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
+- **完整零依赖工程工具链（`tools/` + `presets/` + `examples/`）**：10 套开箱即用 `ML_OV_*` 特效配方、统一 CLI（`tools/maliang.py`）、跨游实时补丁器（`tools/maliang_patcher.py`）、独立与 Blender 3.6/4.x 一键顶点打包器（`tools/maliang_mesh_packer.py`、`tools/maliang_blender_addon.py`）、可复现 DDS LUT 离线烘焙器（`tools/bake_luts.py`）与 `.asset` / EU5 `cw/mesh2` / 三游 Mod 描述符模板（`examples/`），配合 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
 
 ---
 

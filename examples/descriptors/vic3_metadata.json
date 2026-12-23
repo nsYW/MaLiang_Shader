@@ -1,0 +1,12 @@
+{
+  "name": "MaLiang Shader (Victoria 3)",
+  "id": "maliang.shader.vic3",
+  "version": "1.0.0",
+  "supported_game_version": "1.*",
+  "short_description": "Modular PBR, Analytic Dynamics & Stateless GPU VFX Shader Suite for Victoria 3.",
+  "tags": ["Graphics"],
+  "relationships": [],
+  "game_custom_data": {
+    "multiplayer_synchronized": false
+  }
+}

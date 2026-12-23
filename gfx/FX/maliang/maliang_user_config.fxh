@@ -47,6 +47,11 @@ Code
 	#else
 		static const float ML_CFG_SDF_SOFTNESS          = 0.85f;
 	#endif
+	#ifdef ML_OV_BODY_SCALE
+		static const float ML_CFG_BODY_SCALE            = ML_OV_BODY_SCALE;
+	#else
+		static const float ML_CFG_BODY_SCALE            = 1.00f;
+	#endif
 	#ifdef ML_OV_SILK_SHEEN
 		static const float ML_CFG_SILK_SHEEN            = ML_OV_SILK_SHEEN;
 	#else

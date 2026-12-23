@@ -18,7 +18,15 @@ gfx/FX/                                          # Core Track A (100% ZERO vanil
 
 tools/                                           # Zero-dependency Python 3 toolchain
 ├── maliang.py                                   # Unified CLI: list / new / config / install / patches / audit
-└── maliang_patcher.py                           # Cross-engine Track B live vanilla patcher (CK3 / Vic3 / EU5)
+├── maliang_patcher.py                           # Cross-engine Track B live vanilla patcher (CK3 / Vic3 / EU5)
+├── maliang_mesh_packer.py                       # Standalone vertex packer (billboard / plexus / cloth UV1_EMBED)
+├── maliang_blender_addon.py                     # Installable Blender 3.6/4.x N-panel one-click vertex packer
+└── bake_luts.py                                 # Reproducible DDS LUT baker & verifier (optics + curl/FBM noise)
+
+examples/                                        # Ready-to-drop starter assets & mod descriptors
+├── ck3_portrait_vfx.asset                       # Example .asset shader assignments (silk / jade / plexus / presets)
+├── eu5_mesh2_pbr_snippet.fxh                    # Example EU5 bindless cw/mesh2 optical helper snippet
+└── descriptors/                                 # Starter ck3_descriptor.mod & vic3/eu5_metadata.json templates
 ```
 
 - **Track A (`gfx/FX/`, Zero Vanilla Overrides)**: Adds only `maliang*` files; safe across Paradox major DLC patches and total conversions.
@@ -44,10 +52,10 @@ python tools/maliang.py patches remove --engine eu5 --modules B1,B3 --mod "path/
 
 ## 2. Preset Library, CLI (`tools/maliang.py`) & In-Game Hot-Reload
 
-MaLiang uses a **pure-code preset library + zero-dependency Python 3 CLI + native in-game hot-reload** workflow. The CLI reads Effects directly from `gfx/FX/maliang.shader` and all **109** live knobs from `maliang_user_config.fxh` (single source of truth, zero parameter drift), letting you iterate directly under real engine lighting and noise.
+MaLiang uses a **pure-code preset library + zero-dependency Python 3 CLI + native in-game hot-reload** workflow. The CLI reads Effects directly from `gfx/FX/maliang.shader` and all **110** live knobs from `maliang_user_config.fxh` (single source of truth, zero parameter drift), letting you iterate directly under real engine lighting and noise.
 
 ```bash
-# 1) Inspect built-in Effects, short aliases, 109 live knobs, and ready-to-drop presets
+# 1) Inspect built-in Effects, short aliases, 110 live knobs, and ready-to-drop presets
 python tools/maliang.py list aliases
 python tools/maliang.py list knobs --group FLAME
 python tools/maliang.py list presets
@@ -62,7 +70,7 @@ python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.2
 # 4) Compose a zero-comment per-effect local override .shader (ML_OV_*, zero runtime cost, auto Shadow pass)
 python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
 
-# 5) Run full static audit (zero-comment, 109-knob liveness, Effect/ML_OV_* reachability, SPIR-V UB scan)
+# 5) Run full static audit (zero-comment, 110-knob liveness, Effect/ML_OV_* reachability, SPIR-V UB scan)
 python tools/maliang.py audit
 ```
 
@@ -102,7 +110,7 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 
 | File | Stage | Public Primitives / Entrypoints |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | Shared | 109 `ML_CFG_*` knobs (108 `ML_OV_*` overridable + 1 global `#define`), `MaliangEvalSizeCurve`, `MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | Shared | 110 `ML_CFG_*` knobs (109 `ML_OV_*` overridable + 1 global `#define`), `MaliangEvalSizeCurve`, `MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | Shared | `MaliangTime`, `MaliangGetPortraitLightDir/Type`, `MaliangPackOutput`, `MaliangApplyOpacity`, `MaliangColorMaskBlend`, samplers, `ConstantBuffer(5)` |
 | `maliang_states.fxh` | State | `maliang_no_cull`, `maliang_back_cull`, `maliang_shadow_rs`, `maliang_rt_opaque/alpha/additive/premul`, `maliang_alpha_to_coverage`, `maliang_depth_rw/ro` |
 | `maliang_math.fxh` | Shared | `MaliangSafeNormalize`, `MaliangSafeAtan2`, `MaliangRotX/Y/Z`, `MaliangHash3`, `MaliangBeltramiCurl3D`, `MaliangCapsuleSDF`, `MaliangPortraitBodySDF`, `MaliangSoftBodyFade`, `MaliangHeadAvoidFade`, `MaliangDecodeQuad`, `MaliangBillboardBasis`, `MaliangHandFrame`, `MaliangToneGuard`, `MaliangPrismRimFast`, `MaliangBoxSDF`, `MaliangSegSDF`, `MaliangColorOverLife`, `MaliangSampleCurlCloud`, `MaliangSampleVolume3D`, `MaliangSharpenA2C` |
@@ -147,7 +155,7 @@ return MaliangPackOutput( float4( PremulRGB, OutAlpha ), float4( 1.0f, 1.0f, 1.0
 Under `ONE / INV_SRC_ALPHA`, pixels with `OutAlpha → 0` add pure emissive light (fire), while pixels with `OutAlpha > 0` and dark `PremulRGB` smoothly occlude the background (charcoal smoke) in one draw call.
 
 **Recipe D — Per-Effect Local Overrides (`ML_OV_*`) & AviUtl 93 Math Primitives (Zero Runtime Cost)**
-- All 108 numeric parameters in `maliang_user_config.fxh` support compile-time per-effect overrides via `ML_CFG_* ↔ ML_OV_*`. Unspecified parameters inherit the global config; overridden ones affect ONLY that `Effect`:
+- All 109 numeric parameters in `maliang_user_config.fxh` support compile-time per-effect overrides via `ML_CFG_* ↔ ML_OV_*`. Unspecified parameters inherit the global config; overridden ones affect ONLY that `Effect`:
 ```hlsl
 Effect my_custom_getcolor_emblem
 {
@@ -185,8 +193,9 @@ Effect my_custom_getcolor_emblem
    - **Edges**: 4-vertex quad per candidate pair; `Position = A0`, `Normal = normalize(B0 - A0)`, `UV1.x = length(B0 - A0)`, `UV1.y = EdgeSeed`, `UV0.x ∈ {0, 1}` (endpoint), `UV0.y ∈ {0, 1}` (ribbon side).
    - **Facets**: 3-vertex triangle; each corner stores its own anchor in `Position`, unit vectors to the other two anchors in `Normal` and `Tangent`, distances in `UV1.xy`, and barycentric coordinates `(0,0)` / `(1,0)` / `(0,1)` in `UV0.xy`.
 
-4. **Portrait Coordinate Space Notes**
-   - Default SDF and hand-anchor constants assume CK3 adult portrait scale in centimeters (`FloorY = 7 cm`, torso `Y ≈ 74–136 cm`, head `(0, 156, -2)`). Bind hand/fingertip VFX to `bn_r_fi_index3`; `MaliangHandFrame` projects `(-2.50, 0.20, 0)` along the live finger tip vector with pose-adaptive `DownDrop` so effects sit squarely on the fingertips in both idle arms-down and raised mudra poses. Adjust constants in `maliang_math.fxh` and `maliang_physics.fxh` for non-human rigs.
+4. **Portrait Coordinate Space Notes & `ML_CFG_BODY_SCALE`**
+   - Default SDF and hand-anchor constants assume CK3 adult portrait scale in centimeters (`FloorY = 7 cm`, torso `Y ≈ 74–136 cm`, head `(0, 156, -2)`). Bind hand/fingertip VFX to `bn_r_fi_index3`; `MaliangHandFrame` projects `(-2.50, 0.20, 0)` along the live finger tip vector with pose-adaptive `DownDrop`. For non-standard rigs (dwarves, children, giants, mythic creatures), tune `BODY_SCALE` (`ML_CFG_BODY_SCALE` / `ML_OV_BODY_SCALE`, default `1.00`) without editing `.fxh` files.
+   - **Automated Packing Tools**: Use `tools/maliang_blender_addon.py` (installable Blender 3.6/4.x add-on in `View3D > Sidebar > MaLiang`) or standalone `python tools/maliang_mesh_packer.py <billboard|plexus|cloth>` to pack all contracts automatically; see `examples/ck3_portrait_vfx.asset` for starter material bindings.
 
 ---
 

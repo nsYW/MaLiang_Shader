@@ -65,8 +65,9 @@ Code
 		{
 			return LocalP;
 		}
-		float3 ShieldC = ( IsHeadSpace > 0.5f ) ? float3( 0.0f, -30.0f, 2.0f ) : float3( 0.0f, 126.0f, 2.0f );
-		float R = max( ML_CFG_SHIELD_RADIUS, 14.0f );
+		float bs = max( ML_CFG_BODY_SCALE, 0.25f );
+		float3 ShieldC = ( IsHeadSpace > 0.5f ) ? float3( 0.0f, -30.0f * bs, 2.0f * bs ) : float3( 0.0f, 126.0f * bs, 2.0f * bs );
+		float R = max( ML_CFG_SHIELD_RADIUS * bs, 14.0f * bs );
 		float3 D = LocalP - ShieldC;
 		float3 Scaled = float3( D.x, D.y * 0.68f, D.z );
 		float Dist = length( Scaled );
@@ -102,9 +103,10 @@ Code
 			float Life = LocalT / CycleDur;
 			LifeFade = smoothstep( 0.0f, 0.08f, Life ) * ( 1.0f - smoothstep( 0.84f, 1.0f, Life ) );
 
+			float bs = max( ML_CFG_BODY_SCALE, 0.25f );
 			float3 P;
-			float FloorY = 7.0f;
-			float StartY = clamp( AnchorPos.y + 42.0f, 88.0f, 198.0f );
+			float FloorY = 7.0f * bs;
+			float StartY = clamp( AnchorPos.y + 42.0f * bs, 88.0f * bs, 198.0f * bs );
 			float Vy0 = 8.0f + 16.0f * H.y + ML_CFG_PHYS_WIND_Y * 0.35f;
 			if ( ML_CFG_PHYS_BOUNCE_ENABLE > 0.25f )
 			{
@@ -132,11 +134,12 @@ Code
 		}
 		else
 		{
+			float bs = max( ML_CFG_BODY_SCALE, 0.25f );
 			#ifdef MALIANG_HEAD_SPACE
-				float3 Center = float3( 0.0f, -42.0f, 18.0f );
+				float3 Center = float3( 0.0f, -42.0f * bs, 18.0f * bs );
 				float IsHeadSp = 1.0f;
 			#else
-				float3 Center = float3( 0.0f, 114.0f, 18.0f );
+				float3 Center = float3( 0.0f, 114.0f * bs, 18.0f * bs );
 				float IsHeadSp = 0.0f;
 			#endif
 			float3 Rel = AnchorPos - Center;

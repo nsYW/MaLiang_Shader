@@ -54,10 +54,11 @@ Code
 
 	float MaliangPortraitBodySDF( float3 LocalP, float IsHeadSpace )
 	{
-		float YOff = ( IsHeadSpace > 0.5f ) ? -156.0f : 0.0f;
+		float bs = max( ML_CFG_BODY_SCALE, 0.25f );
+		float YOff = ( IsHeadSpace > 0.5f ) ? ( -156.0f * bs ) : 0.0f;
 		float3 P = LocalP - float3( 0.0f, YOff, 0.0f );
-		float dHead = length( P - float3( 0.0f, 156.0f, -2.0f ) ) - 11.5f;
-		float dTorso = MaliangCapsuleSDF( P, float3( 0.0f, 74.0f, 0.0f ), float3( 0.0f, 136.0f, 0.0f ), 14.5f );
+		float dHead = length( P - float3( 0.0f, 156.0f * bs, -2.0f * bs ) ) - 11.5f * bs;
+		float dTorso = MaliangCapsuleSDF( P, float3( 0.0f, 74.0f * bs, 0.0f ), float3( 0.0f, 136.0f * bs, 0.0f ), 14.5f * bs );
 		return min( dHead, dTorso );
 	}
 
@@ -79,8 +80,9 @@ Code
 		{
 			return 1.0f;
 		}
-		float3 HeadC = ( IsHeadSpace > 0.5f ) ? float3( 0.0f, 0.0f, -2.0f ) : float3( 0.0f, 156.0f, -2.0f );
-		float dHead = length( LocalP - HeadC ) - 11.5f;
+		float bs = max( ML_CFG_BODY_SCALE, 0.25f );
+		float3 HeadC = ( IsHeadSpace > 0.5f ) ? float3( 0.0f, 0.0f, -2.0f * bs ) : float3( 0.0f, 156.0f * bs, -2.0f * bs );
+		float dHead = length( LocalP - HeadC ) - 11.5f * bs;
 		return lerp( 1.0f, smoothstep( -1.5f, 7.5f * s + 1.5f, dHead ), s * 0.65f );
 	}
 

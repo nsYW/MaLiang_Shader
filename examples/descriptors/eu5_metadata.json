@@ -1,0 +1,12 @@
+{
+  "name": "MaLiang Shader (Europa Universalis V)",
+  "id": "maliang.shader.eu5",
+  "version": "1.0.0",
+  "supported_game_version": "1.*",
+  "short_description": "Modular PBR, Analytic Dynamics & Stateless GPU VFX Shader Suite for Europa Universalis V (DX12 / Vulkan).",
+  "tags": ["Graphics"],
+  "relationships": [],
+  "game_custom_data": {
+    "multiplayer_synchronized": false
+  }
+}

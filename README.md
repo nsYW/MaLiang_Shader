@@ -23,15 +23,15 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/QQ_2026-12-23_19-10-39.png" width="100%" alt="AE Plexus 3D Web, Aux Bounce Sparks &amp; Silk/Jade PBR" /><br/>
+      <img src="docs/showcase_plexus_silk.png" width="100%" alt="AE Plexus 3D Web, Aux Bounce Sparks &amp; Silk/Jade PBR" /><br/>
       <sub><b>AE Plexus 3D Web + Aux Bounce Sparks + Silk &amp; Jade PBR</b><br/>Stateless distance-gated nodes/edges, analytic floor impact sparks, and Charlie sheen silk</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/QQ_2026-12-23_19-11-00.png" width="100%" alt="Orbiting Bamboo Slips &amp; Chroma-Gated Glyph Bloom" /><br/>
+      <img src="docs/showcase_runes_bloom.png" width="100%" alt="Orbiting Bamboo Slips &amp; Chroma-Gated Glyph Bloom" /><br/>
       <sub><b>Orbiting Relics + Emissive Runes + Chroma-Gated Bloom</b><br/>Vivid colored glyph glow with white collars &amp; skin protected from flashbang blowout</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/%E5%A5%B3%E5%A8%B2.png" width="100%" alt="Mythic Scales, Bagua Halo Vortex, Eye VFX &amp; Body-SDF Mist" /><br/>
+      <img src="docs/showcase_nuwa_scales.png" width="100%" alt="Mythic Scales, Bagua Halo Vortex, Eye VFX &amp; Body-SDF Mist" /><br/>
       <sub><b>Mythic Scales + Bagua Halo + Eye VFX + Body-SDF Mist</b><br/>Airy thin-film iridescence, glowing eyes, layered vortex aura, and soft portrait-SDF mist</sub>
     </td>
   </tr>
@@ -83,9 +83,9 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 - All Clausewitz/Jomini bindings (time uniform, CB5 layout, `LightDirT`, `VS_OUTPUT_PDXMESHPORTRAIT`, LUT slots, VS/PS `DiffuseMap`) live solely inside `maliang_platform.fxh`.
 - **Two-Layer Configuration (`ML_CFG_*` + `ML_OV_*`)**: Every numeric knob in `maliang_user_config.fxh` is wrapped in `#ifdef ML_OV_*`, allowing per-Effect compile-time overrides inside standalone `.shader` files with **zero runtime cost** and zero modification to global defaults.
 - **AviUtl 93 Motion Primitives**: Built-in `GetColor-V2R` (`VS_maliang_getcolor` sampling `DiffuseMap` at LOD0 for 3D image-driven particle relief), 3D cubic-Bezier spline paths + staggered `DelayMove`, and `MultiSlicer_P` + axial `Twist` deformation.
-- Verified with **FXC (`/O3` SM 5.0)**: `248 / 248` Track A permutations + `33 / 33` CK3 & Victoria 3 live-patched Track B permutations passing (`0` errors, `0` comments, `109 / 109` live knobs).
+- Verified with **FXC (`/O3` SM 5.0)**: `248 / 248` Track A permutations + `33 / 33` CK3 & Victoria 3 live-patched Track B permutations passing (`0` errors, `0` comments, `110 / 110` live knobs).
 - Verified with **Microsoft DXC (`vs_6_0` / `ps_6_0`)**: `42 / 42` Track A EU5 + `10 / 10` EU5 live-patched Track B permutations passing cleanly for DX12 & Vulkan; zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt` for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
-- **Pure-Code Effect Presets + CLI (`presets/effects/` + `tools/maliang.py`)**: 10 ready-to-drop per-effect `ML_OV_*` `.shader` recipes and a zero-dependency Python 3 CLI (`list`, `new`, `config`, `install`, `patches`, `audit`) paired with native in-game `reloadfx all` hot-reload — WYSIWYG directly inside the real engine instead of a fake 2D browser preview.
+- **Complete Zero-Dependency Toolchain (`tools/` + `presets/` + `examples/`)**: 10 ready-to-drop `ML_OV_*` `.shader` recipes, unified CLI (`tools/maliang.py`), cross-engine Track B live patcher (`tools/maliang_patcher.py`), standalone & Blender 3.6/4.x vertex packers (`tools/maliang_mesh_packer.py`, `tools/maliang_blender_addon.py`), reproducible DDS LUT baker (`tools/bake_luts.py`), and starter `.asset` / EU5 `cw/mesh2` / mod descriptor templates (`examples/`).
 
 ---
 
