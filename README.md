@@ -1,0 +1,97 @@
+<p align="center">
+  <img src="assets/thumbnail.png" width="256" height="256" alt="MaLiang Shader" />
+</p>
+
+<h1 align="center">MaLiang Shader · 马良着色器 v8.0</h1>
+
+<p align="center">
+  <strong>Modular PBR, Analytic Dynamics &amp; Stateless GPU VFX Shader Suite for Paradox Clausewitz / Jomini Games</strong><br/>
+  Crusader Kings III (DX11 / Vulkan) · Victoria 3 (DX11 / Vulkan) · Europa Universalis V (DX12 / Vulkan)
+</p>
+
+<p align="center">
+  <a href="README_CN.md">简体中文</a> ·
+  <a href="docs/MANUAL_EN.md">Developer Manual (EN)</a> ·
+  <a href="docs/MANUAL_CN.md">开发者手册 (中文)</a> ·
+  <a href="tools/maliang_studio.html">MaLiang Studio (Visual UI)</a>
+</p>
+
+---
+
+## Why MaLiang Exists
+
+Clausewitz portrait and accessory shaders were never built for custom physics, procedural VFX, or layered material optics. There are no Compute Shaders in portrait passes, no persistent particle buffers, and vanilla `pdxmesh.shader` burns **1,759 PS instruction slots** on map assets while vanilla portraits fake skin scattering with flat emissive tints and clip alpha beards into jagged stairs.
+
+**MaLiang Shader** fixes this strictly inside standard Vertex/Pixel Shader pipelines (`vs_5_0`/`ps_5_0` DX11, `vs_6_0`/`ps_6_0` DXC DX12 & Vulkan SPIR-V, and `PDX_GLSL`), split into **15 composable `.fxh` primitive modules** and **2 prebaked LUTs**, with **zero external runtime dependencies** and **zero shader comments** to avoid Paradox preprocessor edge cases.
+
+---
+
+## Technical Innovations
+
+### 1. Single-Fetch 8-Band Optics Atlas (`maliang_optics_lut.dds`)
+One `256×256` RGBA16F texture packs eight optical models into horizontal UV bands, sampled at LOD0 with zero runtime integration:
+- **Airy thin-film interference** for both dielectric iridescence (scales/feathers) and oxidized bronze patina.
+- **Kulla-Conty multiscatter BRDF + Charlie fabric sheen** (`E_ss`, `E_avg`, sheen albedo) restoring energy lost at high roughness.
+- **Beer-Lambert jade absorption** + 2-layer Snell-refracted interior parallax for translucent mineral depth.
+- **Planck blackbody thermal ramp** (`1,000 K – 12,000 K`), silk angle tint, jade rim tint, and prism dispersion.
+
+### 2. Exact Cofactor LBS Skinning & Analytic `C¹` Cloth-Wave TBN
+- Computes the exact 3×3 cofactor normal matrix directly from Clausewitz's packed `JointVertexMatrices` (3 `float4`s per bone), avoiding normal skew under non-uniform bone scales.
+- Detects LBS candy-wrapper joint collapse via Frobenius norm ratio (`‖M_lbs‖² / Σ w_i‖M_i‖²`) and pushes collapsed vertices outward along the skinned normal.
+- Drives sleeves, hems, ribbons, and hanging jade beads purely in the Vertex Shader with **analytic partial-derivative TBN reconstruction** (`∂Δ/∂s`, `∂Δ/∂u`) and **Rodrigues rotation-minimizing frames (RMF)** so moving fabric keeps physically accurate specular highlights and matching shadow silhouettes (`VS_maliang_shadow`).
+
+### 3. Stateless GPU Particle & VFX Engine (Zero Compute Shaders)
+Every dynamic simulation is solved in closed form from vertex attributes + time `T` — zero CPU updates, zero Ping-Pong buffers, zero frame-rate dependence:
+- **AE Plexus (Lines & Facets)**: Edge and triangle meshes store neighbor offsets in `Normal`/`Tangent` + `UV1`. Both/all three endpoints evaluate the identical deterministic physics trajectory `MaliangPlexusTrajectory()`, smoothly connecting or culling edges and translucent Fresnel facets live by real-time 3D distance (`ML_CFG_PLEXUS_LINE_DIST` / `ML_CFG_PLEXUS_FACET_DIST`).
+- **Analytic Multi-Bounce + Particular Aux + rikky Trails**: Piecewise-quadratic gravity bounces (`MaliangAnalyticBounceY`) compute exact first-impact time `FirstHitT` analytically so child Aux sparks (`VS_maliang_aux_burst`) erupt at the exact landing coordinate, while multi-segment trails (`VS_maliang_trail`) sample `T - Δt` directly with 3-stop Color-over-Life.
+- **Ray-Traced 3D Primitives on Single Quads (`maliang_primitives.fxh`)**: Analytic ray-sphere intersection, rotating ray-OBB wireframe cubes, faceted crystals, and star nodes — 3D shaded particles without bloating mesh vertex counts or texture memory.
+- **Trapcode Form & Stardust Deformers (`maliang_form.fxh`, `maliang_physics.fxh`)**: 2-octave 3D fractal sand-silk sheets, `N`-fold polar Kaleidospace mandalas, ellipsoidal body-shield tangential flow deflection, and a Doppler-shifted gravitational-lensing Black Hole.
+- **PopcornFX-Style Single-Pass Fire-to-Smoke**: Uses premultiplied alpha (`BlendState maliang_rt_premul`: `ONE / INV_SRC_ALPHA`) so one draw pass outputs additive glowing blackbody flames at the base and alpha-blended dark charcoal smoke at the tips, deformed by 2-octave divergence-free Beltrami 3D curl fields (`181–201` PS slots, 4–5 temp registers).
+- **Analytic Portrait Body+Head SDF**: Soft-fades mist and ribbons against a procedural torso capsule + head sphere so VFX wrap around characters without hard clipping planes.
+
+### 4. Dual-Track Zero-Conflict Architecture & Chroma-Gated Bloom
+- **Track A (`gfx/FX/`, Zero Vanilla Conflict)**: `maliang.shader` (110 Effects) + `maliang_map.shader` (6 CK3 map Effects) + `maliang/*.fxh`. Ships with **zero vanilla shader overrides** so it stays safe across Paradox DLC updates and total conversions.
+- **Track B (`optional_ck3_patches/`, Decoupled Optional CK3 Overrides)**: Split into 4 independent pick-and-choose modules (`B1_portrait_court`, `B2_map_fast_pbr`, `B3_water_optics`, `B4_chromatic_bloom`) managed via `tools/maliang_optional_patches.ps1` — drop high-churn B1–B3 into a separate submod or skip them entirely on new CK3 patches:
+  - **Chroma-Gated Portrait Bloom (`B4`)**: Extracts saturated emissive VFX (`max(RGB) - min(RGB)`) while automatically gating out achromatic whites — vivid colored glow without turning white collars, beards, or skin into flashbangs.
+  - **Map Fast-PBR (`B2`, `ML_CFG_VANILLA_MAP_FAST_PBR = 1`)**: Cuts `pdxmesh.shader` `snap_to_terrain` pixel shader cost in half while keeping winter snow and PBR shading.
+
+### 5. Cross-Engine Isolation & Visual Workstation (`MaLiang Studio`)
+- All Clausewitz/Jomini bindings (time uniform, CB5 layout, `LightDirT`, `VS_OUTPUT_PDXMESHPORTRAIT`, LUT slots) live solely inside `maliang_platform.fxh`.
+- Verified with **FXC (`/O3` SM 5.0)**: `242 / 242` shader permutations passing (`0` errors, `0` comments, `101 / 101` live knobs).
+- Verified with **Microsoft DXC 1.9 (`vs_6_0` / `ps_6_0`)**: `42 / 42` Track A vertex & pixel shaders passing cleanly for EU5 DX12 & Vulkan; zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt` for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
+- **`tools/maliang_studio.html`**: Offline single-file bilingual (CN/EN) configurator with live 3D Canvas preview (Vortex, Plexus, Multi-Bounce + Aux, Form Silk/Mandala, Black Hole, PopcornFX Fire), `.fxh` import/export, and 1-click CK3 / Vic3 / EU5 platform bridge generation. Edit, export, and run `reloadfx all` in-game — no restart required.
+
+---
+
+## Measured DX11 Hardware Profile (`fxc.exe /O3`)
+
+| Shader / Effect | PS Slots | Temps | Tex Samples | `sincos` | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `maliang_silk` (Track A) | **532** | 25 | 12 | 3 | Charlie sheen + dual-axis aniso + gold micro-glint + Kulla-Conty |
+| `maliang_eye` (Track A) | **441** | 22 | 10 | 3 | Cornea clearcoat + iris caustics + limbal ring |
+| `maliang_hair` (Track A) | **499** | 24 | 10 | 3 | Marschner R+TRT + mip-sharpened A2C |
+| `PS_maliang_flame_tongue` | **181–198** | 5 | 4 | 0 | Premultiplied 3D turbulent fire + charcoal smoke |
+| `PS_maliang_vol_puff` (Fire) | **201** | 4 | 3 | 0 | Curl-advected fire/smoke/spark plume |
+| `pdxmesh::snap_to_terrain` (Vanilla) | 1,759 | 23 | 53 | 85 | Baseline CK3 map mesh |
+| `pdxmesh::snap_to_terrain` (**Fast-PBR**) | **887** | **13** | **38** | **27** | **-49.6% PS slots, -43% temps, -68% `sincos`** |
+| `maliang_map_pbr` | **328** | 11 | 15 | 7 | Ultra-lightweight custom map models |
+
+---
+
+## Quick Start
+
+1. Copy `gfx/FX/maliang.shader`, `gfx/FX/maliang_noise_lut.dds`, `gfx/FX/maliang_optics_lut.dds`, and `gfx/FX/maliang/` into your mod's `gfx/FX/` folder (plus `gfx/FX/maliang_map.shader` for CK3 maps).
+2. *(Optional, CK3 only)* Core `gfx/FX/` contains **zero vanilla overrides**. If you also want vanilla portrait/court (`B1`), map Fast-PBR (`B2`), water optics (`B3`), or chromatic bloom (`B4`), install any module from `optional_ck3_patches/` into your mod or a separate optional submod:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Action install -Modules B1,B2,B3,B4 -TargetModDir "path\to\your_ck3_mod"
+   ```
+3. Assign any MaLiang effect in your `.asset` / `.mesh` material (e.g. `shader = "maliang_silk"`, `shader = "maliang_jade"`, `shader = "maliang_vfx_plexus_astral_nodes"`).
+4. Open `tools/maliang_studio.html` in any browser to tune all **101** live parameters, export `maliang_user_config.fxh`, and run `reloadfx all` in the game console.
+
+For **Victoria 3** and **Europa Universalis V (DX12 / Vulkan)** setup, swap in `docs/platform_templates/maliang_platform_vic3.fxh` or `maliang_platform_eu5.fxh` (or export via MaLiang Studio's **Cross-Game** tab) — see [docs/MANUAL_EN.md](docs/MANUAL_EN.md) for exact steps and primitive composition recipes.
+
+---
+
+## License
+
+MIT License — see [LICENSE](LICENSE). Free to include in any Paradox mod, total conversion, or shader library with attribution.

@@ -1,0 +1,2334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>马良工坊 · MaLiang Studio v8.0 (CK3 / Vic3 / EU5)</title>
+<style>
+  :root {
+    --bg: #0c0e13;
+    --panel: #141821;
+    --card: #1a202c;
+    --border: #2a3345;
+    --gold: #e5b964;
+    --gold-dim: #9e7c3c;
+    --jade: #4ecdc4;
+    --text: #e6e9ef;
+    --muted: #8b95a7;
+    --danger: #e06c75;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    height: 54px;
+    background: linear-gradient(90deg, #12161f 0%, #1c1914 55%, #12161f 100%);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+    flex-shrink: 0;
+    gap: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-badge {
+    width: 30px; height: 30px; border-radius: 7px; flex-shrink: 0;
+    background: radial-gradient(circle at 30% 30%, #f7d78a, #a67422);
+    color: #12100d; font-weight: 800; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 12px rgba(229, 185, 100, 0.45);
+  }
+  .brand h1 { font-size: 15.5px; letter-spacing: 0.4px; color: var(--gold); white-space: nowrap; }
+  .brand span { font-size: 11px; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 520px; }
+  .top-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+  button {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer;
+    transition: all 0.15s ease; font-family: inherit; white-space: nowrap;
+  }
+  button:hover { border-color: var(--gold); color: var(--gold); }
+  button.primary {
+    background: linear-gradient(135deg, #d7a64d, #a57224);
+    color: #110e0a; border-color: #f0ca7c; font-weight: 700;
+  }
+  button.primary:hover { filter: brightness(1.1); color: #000; }
+  button.jade {
+    background: rgba(78, 205, 196, 0.14); border-color: var(--jade); color: var(--jade);
+  }
+  button.lang-btn {
+    background: rgba(229, 185, 100, 0.12); border-color: var(--gold-dim); color: var(--gold); font-weight: 700;
+  }
+  .tab-bar {
+    display: flex; gap: 5px; padding: 8px 10px 0; background: var(--panel);
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .tab-btn {
+    flex: 1; padding: 7px 4px; font-size: 11.5px; border-radius: 6px 6px 0 0;
+    border-bottom: none; background: #10141c; color: var(--muted); text-align: center;
+  }
+  .tab-btn.active {
+    background: var(--card); color: var(--gold); border-color: var(--gold); font-weight: 700;
+  }
+  .tab-pane { display: none; flex-direction: column; gap: 10px; }
+  .tab-pane.active { display: flex; }
+  main {
+    flex: 1; display: grid; grid-template-columns: 360px 1fr 355px; min-height: 0;
+  }
+  .side-col { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
+  .side-col.right { border-right: none; border-left: 1px solid var(--border); }
+  .sidebar {
+    flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .sidebar::-webkit-scrollbar { width: 6px; }
+  .sidebar::-webkit-scrollbar-thumb { background: #2c3547; border-radius: 3px; }
+  .section {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  }
+  .section-title {
+    font-size: 12px; font-weight: 700; color: var(--gold); margin-bottom: 8px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid rgba(229, 185, 100, 0.16); padding-bottom: 5px; gap: 6px;
+  }
+  .ctrl { margin-bottom: 7px; }
+  .ctrl:last-child { margin-bottom: 0; }
+  .ctrl-head { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 3px; gap: 6px; }
+  .ctrl-head label { color: #cfd6e2; }
+  .ctrl-head .val { color: var(--jade); font-family: Consolas, monospace; font-size: 11px; flex-shrink: 0; }
+  input[type="range"] { width: 100%; accent-color: var(--gold); height: 4px; cursor: pointer; }
+  select {
+    width: 100%; background: #10141c; color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 5px 8px; font-size: 12px; font-family: inherit;
+  }
+  .style-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .preset-btn { text-align: left; padding: 6px 8px; font-size: 11px; background: #11151e; white-space: normal; line-height: 1.3; }
+  .style-btn { text-align: center; padding: 7px 6px; font-size: 11px; background: #11151e; white-space: normal; line-height: 1.25; }
+  .preset-btn.active, .style-btn.active {
+    border-color: var(--gold); background: rgba(229, 185, 100, 0.15); color: var(--gold); font-weight: 700;
+  }
+  .viewport-wrap { position: relative; background: #090b0f; display: flex; flex-direction: column; min-width: 0; }
+  #previewCanvas { flex: 1; width: 100%; height: 100%; display: block; cursor: grab; }
+  #previewCanvas:active { cursor: grabbing; }
+  .hud-top, .hud-bottom {
+    position: absolute; left: 12px; right: 12px; display: flex;
+    justify-content: space-between; align-items: center; pointer-events: none; gap: 8px;
+  }
+  .hud-top { top: 10px; }
+  .hud-bottom { bottom: 12px; }
+  .hud-pill {
+    pointer-events: auto; background: rgba(14, 18, 26, 0.84);
+    border: 1px solid rgba(229, 185, 100, 0.28); backdrop-filter: blur(6px);
+    padding: 5px 10px; border-radius: 999px; font-size: 11.5px; color: var(--text);
+    display: flex; gap: 10px; align-items: center;
+  }
+  .curve-box {
+    width: 100%; height: 66px; background: #0f131b; border: 1px solid var(--border);
+    border-radius: 6px; margin-top: 6px;
+  }
+  .code-preview {
+    background: #0c0f16; border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px; font-family: Consolas, monospace; font-size: 10.5px; color: #9ed2c6;
+    max-height: 165px; overflow: auto; white-space: pre; line-height: 1.4;
+  }
+  .badge-eng {
+    display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px;
+    background: rgba(78, 205, 196, 0.16); color: var(--jade); border: 1px solid rgba(78, 205, 196, 0.35);
+  }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(30px);
+    background: #1b2433; border: 1px solid var(--gold); color: var(--gold);
+    padding: 8px 16px; border-radius: 8px; font-size: 12.5px; opacity: 0;
+    pointer-events: none; transition: all 0.25s ease; z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .hint { font-size: 11px; color: var(--muted); line-height: 1.45; margin-top: 5px; }
+  code { color: var(--gold); font-family: Consolas, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="brand-badge">马</div>
+    <div>
+      <h1 data-i18n="brandTitle">马良工坊 · MaLiang Studio v8.0</h1>
+      <span data-i18n="brandSub">101 项实时参数 · Plexus / Form 丝绸万花筒 / Aux 爆星残影 / 黑洞护体罩 / PopcornFX 圣火 / 流彩泛光 · CK3·Vic3·EU5</span>
+    </div>
+  </div>
+  <div class="top-actions">
+    <input type="file" id="importFile" accept=".fxh,.txt" style="display:none">
+    <button id="btnLang" class="lang-btn">EN / 中文</button>
+    <button id="btnImport" data-i18n="btnImport">导入 .fxh</button>
+    <button id="btnReset" data-i18n="btnReset">恢复默认</button>
+    <button id="btnCopy" class="jade" data-i18n="btnCopy">复制配置</button>
+    <button id="btnSavePlatform" data-i18n="btnSavePlatform">导出平台桥接</button>
+    <button id="btnSave" class="primary" data-i18n="btnSave">导出 user_config.fxh</button>
+  </div>
+</header>
+
+<main>
+  <div class="side-col">
+    <div class="tab-bar" id="leftTabs">
+      <button class="tab-btn active" data-tab="tabPbr" data-i18n="tabPbr">PBR 材质</button>
+      <button class="tab-btn" data-tab="tabVanilla" data-i18n="tabVanilla">原版覆写</button>
+      <button class="tab-btn" data-tab="tabVfxLeft" data-i18n="tabVfxLeft">VFX 引擎</button>
+      <button class="tab-btn" data-tab="tabEngine" data-i18n="tabEngine">跨游桥接</button>
+    </div>
+    <aside class="sidebar">
+      <div class="section">
+        <div class="section-title"><span data-i18n="secStyle">全局画风预设</span><span id="styleTag" style="color:var(--jade)">写实典雅</span></div>
+        <div class="style-grid" id="styleGrid"></div>
+      </div>
+
+      <div class="tab-pane active" id="tabPbr">
+        <div class="section">
+          <div class="section-title"><span data-i18n="secPbrMat">丝绸 / 玉石 / 青铜 / 鳞甲 / 毛发 PBR</span></div>
+          <div class="ctrl" data-key="ML_CFG_SILK_SHEEN" data-label="丝绸经纬反光 (Charlie+双轴)" data-label-en="Silk Aniso Sheen (Charlie + Dual-Axis)" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_SILK_GLINT" data-label="织金锦绣微面闪光" data-label-en="Gold Brocade Micro-Glint" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_JADE_SSS" data-label="玉石 Beer-Lambert 透光" data-label-en="Jade Beer-Lambert SSS" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_JADE_PARALLAX" data-label="玉石双层棉絮折射视差" data-label-en="Jade 2-Layer Interior Parallax" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_BRONZE_PATINA" data-label="青铜凹槽铜绿与氧化薄膜" data-label-en="Bronze Cavity Patina &amp; Oxide Film" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_SCALE_IRID" data-label="鳞甲薄膜干涉虹彩 (Airy)" data-label-en="Scale Thin-Film Iridescence (Airy)" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_HAIR_SHEEN" data-label="发丝/羽绒 Marschner 双高光" data-label-en="Hair / Feather Marschner R+TRT" data-min="0" data-max="2.0" data-step="0.02"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secToneGuard">HDR 高光保护 (ToneGuard)</span></div>
+          <div class="ctrl" data-key="ML_CFG_TONEGUARD_KNEE" data-label="高光滚降膝点 (Knee)" data-label-en="Highlight Roll-Off Knee" data-min="0.45" data-max="1.05" data-step="0.01"></div>
+          <div class="ctrl" data-key="ML_CFG_TONEGUARD_CEIL" data-label="高光上限阈值 (Ceiling)" data-label-en="Highlight Ceiling Clamp" data-min="1.05" data-max="2.10" data-step="0.02"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secDynSdf">次级动力学与解析 SDF 防穿模</span></div>
+          <div class="ctrl" data-key="ML_CFG_DYN_WIND_AMP" data-label="宽袖 / 袍摆 / 披风微风幅度" data-label-en="Sleeve / Hem / Cloak Wind Wave" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_DYN_BEAD_SWAY" data-label="垂珠 / 玉佩 / 流苏摆动" data-label-en="Bead / Pendant / Tassel Sway" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_SDF_SOFTNESS" data-label="躯干+头部解析 SDF 软粒子距离" data-label-en="Analytic Body+Head SDF Soft Fade" data-min="0" data-max="1.5" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_FACE_AVOID_STRENGTH" data-label="正面遮脸避让强度" data-label-en="Frontal Face-Avoidance Strength" data-min="0" data-max="1.0" data-step="0.02"></div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="tabVanilla">
+        <div class="section">
+          <div class="section-title"><span data-i18n="secSkinEye">皮肤与眼球光学 (Track A + B1)</span></div>
+          <div class="ctrl" data-key="ML_CFG_SKIN_SSS" data-label="皮肤血色 SSS（替换假自发光）" data-label-en="Subsurface Skin SSS (Replaces Fake Emissive)" data-min="0" data-max="1.8" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_SKIN_PORE_SHEEN" data-label="皮脂毛孔高光与绒毛边缘" data-label-en="Dual-Lobe Sebum Pore Spec &amp; Fuzz" data-min="0" data-max="1.8" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_EYE_OPTICS" data-label="角膜穹顶 + 虹膜焦散 + 虹膜缘" data-label-en="Cornea Clearcoat + Iris Caustics + Limbal" data-min="0" data-max="1.8" data-step="0.02"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secTrackB1">原版肖像与皇家朝堂覆写 (Track B1)</span></div>
+          <div class="ctrl" data-key="ML_CFG_VANILLA_PORTRAIT" data-label="原版肖像/朝堂增强总权重（0=关闭）" data-label-en="Vanilla Portrait/Court Master Mix (0=Off)" data-min="0" data-max="1.6" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_VANILLA_HAIR_FIX" data-label="原版毛发 Marschner + 抗锯齿修复" data-label-en="Vanilla Hair/Beard Marschner + A2C Fix" data-min="0" data-max="1.6" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_VANILLA_CLOTH_PBR" data-label="原版服饰 Kulla-Conty + Charlie 丝绒" data-label-en="Vanilla Cloth Kulla-Conty + Charlie Sheen" data-min="0" data-max="1.6" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_VANILLA_TONEGUARD" data-label="原版过曝保护 (ToneGuard)" data-label-en="Vanilla Highlight ToneGuard Mix" data-min="0" data-max="1.0" data-step="0.02"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secMapWater">大地图提帧与水体光学 (Track B2 + B3)</span></div>
+          <div class="ctrl">
+            <div class="ctrl-head"><label data-i18n="lblMapFast">大地图 pdxmesh.shader 加速模式</label></div>
+            <select id="ML_CFG_VANILLA_MAP_FAST_PBR">
+              <option value="1" data-i18n="optMapFast1">1 · 马良精简高速 PBR（1,758 → 886 PS 槽）[推荐]</option>
+              <option value="0" data-i18n="optMapFast0">0 · 原版大地图双场景光照路径</option>
+            </select>
+          </div>
+          <div class="ctrl" data-key="ML_CFG_WATER_DEPTH_OPTICS" data-label="Beer-Lambert 浅滩/深海/江河光谱吸收" data-label-en="Beer-Lambert Water Depth Absorption" data-min="0" data-max="1.8" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_WATER_MICRO_GLINT" data-label="双尺度解析微浪阳光碎金闪烁" data-label-en="Dual-Scale Analytic Wave Sun Glint" data-min="0" data-max="1.8" data-step="0.02"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secBloom">色度门控流彩泛光 (Chromatic Bloom)</span></div>
+          <div class="ctrl" data-key="ML_CFG_BLOOM_STRENGTH" data-label="肖像与 3D 场景泛光总强度" data-label-en="Portrait &amp; 3D Scene Bloom Strength" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_BLOOM_THRESHOLD" data-label="高光提取阈值（防皮肤过曝）" data-label-en="Bright-Pass Threshold" data-min="0.35" data-max="0.95" data-step="0.01"></div>
+          <div class="ctrl" data-key="ML_CFG_BLOOM_SATURATION" data-label="泛光色度增益（避免泛白死灰）" data-label-en="Bloom Chroma Saturation Boost" data-min="1.0" data-max="2.8" data-step="0.05"></div>
+          <div class="ctrl" data-key="ML_CFG_BLOOM_CHROMA_GATE" data-label="色度门限（自动过滤白领/白须）" data-label-en="Chroma Gate (Protects White Collars/Beards)" data-min="0" data-max="1.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_BLOOM_RADIUS" data-label="多级弥散半径" data-label-en="Multi-Ring Scatter Radius" data-min="0.3" data-max="2.2" data-step="0.05"></div>
+          <div class="ctrl" data-key="ML_CFG_BLOOM_ANAMORPHIC" data-label="横向流彩眩光条纹" data-label-en="Horizontal Anamorphic Streak" data-min="0" data-max="1.0" data-step="0.02"></div>
+          <p class="hint" data-i18n="hintTrackB">Track B（B1–B4）为独立可选的 CK3 原版覆写组件（位于 <code>optional_ck3_patches/</code> 或独立子 Mod），可按需通过 <code>tools/maliang_optional_patches.ps1</code> 装卸，完全不影响零冲突 Track A 本体。</p>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="tabVfxLeft">
+        <div class="section">
+          <div class="section-title"><span data-i18n="secPresets">VFX 场景预设</span><span id="presetTag" style="color:var(--jade)">太极归墟</span></div>
+          <div class="preset-grid" id="presetGrid"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secTopology">预览拓扑与配色主题</span></div>
+          <div class="ctrl">
+            <div class="ctrl-head"><label data-i18n="lblPreviewMode">实时预览拓扑模式</label></div>
+            <select id="previewMode">
+              <option value="galaxy" data-i18n="pmGalaxy">背后 3D 漏斗漩涡（星璇 / 太极）</option>
+              <option value="tornado" data-i18n="pmTornado">全身 360° 螺旋气旋龙卷</option>
+              <option value="converge" data-i18n="pmConverge">脚底聚气向心升腾旋涡</option>
+              <option value="turb_cloud" data-i18n="pmTurbCloud">3D 体积湍流云涡</option>
+              <option value="radial" data-i18n="pmRadial">中心 360° 八方扩散</option>
+              <option value="plexus" data-i18n="pmPlexus">v8 · AE Plexus 动态连线/成面 + 3D 几何粒子</option>
+              <option value="bounce_aux" data-i18n="pmBounce">v8 · 物理多段弹跳 + Aux 触地爆星 + 解析残影</option>
+              <option value="form_silk" data-i18n="pmFormSilk">v8 · Trapcode Form 粒沙分形丝绸场</option>
+              <option value="form_mandala" data-i18n="pmFormMandala">v8 · Form 3D 万花筒曼陀罗圣环</option>
+              <option value="blackhole" data-i18n="pmBlackhole">v8 · Stardust 黑洞奇点吸积 + 护体球罩</option>
+              <option value="fire_popcorn" data-i18n="pmFire">v8 · PopcornFX 湍流火焰 + 预乘焦烟火星</option>
+            </select>
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-head"><label data-i18n="lblPreviewPal">预览色彩主题</label></div>
+            <select id="previewPalette">
+              <option value="taiji" data-i18n="palTaiji">太极双旋（阳金 + 玄紫）</option>
+              <option value="astral" data-i18n="palAstral">星渊银河（深蓝 + 冰青）</option>
+              <option value="cyclone" data-i18n="palCyclone">沧溟罡风（翠青 + 玉金）</option>
+              <option value="cloud" data-i18n="palCloud">水墨仙云（青黛 + 暖金）</option>
+              <option value="crimson" data-i18n="palCrimson">赤焰炽金（朱红 + 熔金）</option>
+              <option value="wuxing" data-i18n="palWuxing">五行棱镜（五色谱）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secVortexShape">漩涡粒子形态与速率</span></div>
+          <div class="ctrl">
+            <div class="ctrl-head"><label data-i18n="lblShapeMode">漩涡粒子形态</label></div>
+            <select id="ML_CFG_VORTEX_SHAPE_MODE">
+              <option value="0" data-i18n="sh0">0 · 有机混态（56%星芒 + 30%微云 + 14%流光）[推荐]</option>
+              <option value="1" data-i18n="sh1">1 · 纯四芒星辉灵珠</option>
+              <option value="2" data-i18n="sh2">2 · 纯 3D 旋度微云团</option>
+              <option value="3" data-i18n="sh3">3 · 贴图图集精灵</option>
+              <option value="4" data-i18n="sh4">4 · 柔和速度流光</option>
+            </select>
+          </div>
+          <div class="ctrl" data-key="ML_CFG_VORTEX_STRETCH" data-label="速度拉伸比" data-label-en="Velocity Stretch Ratio" data-min="0" data-max="2.5" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_VORTEX_STAR_SHARPNESS" data-label="星芒锐利度" data-label-en="Star Flare Sharpness" data-min="0" data-max="1.5" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_VORTEX_PUFF_SOFTNESS" data-label="微云絮柔化度" data-label-en="Cloud Puff Softness" data-min="0.1" data-max="1.2" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_GLOBAL_SPEED" data-label="全局运动速率" data-label-en="Global Motion Speed" data-min="0.1" data-max="2.5" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_VORTEX_GALAXY_SPEED" data-label="漏斗星璇寿命速率" data-label-en="Galaxy Funnel Cycle Rate" data-min="0.05" data-max="0.8" data-step="0.01"></div>
+          <div class="ctrl" data-key="ML_CFG_VORTEX_TORNADO_SPEED" data-label="龙卷升腾速率" data-label-en="Tornado Rise Rate" data-min="0.08" data-max="0.9" data-step="0.01"></div>
+          <div class="ctrl" data-key="ML_CFG_VORTEX_CONVERGE_SPEED" data-label="地面聚气速率" data-label-en="Ground Converge Rate" data-min="0.08" data-max="0.9" data-step="0.01"></div>
+          <div class="ctrl" data-key="ML_CFG_VORTEX_SPIN_SPEED" data-label="粒子自转角速度" data-label-en="Particle Angular Spin" data-min="0" data-max="4.5" data-step="0.05"></div>
+          <div class="ctrl" data-key="ML_CFG_GLOBAL_SPIN" data-label="全局自转倍率" data-label-en="Global Spin Multiplier" data-min="0" data-max="2.5" data-step="0.05"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secPlexus">AE Plexus 动态连线/成面 &amp; 3D 几何体</span></div>
+          <div class="ctrl">
+            <div class="ctrl-head"><label data-i18n="lblPrimMode">粒子几何体预设（球体 / 立方体 / 贴图）</label></div>
+            <select id="ML_CFG_PRIMITIVE_MODE">
+              <option value="0" data-i18n="pr0">0 · 自动按特效默认（星网/立方+球体混态）[推荐]</option>
+              <option value="1" data-i18n="pr1">1 · 3D 解析光照球体（Ray-Sphere）</option>
+              <option value="2" data-i18n="pr2">2 · 3D 旋转发光立方体（Ray-OBB Cube）</option>
+              <option value="3" data-i18n="pr3">3 · 六棱折射晶石（Faceted Crystal）</option>
+              <option value="4" data-i18n="pr4">4 · 柔光星芒能量核（Glow Star Node）</option>
+              <option value="5" data-i18n="pr5">5 · 自定义贴图模式（Custom DiffuseMap）</option>
+            </select>
+          </div>
+          <div class="ctrl" data-key="ML_CFG_PLEXUS_LINE_DIST" data-label="Plexus 动态连线距离阈值 (cm)" data-label-en="Plexus Max Line Distance (cm)" data-min="16" data-max="84" data-step="1"></div>
+          <div class="ctrl" data-key="ML_CFG_PLEXUS_FACET_DIST" data-label="Plexus 动态成面距离阈值 (cm)" data-label-en="Plexus Max Facet Distance (cm)" data-min="14" data-max="74" data-step="1"></div>
+          <div class="ctrl" data-key="ML_CFG_PLEXUS_LINE_WIDTH" data-label="Plexus 发光丝线粗细" data-label-en="Plexus Filament Width" data-min="0.25" data-max="2.2" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_PLEXUS_FACET_ALPHA" data-label="Plexus 三角面透明度" data-label-en="Plexus Triangle Facet Alpha" data-min="0" data-max="0.9" data-step="0.02"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secPhysics">物理模拟场（风场 / 引力 / 弹性多段弹跳）</span></div>
+          <div class="ctrl" data-key="ML_CFG_PHYS_WIND_X" data-label="水平定向风场 (Wind X)" data-label-en="Horizontal Wind Force (X)" data-min="-24" data-max="24" data-step="0.5"></div>
+          <div class="ctrl" data-key="ML_CFG_PHYS_WIND_Y" data-label="竖直上升气流 (Wind Y)" data-label-en="Vertical Updraft Force (Y)" data-min="-20" data-max="24" data-step="0.5"></div>
+          <div class="ctrl" data-key="ML_CFG_PHYS_GRAVITY" data-label="重力加速度 (Gravity g)" data-label-en="Gravity Acceleration (g)" data-min="8" data-max="120" data-step="1"></div>
+          <div class="ctrl" data-key="ML_CFG_PHYS_ATTRACTOR" data-label="中心质点引力 / 绕转强度" data-label-en="Point Attractor / Orbit Pull" data-min="0" data-max="1.5" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_PHYS_BOUNCE_ENABLE" data-label="地面弹性碰撞开关" data-label-en="Floor Bounce Collision Toggle" data-min="0" data-max="1.0" data-step="0.05"></div>
+          <div class="ctrl" data-key="ML_CFG_PHYS_RESTITUTION" data-label="弹性恢复系数 e（弹跳高度）" data-label-en="Restitution Coefficient (e)" data-min="0.2" data-max="0.9" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_PHYS_TURB_AMP" data-label="物理场 3D 旋度扰动幅度" data-label-en="Physics 3D Curl Turbulence Amp" data-min="0" data-max="24" data-step="0.5"></div>
+          <div class="ctrl" data-key="ML_CFG_PHYS_ERRATIC" data-label="rikky 随机悬停突进 (Erratic)" data-label-en="rikky Erratic Dart Impulse" data-min="0" data-max="1.5" data-step="0.02"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secAux">Particular Aux 触地爆星 &amp; 解析残影</span></div>
+          <div class="ctrl" data-key="ML_CFG_AUX_BURST_SCALE" data-label="触地 Aux 二次爆星扩散倍率" data-label-en="Aux Impact Splash Scale" data-min="0" data-max="2.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_TRAIL_LENGTH" data-label="解析残影长尾时间跨度 (s)" data-label-en="Analytic Trail Time Span (s)" data-min="0" data-max="0.65" data-step="0.01"></div>
+          <div class="ctrl" data-key="ML_CFG_COLOR_LIFE_SHIFT" data-label="三色生命周期渐变驱动" data-label-en="3-Stop Color-over-Life Drive" data-min="0" data-max="1.8" data-step="0.02"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secForm">Trapcode Form 粒沙丝绸场 &amp; 3D 万花筒</span></div>
+          <div class="ctrl" data-key="ML_CFG_FORM_DISPLACE" data-label="Form 3D 分形位移振幅 (cm)" data-label-en="Form 3D Fractal Displace (cm)" data-min="0" data-max="32" data-step="0.5"></div>
+          <div class="ctrl" data-key="ML_CFG_FORM_FLOW_SPD" data-label="分形波场平流速度" data-label-en="Fractal Flow Advection Speed" data-min="0.05" data-max="1.8" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_FORM_TWIST" data-label="丝绸/曼陀罗空间扭转角" data-label-en="Silk / Mandala Spatial Twist" data-min="0" data-max="3.2" data-step="0.05"></div>
+          <div class="ctrl" data-key="ML_CFG_FORM_DISPERSE" data-label="粒沙弥散蓬松度 (Disperse)" data-label-en="Sand Cloud Disperse Scatter" data-min="0" data-max="8.0" data-step="0.1"></div>
+          <div class="ctrl" data-key="ML_CFG_FORM_KALEIDO_FOLDS" data-label="3D 万花筒镜像折叠瓣数" data-label-en="3D Kaleidospace Mirror Folds" data-min="4" data-max="12" data-step="1"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="secStardust">Stardust 护体球罩 &amp; 黑洞奇点</span></div>
+          <div class="ctrl" data-key="ML_CFG_SHIELD_RADIUS" data-label="护体球罩绕流半径 (cm)" data-label-en="Shield Deflector Radius (cm)" data-min="16" data-max="52" data-step="1"></div>
+          <div class="ctrl" data-key="ML_CFG_SHIELD_STRENGTH" data-label="粒子切面绕流强度" data-label-en="Tangential Deflection Strength" data-min="0" data-max="1.2" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_BH_PULL_SPEED" data-label="黑洞奇点吸积坍缩速率" data-label-en="Black Hole Accretion Pull Rate" data-min="0.08" data-max="1.0" data-step="0.02"></div>
+          <div class="ctrl" data-key="ML_CFG_BH_TWIST" data-label="吸积盘开普勒扭曲圈数" data-label-en="Accretion Keplerian Twist" data-min="1.0" data-max="10.0" data-step="0.1"></div>
+          <div class="ctrl" data-key="ML_CFG_BH_STRETCH" data-label="视界潮汐拉丝倍率" data-label-en="Event-Horizon Tidal Stretch" data-min="0" data-max="5.0" data-step="0.1"></div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="tabEngine">
+        <div class="section">
+          <div class="section-title"><span data-i18n="secCrossGame">跨 Clausewitz / Jomini 引擎桥接</span><span class="badge-eng" id="engBadge">CK3</span></div>
+          <div class="ctrl">
+            <div class="ctrl-head"><label data-i18n="lblTargetEng">目标游戏引擎</label></div>
+            <select id="targetEngine">
+              <option value="CK3">Crusader Kings III (GuiTime · CB5[64])</option>
+              <option value="VIC3">Victoria 3 (MALIANG_ENGINE_VIC3 · GlobalTime · LightDirT · CB5[16])</option>
+              <option value="EU5">Europa Universalis V (MALIANG_ENGINE_EU5 · _GCGlobalTime · LightDirT · CB5[16])</option>
+            </select>
+          </div>
+          <p class="hint" data-i18n="hintEngine">马良 v8.0 将引擎绑定全部隔离在 <code>maliang_platform.fxh</code>。下方导出为对应游戏实测对齐的完整零注释头文件（含 CB5 布局、时间全局变量、采样器与接口结构），其余 14 个核心模块可直接复用。</p>
+          <div style="margin-top:8px;display:flex;gap:6px;">
+            <button id="btnCopyPlatform" class="jade" style="flex:1" data-i18n="btnCopyPlat">复制平台头文件</button>
+            <button id="btnExportPlatform2" class="primary" style="flex:1" data-i18n="btnExpPlat">导出 maliang_platform.fxh</button>
+          </div>
+          <div class="code-preview" id="platformPreview" style="margin-top:8px;max-height:240px;"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="viewport-wrap">
+    <canvas id="previewCanvas"></canvas>
+    <div class="hud-top">
+      <div class="hud-pill">
+        <span data-i18n="hudDrag">拖动旋转 3D 视角</span>
+        <span style="color:var(--gold)" id="yawReadout">偏航 24°</span>
+        <span style="color:var(--jade)" id="fpsReadout">60 FPS</span>
+      </div>
+      <div class="hud-pill">
+        <label style="cursor:pointer;display:flex;align-items:center;gap:5px;">
+          <input type="checkbox" id="chkFunnel" checked> <span data-i18n="chkFunnelLbl">3D 体积湍流底盘</span>
+        </label>
+        <label style="cursor:pointer;display:flex;align-items:center;gap:5px;">
+          <input type="checkbox" id="chkSdf" checked> <span data-i18n="chkSdfLbl">SDF / 护体边界</span>
+        </label>
+        <label style="cursor:pointer;display:flex;align-items:center;gap:5px;">
+          <input type="checkbox" id="chkPause"> <span data-i18n="chkPauseLbl">暂停</span>
+        </label>
+      </div>
+    </div>
+    <div class="hud-bottom">
+      <div class="hud-pill">
+        <span data-i18n="hudFooter">MaLiang Shader v8.0 · 15 模块 · 101 参数 · DX11 &amp; Vulkan/GLSL 安全</span>
+      </div>
+      <div class="hud-pill">
+        <span data-i18n="hudReload">热重载：<code>reloadfx all</code></span>
+      </div>
+    </div>
+  </section>
+
+  <div class="side-col right">
+    <aside class="sidebar">
+      <div class="section">
+        <div class="section-title"><span data-i18n="secCurves">缩放曲线与透明度包络</span></div>
+        <div class="ctrl" data-key="ML_CFG_GLOBAL_SCALE" data-label="全局尺寸倍率" data-label-en="Global Scale Multiplier" data-min="0.3" data-max="2.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_SIZE_START" data-label="出生缩放 (Start)" data-label-en="Birth Size (Start)" data-min="0.1" data-max="1.5" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_SIZE_PEAK" data-label="峰值缩放 (Peak)" data-label-en="Peak Size (Peak)" data-min="0.4" data-max="2.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_SIZE_END" data-label="消亡缩放 (End)" data-label-en="Death Size (End)" data-min="0.05" data-max="1.5" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_BREATHE_AMP" data-label="呼吸脉动幅度" data-label-en="Pulse Breathe Amplitude" data-min="0" data-max="0.5" data-step="0.01"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_FADE_IN" data-label="淡入拐点 (FadeIn)" data-label-en="Fade-In Knee" data-min="0.03" data-max="0.45" data-step="0.01"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_FADE_OUT" data-label="淡出拐点 (FadeOut)" data-label-en="Fade-Out Knee" data-min="0.48" data-max="0.96" data-step="0.01"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_ALPHA" data-label="漩涡透明度" data-label-en="Vortex Base Alpha" data-min="0.1" data-max="1.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_GLOBAL_OPACITY" data-label="全局透明度" data-label-en="Global Opacity" data-min="0.1" data-max="1.5" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_GLOBAL_GLOW" data-label="全局发光亮度" data-label-en="Global Glow Gain" data-min="0.4" data-max="1.8" data-step="0.02"></div>
+        <svg class="curve-box" id="curveSvg" viewBox="0 0 280 66"></svg>
+      </div>
+
+      <div class="section">
+        <div class="section-title"><span data-i18n="secFields">3D 旋度场与漩涡动力学</span></div>
+        <div class="ctrl" data-key="ML_CFG_GLOBAL_VORTEX" data-label="漩涡场总强度" data-label-en="Global Vortex Strength" data-min="0.1" data-max="2.5" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_SWIRL_TWIST" data-label="对数螺线卷曲度" data-label-en="Log-Spiral Twist" data-min="0.5" data-max="7.0" data-step="0.05"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_KEPLER_SHEAR" data-label="开普勒差速切变" data-label-en="Keplerian Shear" data-min="0.2" data-max="6.0" data-step="0.05"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_FUNNEL_DEPTH" data-label="3D 漏斗纵深 (cm)" data-label-en="3D Funnel Depth (cm)" data-min="0" data-max="36" data-step="0.5"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_TURB_AMP" data-label="Beltrami 3D 湍流振幅" data-label-en="Beltrami 3D Curl Amp" data-min="0" data-max="14" data-step="0.1"></div>
+        <div class="ctrl" data-key="ML_CFG_GLOBAL_TURBULENCE" data-label="全局湍流倍率" data-label-en="Global Turbulence Mult" data-min="0" data-max="2.5" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_TURB_FREQ" data-label="湍流空间频率" data-label-en="Turbulence Spatial Freq" data-min="0.1" data-max="1.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_BUOYANCY" data-label="浮力 / 上升场" data-label-en="Thermal Buoyancy" data-min="0.2" data-max="1.8" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_RADIAL_PULL" data-label="向心引力 / 径向张力" data-label-en="Radial Inward Pull" data-min="0.2" data-max="1.6" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_VORTEX_DRAG" data-label="空气阻力阻尼" data-label-en="Aerodynamic Drag" data-min="0" data-max="1.2" data-step="0.02"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title"><span data-i18n="secCloudFire">3D 体积云雾 / 星尘 / 彗星 / 湍流火焰</span></div>
+        <div class="ctrl" data-key="ML_CFG_TURB_FLOW_RATE" data-label="流场平流速度" data-label-en="Volume Flow Advection" data-min="0.05" data-max="0.75" data-step="0.01"></div>
+        <div class="ctrl" data-key="ML_CFG_TURB_CURL_WARP" data-label="无散旋度扭曲 (Curl)" data-label-en="Divergence-Free Curl Warp" data-min="0" data-max="0.55" data-step="0.01"></div>
+        <div class="ctrl" data-key="ML_CFG_TURB_SPIRAL_ARMS" data-label="湍流螺旋臂数" data-label-en="Turbulent Spiral Arms" data-min="1" data-max="6" data-step="1"></div>
+        <div class="ctrl" data-key="ML_CFG_TURB_OPACITY" data-label="湍流云涡透明度" data-label-en="Turbulent Cloud Opacity" data-min="0" data-max="1.1" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_TURB_CONTRAST" data-label="湍流卷丝对比度" data-label-en="Cloud Filament Contrast" data-min="0.2" data-max="1.8" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_MIST_SPEED" data-label="飘浮云雾速率" data-label-en="Mist Drift Speed" data-min="0.2" data-max="2.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_MIST_SCALE" data-label="飘浮云雾尺寸" data-label-en="Mist Puff Scale" data-min="0.4" data-max="1.8" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_MIST_OPACITY" data-label="飘浮云雾透明度" data-label-en="Mist Opacity" data-min="0.1" data-max="1.0" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_MIST_TURB" data-label="飘浮云雾湍流" data-label-en="Mist Curl Turbulence" data-min="0" data-max="2.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_SPARK_SPEED" data-label="星尘粒子速率" data-label-en="Spark Particle Speed" data-min="0.2" data-max="2.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_SPARK_SCALE" data-label="星尘粒子尺寸" data-label-en="Spark Particle Scale" data-min="0.4" data-max="1.8" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_SPARK_OPACITY" data-label="星尘粒子透明度" data-label-en="Spark Opacity" data-min="0.1" data-max="1.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_COMET_SPEED" data-label="游星彗尾速率" data-label-en="Orbit Comet Speed" data-min="0.2" data-max="2.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_COMET_TAIL_STRETCH" data-label="彗星拖尾拉伸比" data-label-en="Comet Tail Streak Stretch" data-min="0" data-max="1.5" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_FLAME_SPEED" data-label="湍流火焰升腾速率" data-label-en="Turbulent Flame Speed" data-min="0.2" data-max="2.2" data-step="0.02"></div>
+        <div class="ctrl" data-key="ML_CFG_FLAME_INTENSITY" data-label="湍流火焰亮度" data-label-en="Turbulent Flame Intensity" data-min="0.4" data-max="1.8" data-step="0.02"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title"><span data-i18n="secExport">导出预览（零注释 DX11/GLSL 安全）</span></div>
+        <div class="code-preview" id="codePreview"></div>
+        <p class="hint" data-i18n="hintExport">保存覆盖 <code>gfx/FX/maliang/maliang_user_config.fxh</code> 后，在游戏控制台执行 <code>reloadfx all</code> 即刻生效。</p>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const I18N = {
+  zh: {
+    brandTitle: '马良工坊 · MaLiang Studio v8.0',
+    brandSub: '101 项实时参数 · Plexus / Form 丝绸万花筒 / Aux 爆星残影 / 黑洞护体罩 / PopcornFX 圣火 / 流彩泛光 · CK3·Vic3·EU5',
+    btnImport: '导入 .fxh',
+    btnReset: '恢复默认',
+    btnCopy: '复制配置',
+    btnSavePlatform: '导出平台桥接',
+    btnSave: '导出 user_config.fxh',
+    tabPbr: 'PBR 材质',
+    tabVanilla: '原版覆写',
+    tabVfxLeft: 'VFX 引擎',
+    tabEngine: '跨游桥接',
+    secStyle: '全局画风预设',
+    secPbrMat: '丝绸 / 玉石 / 青铜 / 鳞甲 / 毛发 PBR',
+    secToneGuard: 'HDR 高光保护 (ToneGuard)',
+    secDynSdf: '次级动力学与解析 SDF 防穿模',
+    secSkinEye: '皮肤与眼球光学 (Track A + B1)',
+    secTrackB1: '原版肖像与皇家朝堂覆写 (Track B1)',
+    secMapWater: '大地图提帧与水体光学 (Track B2 + B3)',
+    lblMapFast: '大地图 pdxmesh.shader 加速模式',
+    optMapFast1: '1 · 马良精简高速 PBR（1,758 → 886 PS 槽）[推荐]',
+    optMapFast0: '0 · 原版大地图双场景光照路径',
+    secBloom: '色度门控流彩泛光 (Chromatic Bloom)',
+    hintTrackB: 'Track B（B1–B4）为独立可选的 CK3 原版覆写组件（位于 <code>optional_ck3_patches/</code> 或独立子 Mod），可按需通过 <code>tools/maliang_optional_patches.ps1</code> 装卸，完全不影响零冲突 Track A 本体。',
+    secPresets: 'VFX 场景预设',
+    secTopology: '预览拓扑与配色主题',
+    lblPreviewMode: '实时预览拓扑模式',
+    pmGalaxy: '背后 3D 漏斗漩涡（星璇 / 太极）',
+    pmTornado: '全身 360° 螺旋气旋龙卷',
+    pmConverge: '脚底聚气向心升腾旋涡',
+    pmTurbCloud: '3D 体积湍流云涡',
+    pmRadial: '中心 360° 八方扩散',
+    pmPlexus: 'v8 · AE Plexus 动态连线/成面 + 3D 几何粒子',
+    pmBounce: 'v8 · 物理多段弹跳 + Aux 触地爆星 + 解析残影',
+    pmFormSilk: 'v8 · Trapcode Form 粒沙分形丝绸场',
+    pmFormMandala: 'v8 · Form 3D 万花筒曼陀罗圣环',
+    pmBlackhole: 'v8 · Stardust 黑洞奇点吸积 + 护体球罩',
+    pmFire: 'v8 · PopcornFX 湍流火焰 + 预乘焦烟火星',
+    lblPreviewPal: '预览色彩主题',
+    palTaiji: '太极双旋（阳金 + 玄紫）',
+    palAstral: '星渊银河（深蓝 + 冰青）',
+    palCyclone: '沧溟罡风（翠青 + 玉金）',
+    palCloud: '水墨仙云（青黛 + 暖金）',
+    palCrimson: '赤焰炽金（朱红 + 熔金）',
+    palWuxing: '五行棱镜（五色谱）',
+    secVortexShape: '漩涡粒子形态与速率',
+    lblShapeMode: '漩涡粒子形态',
+    sh0: '0 · 有机混态（56%星芒 + 30%微云 + 14%流光）[推荐]',
+    sh1: '1 · 纯四芒星辉灵珠',
+    sh2: '2 · 纯 3D 旋度微云团',
+    sh3: '3 · 贴图图集精灵',
+    sh4: '4 · 柔和速度流光',
+    secPlexus: 'AE Plexus 动态连线/成面 & 3D 几何体',
+    lblPrimMode: '粒子几何体预设（球体 / 立方体 / 贴图）',
+    pr0: '0 · 自动按特效默认（星网/立方+球体混态）[推荐]',
+    pr1: '1 · 3D 解析光照球体（Ray-Sphere）',
+    pr2: '2 · 3D 旋转发光立方体（Ray-OBB Cube）',
+    pr3: '3 · 六棱折射晶石（Faceted Crystal）',
+    pr4: '4 · 柔光星芒能量核（Glow Star Node）',
+    pr5: '5 · 自定义贴图模式（Custom DiffuseMap）',
+    secPhysics: '物理模拟场（风场 / 引力 / 弹性多段弹跳）',
+    secAux: 'Particular Aux 触地爆星 & 解析残影',
+    secForm: 'Trapcode Form 粒沙丝绸场 & 3D 万花筒',
+    secStardust: 'Stardust 护体球罩 & 黑洞奇点',
+    secCrossGame: '跨 Clausewitz / Jomini 引擎桥接',
+    lblTargetEng: '目标游戏引擎',
+    hintEngine: '马良 v8.0 将引擎绑定全部隔离在 <code>maliang_platform.fxh</code>。下方导出为对应游戏实测对齐的完整零注释头文件（含 CB5 布局、时间全局变量、采样器与接口结构），其余 14 个核心模块可直接复用。',
+    btnCopyPlat: '复制平台头文件',
+    btnExpPlat: '导出 maliang_platform.fxh',
+    hudDrag: '拖动旋转 3D 视角',
+    chkFunnelLbl: '3D 体积湍流底盘',
+    chkSdfLbl: 'SDF / 护体边界',
+    chkPauseLbl: '暂停',
+    hudFooter: 'MaLiang Shader v8.0 · 15 模块 · 101 参数 · DX11 & Vulkan/GLSL 安全',
+    hudReload: '热重载：<code>reloadfx all</code>',
+    secCurves: '缩放曲线与透明度包络',
+    secFields: '3D 旋度场与漩涡动力学',
+    secCloudFire: '3D 体积云雾 / 星尘 / 彗星 / 湍流火焰',
+    secExport: '导出预览（零注释 DX11/GLSL 安全）',
+    hintExport: '保存覆盖 <code>gfx/FX/maliang/maliang_user_config.fxh</code> 后，在游戏控制台执行 <code>reloadfx all</code> 即刻生效。',
+    yawPrefix: '偏航',
+    curveSize: '缩放曲线',
+    curveAlpha: '透明度包络',
+    toastReset: '已恢复 MaLiang v8.0 默认 101 项参数',
+    toastCopyOk: '已复制 maliang_user_config.fxh 到剪贴板',
+    toastCopyFail: '复制失败，请使用导出按钮',
+    toastPlatCopyOk: '已复制 {eng} 版完整 maliang_platform.fxh',
+    toastSaveOk: '已导出 maliang_user_config.fxh！游戏内输入 reloadfx all 即可生效',
+    toastPlatSaveOk: '已导出 {eng} 版完整 maliang_platform.fxh',
+    toastImportOk: '已导入 {n} 项马良配置参数',
+    toastStyle: '已切换全局画风预设：{name}'
+  },
+  en: {
+    brandTitle: 'MaLiang Studio v8.0 · Visual Configurator',
+    brandSub: '101 Live Parameters · Plexus / Form Silk & Mandala / Aux Splash & Trails / Black Hole / PopcornFX Fire / Chromatic Bloom · CK3·Vic3·EU5',
+    btnImport: 'Import .fxh',
+    btnReset: 'Reset Defaults',
+    btnCopy: 'Copy Config',
+    btnSavePlatform: 'Export Platform Bridge',
+    btnSave: 'Export user_config.fxh',
+    tabPbr: 'PBR Materials',
+    tabVanilla: 'Track B Overrides',
+    tabVfxLeft: 'VFX Engine',
+    tabEngine: 'Cross-Game',
+    secStyle: 'Global Look Presets',
+    secPbrMat: 'Silk / Jade / Bronze / Scale / Hair PBR',
+    secToneGuard: 'HDR Highlight Roll-Off (ToneGuard)',
+    secDynSdf: 'Secondary Dynamics & Analytic Body SDF',
+    secSkinEye: 'Skin & Eye Optics (Track A + B1)',
+    secTrackB1: 'Vanilla Portrait & Royal Court (Track B1)',
+    secMapWater: 'Map Fast-PBR & Water Optics (Track B2 + B3)',
+    lblMapFast: 'Vanilla Map pdxmesh.shader Mode',
+    optMapFast1: '1 · MaLiang Fast-PBR (1,758 → 886 PS slots) [Recommended]',
+    optMapFast0: '0 · Vanilla Dual-Scene Map Lighting',
+    secBloom: 'Chroma-Gated Chromatic Optical Bloom',
+    hintTrackB: 'Track B (B1–B4) lives cleanly separated in <code>optional_ck3_patches/</code> (or as a standalone submod). Install/remove individual modules via <code>tools/maliang_optional_patches.ps1</code> with zero risk to Track A.',
+    secPresets: 'VFX Scene Presets',
+    secTopology: 'Preview Topology & Palette',
+    lblPreviewMode: 'Live 3D Preview Topology',
+    pmGalaxy: '3D Back Funnel Vortex (Astral / Taiji)',
+    pmTornado: '360° Full-Body Spiral Cyclone',
+    pmConverge: 'Ground Converge Rising Swirl',
+    pmTurbCloud: '3D Volume Turbulent Cloud Disc',
+    pmRadial: '360° Radial Core Expansion',
+    pmPlexus: 'v8 · AE Plexus Dynamic Lines/Facets + 3D Primitives',
+    pmBounce: 'v8 · Analytic Multi-Bounce + Aux Splash + Trails',
+    pmFormSilk: 'v8 · Trapcode Form Fractal Sand Silk',
+    pmFormMandala: 'v8 · Form 3D Kaleidospace Mandala',
+    pmBlackhole: 'v8 · Stardust Black Hole + Shield Deflector',
+    pmFire: 'v8 · PopcornFX Turbulent Fire + Premul Smoke',
+    lblPreviewPal: 'Preview Color Theme',
+    palTaiji: 'Taiji Dual-Swirl (Gold + Violet)',
+    palAstral: 'Astral Galaxy (Deep Blue + Ice Cyan)',
+    palCyclone: 'Jade Cyclone (Teal + Gold)',
+    palCloud: 'Sumi-e Cloud (Celadon + Warm Gold)',
+    palCrimson: 'Solar Crimson (Flame Red + Molten Gold)',
+    palWuxing: 'Five-Element Prism Spectrum',
+    secVortexShape: 'Vortex Particle Shapes & Rates',
+    lblShapeMode: 'Vortex Particle Shape',
+    sh0: '0 · Organic Mix (56% Star + 30% Puff + 14% Streak) [Rec]',
+    sh1: '1 · Pure 4-Point Star Orbs',
+    sh2: '2 · Pure 3D Curl Cloud Puffs',
+    sh3: '3 · Sprite Atlas Mode',
+    sh4: '4 · Velocity-Stretched Streaks',
+    secPlexus: 'AE Plexus Dynamic Connections & 3D Primitives',
+    lblPrimMode: 'Node 3D Primitive Mode (Sphere / Cube / Tex)',
+    pr0: '0 · Auto per Effect (Mixed Sphere/Cube/Star) [Rec]',
+    pr1: '1 · Analytic Ray-Traced 3D Sphere',
+    pr2: '2 · Rotating Ray-Traced 3D OBB Cube',
+    pr3: '3 · Faceted Hexagonal Crystal',
+    pr4: '4 · Optical Star Energy Node',
+    pr5: '5 · Custom DiffuseMap Texture',
+    secPhysics: 'Analytic Physics Field (Wind / Gravity / Bounce)',
+    secAux: 'Particular Aux Splash & rikky Analytic Trails',
+    secForm: 'Trapcode Form Sand Silk & 3D Kaleidospace',
+    secStardust: 'Stardust Shield Deflector & Black Hole',
+    secCrossGame: 'Cross-Engine Bridge (Clausewitz / Jomini)',
+    lblTargetEng: 'Target Paradox Title',
+    hintEngine: 'MaLiang v8.0 isolates all engine bindings inside <code>maliang_platform.fxh</code>. Export a complete zero-comment header matched to the target CB5 layout, time uniform, and samplers; all 14 core modules stay untouched.',
+    btnCopyPlat: 'Copy Platform Header',
+    btnExpPlat: 'Export maliang_platform.fxh',
+    hudDrag: 'Drag to orbit 3D view',
+    chkFunnelLbl: '3D Volume Backdrop',
+    chkSdfLbl: 'SDF / Shield Bounds',
+    chkPauseLbl: 'Pause',
+    hudFooter: 'MaLiang Shader v8.0 · 15 Modules · 101 Knobs · DX11 & Vulkan/GLSL Safe',
+    hudReload: 'Hot-Reload: <code>reloadfx all</code>',
+    secCurves: 'Size Curve & Alpha Envelope',
+    secFields: '3D Curl Field & Vortex Kinematics',
+    secCloudFire: '3D Volume Mist / Sparks / Comets / Fire',
+    secExport: 'Export Preview (Zero-Comment DX11/GLSL Safe)',
+    hintExport: 'Overwrite <code>gfx/FX/maliang/maliang_user_config.fxh</code> and run <code>reloadfx all</code> in the in-game console.',
+    yawPrefix: 'Yaw',
+    curveSize: 'Size Curve',
+    curveAlpha: 'Alpha Env',
+    toastReset: 'Reset all 101 parameters to MaLiang v8.0 defaults',
+    toastCopyOk: 'Copied maliang_user_config.fxh to clipboard',
+    toastCopyFail: 'Copy failed — please use Export button',
+    toastPlatCopyOk: 'Copied full {eng} maliang_platform.fxh to clipboard',
+    toastSaveOk: 'Exported maliang_user_config.fxh! Run reloadfx all in console.',
+    toastPlatSaveOk: 'Exported full {eng} maliang_platform.fxh',
+    toastImportOk: 'Imported {n} MaLiang parameters',
+    toastStyle: 'Applied global look preset: {name}'
+  }
+};
+
+let lang = 'zh';
+function t(key, vars) {
+  let s = (I18N[lang] && I18N[lang][key]) || I18N.zh[key] || key;
+  if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
+  return s;
+}
+
+const DEFAULTS = {
+  ML_CFG_VANILLA_MAP_FAST_PBR: 1,
+  ML_CFG_GLOBAL_SPEED: 1.00,
+  ML_CFG_GLOBAL_SCALE: 1.00,
+  ML_CFG_GLOBAL_OPACITY: 1.00,
+  ML_CFG_GLOBAL_TURBULENCE: 1.00,
+  ML_CFG_GLOBAL_VORTEX: 1.00,
+  ML_CFG_GLOBAL_SPIN: 1.00,
+  ML_CFG_GLOBAL_GLOW: 1.00,
+  ML_CFG_FACE_AVOID_STRENGTH: 0.68,
+  ML_CFG_SDF_SOFTNESS: 0.85,
+  ML_CFG_SILK_SHEEN: 1.00,
+  ML_CFG_SILK_GLINT: 1.00,
+  ML_CFG_JADE_SSS: 1.00,
+  ML_CFG_JADE_PARALLAX: 1.00,
+  ML_CFG_BRONZE_PATINA: 1.00,
+  ML_CFG_SCALE_IRID: 1.00,
+  ML_CFG_HAIR_SHEEN: 1.00,
+  ML_CFG_SKIN_SSS: 1.00,
+  ML_CFG_SKIN_PORE_SHEEN: 1.00,
+  ML_CFG_EYE_OPTICS: 1.00,
+  ML_CFG_TONEGUARD_KNEE: 0.72,
+  ML_CFG_TONEGUARD_CEIL: 1.35,
+  ML_CFG_VANILLA_PORTRAIT: 1.00,
+  ML_CFG_VANILLA_HAIR_FIX: 1.00,
+  ML_CFG_VANILLA_CLOTH_PBR: 1.00,
+  ML_CFG_VANILLA_TONEGUARD: 1.00,
+  ML_CFG_WATER_DEPTH_OPTICS: 1.00,
+  ML_CFG_WATER_MICRO_GLINT: 1.00,
+  ML_CFG_DYN_WIND_AMP: 1.00,
+  ML_CFG_DYN_BEAD_SWAY: 1.00,
+  ML_CFG_VORTEX_SHAPE_MODE: 0,
+  ML_CFG_VORTEX_STRETCH: 0.22,
+  ML_CFG_VORTEX_STAR_SHARPNESS: 0.65,
+  ML_CFG_VORTEX_PUFF_SOFTNESS: 0.72,
+  ML_CFG_VORTEX_GALAXY_SPEED: 0.26,
+  ML_CFG_VORTEX_TORNADO_SPEED: 0.30,
+  ML_CFG_VORTEX_CONVERGE_SPEED: 0.36,
+  ML_CFG_VORTEX_SWIRL_TWIST: 3.35,
+  ML_CFG_VORTEX_KEPLER_SHEAR: 2.65,
+  ML_CFG_VORTEX_FUNNEL_DEPTH: 18.0,
+  ML_CFG_VORTEX_SIZE_START: 0.48,
+  ML_CFG_VORTEX_SIZE_PEAK: 1.28,
+  ML_CFG_VORTEX_SIZE_END: 0.40,
+  ML_CFG_VORTEX_BREATHE_AMP: 0.18,
+  ML_CFG_VORTEX_SPIN_SPEED: 1.45,
+  ML_CFG_VORTEX_FADE_IN: 0.18,
+  ML_CFG_VORTEX_FADE_OUT: 0.66,
+  ML_CFG_VORTEX_ALPHA: 0.84,
+  ML_CFG_VORTEX_TURB_AMP: 5.20,
+  ML_CFG_VORTEX_TURB_FREQ: 0.42,
+  ML_CFG_VORTEX_BUOYANCY: 1.00,
+  ML_CFG_VORTEX_RADIAL_PULL: 1.00,
+  ML_CFG_VORTEX_DRAG: 0.18,
+  ML_CFG_TURB_FLOW_RATE: 0.26,
+  ML_CFG_TURB_CURL_WARP: 0.22,
+  ML_CFG_TURB_SPIRAL_ARMS: 3.00,
+  ML_CFG_TURB_OPACITY: 0.84,
+  ML_CFG_TURB_CONTRAST: 1.00,
+  ML_CFG_MIST_SPEED: 1.00,
+  ML_CFG_MIST_SCALE: 1.00,
+  ML_CFG_MIST_OPACITY: 0.58,
+  ML_CFG_MIST_TURB: 1.00,
+  ML_CFG_SPARK_SPEED: 1.00,
+  ML_CFG_SPARK_SCALE: 1.00,
+  ML_CFG_SPARK_OPACITY: 0.94,
+  ML_CFG_COMET_SPEED: 1.00,
+  ML_CFG_COMET_TAIL_STRETCH: 0.72,
+  ML_CFG_FLAME_SPEED: 1.00,
+  ML_CFG_FLAME_INTENSITY: 1.00,
+  ML_CFG_BLOOM_STRENGTH: 0.85,
+  ML_CFG_BLOOM_THRESHOLD: 0.72,
+  ML_CFG_BLOOM_SATURATION: 1.85,
+  ML_CFG_BLOOM_CHROMA_GATE: 0.78,
+  ML_CFG_BLOOM_RADIUS: 1.00,
+  ML_CFG_BLOOM_ANAMORPHIC: 0.22,
+  ML_CFG_PLEXUS_LINE_DIST: 34.00,
+  ML_CFG_PLEXUS_FACET_DIST: 31.50,
+  ML_CFG_PLEXUS_LINE_WIDTH: 0.52,
+  ML_CFG_PLEXUS_FACET_ALPHA: 0.34,
+  ML_CFG_PHYS_WIND_X: 6.00,
+  ML_CFG_PHYS_WIND_Y: 0.00,
+  ML_CFG_PHYS_GRAVITY: 52.00,
+  ML_CFG_PHYS_ATTRACTOR: 0.35,
+  ML_CFG_PHYS_BOUNCE_ENABLE: 1.00,
+  ML_CFG_PHYS_RESTITUTION: 0.68,
+  ML_CFG_PHYS_TURB_AMP: 12.50,
+  ML_CFG_PHYS_ERRATIC: 0.72,
+  ML_CFG_AUX_BURST_SCALE: 1.00,
+  ML_CFG_TRAIL_LENGTH: 0.24,
+  ML_CFG_COLOR_LIFE_SHIFT: 1.00,
+  ML_CFG_FORM_DISPLACE: 14.00,
+  ML_CFG_FORM_FLOW_SPD: 0.52,
+  ML_CFG_FORM_TWIST: 1.15,
+  ML_CFG_FORM_DISPERSE: 0.95,
+  ML_CFG_FORM_KALEIDO_FOLDS: 8.00,
+  ML_CFG_SHIELD_RADIUS: 33.00,
+  ML_CFG_SHIELD_STRENGTH: 1.00,
+  ML_CFG_BH_PULL_SPEED: 0.34,
+  ML_CFG_BH_TWIST: 5.40,
+  ML_CFG_BH_STRETCH: 2.40,
+  ML_CFG_PRIMITIVE_MODE: 0
+};
+
+const STYLE_PRESETS = [
+  {
+    name: '写实典雅', nameEn: 'Realistic Classic',
+    cfg: {
+      ML_CFG_SILK_SHEEN: 1.00, ML_CFG_SILK_GLINT: 1.00, ML_CFG_JADE_SSS: 1.00,
+      ML_CFG_JADE_PARALLAX: 1.00, ML_CFG_BRONZE_PATINA: 1.00, ML_CFG_SCALE_IRID: 1.00,
+      ML_CFG_HAIR_SHEEN: 1.00, ML_CFG_TONEGUARD_KNEE: 0.72, ML_CFG_TONEGUARD_CEIL: 1.35,
+      ML_CFG_DYN_WIND_AMP: 1.00, ML_CFG_DYN_BEAD_SWAY: 1.00, ML_CFG_SDF_SOFTNESS: 0.85,
+      ML_CFG_GLOBAL_GLOW: 1.00, ML_CFG_GLOBAL_OPACITY: 1.00, ML_CFG_GLOBAL_SCALE: 1.00,
+      ML_CFG_BLOOM_STRENGTH: 0.85
+    }
+  },
+  {
+    name: '华美流光', nameEn: 'Luminous Fantasy',
+    cfg: {
+      ML_CFG_SILK_SHEEN: 1.35, ML_CFG_SILK_GLINT: 1.45, ML_CFG_JADE_SSS: 1.40,
+      ML_CFG_JADE_PARALLAX: 1.35, ML_CFG_BRONZE_PATINA: 0.85, ML_CFG_SCALE_IRID: 1.40,
+      ML_CFG_HAIR_SHEEN: 1.25, ML_CFG_TONEGUARD_KNEE: 0.78, ML_CFG_TONEGUARD_CEIL: 1.55,
+      ML_CFG_DYN_WIND_AMP: 1.35, ML_CFG_DYN_BEAD_SWAY: 1.28, ML_CFG_SDF_SOFTNESS: 0.95,
+      ML_CFG_GLOBAL_GLOW: 1.24, ML_CFG_GLOBAL_OPACITY: 1.12, ML_CFG_GLOBAL_SCALE: 1.08,
+      ML_CFG_BLOOM_STRENGTH: 1.18
+    }
+  },
+  {
+    name: '低配性能', nameEn: 'Low-Spec Fast',
+    cfg: {
+      ML_CFG_SILK_SHEEN: 0.72, ML_CFG_SILK_GLINT: 0.50, ML_CFG_JADE_SSS: 0.75,
+      ML_CFG_JADE_PARALLAX: 0.45, ML_CFG_BRONZE_PATINA: 0.85, ML_CFG_SCALE_IRID: 0.70,
+      ML_CFG_HAIR_SHEEN: 0.75, ML_CFG_TONEGUARD_KNEE: 0.72, ML_CFG_TONEGUARD_CEIL: 1.30,
+      ML_CFG_DYN_WIND_AMP: 0.40, ML_CFG_DYN_BEAD_SWAY: 0.45, ML_CFG_SDF_SOFTNESS: 0.60,
+      ML_CFG_GLOBAL_GLOW: 0.92, ML_CFG_GLOBAL_OPACITY: 0.78, ML_CFG_GLOBAL_SCALE: 0.85,
+      ML_CFG_BLOOM_STRENGTH: 0.45
+    }
+  }
+];
+
+const VFX_RESET_KEYS = [
+  'ML_CFG_VORTEX_SHAPE_MODE', 'ML_CFG_VORTEX_STRETCH', 'ML_CFG_VORTEX_STAR_SHARPNESS',
+  'ML_CFG_VORTEX_TURB_AMP', 'ML_CFG_VORTEX_SWIRL_TWIST', 'ML_CFG_VORTEX_TORNADO_SPEED',
+  'ML_CFG_VORTEX_RADIAL_PULL', 'ML_CFG_VORTEX_BUOYANCY', 'ML_CFG_GLOBAL_VORTEX',
+  'ML_CFG_TURB_SPIRAL_ARMS', 'ML_CFG_TURB_CURL_WARP', 'ML_CFG_TURB_OPACITY', 'ML_CFG_TURB_CONTRAST',
+  'ML_CFG_PRIMITIVE_MODE', 'ML_CFG_PLEXUS_LINE_DIST', 'ML_CFG_PLEXUS_FACET_DIST', 'ML_CFG_PLEXUS_FACET_ALPHA',
+  'ML_CFG_PHYS_BOUNCE_ENABLE', 'ML_CFG_PHYS_RESTITUTION', 'ML_CFG_AUX_BURST_SCALE', 'ML_CFG_TRAIL_LENGTH',
+  'ML_CFG_FORM_DISPLACE', 'ML_CFG_FORM_TWIST', 'ML_CFG_FORM_KALEIDO_FOLDS',
+  'ML_CFG_BH_PULL_SPEED', 'ML_CFG_BH_TWIST', 'ML_CFG_BH_STRETCH',
+  'ML_CFG_FLAME_SPEED', 'ML_CFG_FLAME_INTENSITY'
+];
+
+const PRESETS = [
+  { name: '太极归墟 · 有机双旋', nameEn: 'Taiji Dual-Swirl', mode: 'galaxy', pal: 'taiji', cfg: { ML_CFG_VORTEX_SHAPE_MODE: 0, ML_CFG_VORTEX_STRETCH: 0.22, ML_CFG_VORTEX_TURB_AMP: 5.2, ML_CFG_TURB_SPIRAL_ARMS: 2 } },
+  { name: 'AE Plexus · 织星成面', nameEn: 'AE Plexus Mesh', mode: 'plexus', pal: 'astral', cfg: { ML_CFG_PRIMITIVE_MODE: 0, ML_CFG_PLEXUS_LINE_DIST: 34, ML_CFG_PLEXUS_FACET_DIST: 31.5, ML_CFG_PLEXUS_FACET_ALPHA: 0.34 } },
+  { name: '弹跳灵珠 · Aux 爆星', nameEn: 'Bounce + Aux Splash', mode: 'bounce_aux', pal: 'cyclone', cfg: { ML_CFG_PHYS_BOUNCE_ENABLE: 1.0, ML_CFG_PHYS_RESTITUTION: 0.68, ML_CFG_AUX_BURST_SCALE: 1.15, ML_CFG_TRAIL_LENGTH: 0.28 } },
+  { name: 'Form 丝绸 · 分形沙海', nameEn: 'Form Fractal Silk', mode: 'form_silk', pal: 'cyclone', cfg: { ML_CFG_FORM_DISPLACE: 16, ML_CFG_FORM_TWIST: 1.25 } },
+  { name: 'Form 曼陀罗 · 万花筒', nameEn: 'Form 3D Mandala', mode: 'form_mandala', pal: 'taiji', cfg: { ML_CFG_FORM_KALEIDO_FOLDS: 8, ML_CFG_FORM_DISPLACE: 12, ML_CFG_FORM_TWIST: 1.4 } },
+  { name: '归墟黑洞 · 奇点吸积', nameEn: 'Black Hole + Shield', mode: 'blackhole', pal: 'astral', cfg: { ML_CFG_BH_PULL_SPEED: 0.38, ML_CFG_BH_TWIST: 5.6, ML_CFG_BH_STRETCH: 2.6 } },
+  { name: 'PopcornFX · 湍流圣火', nameEn: 'PopcornFX Fire', mode: 'fire_popcorn', pal: 'crimson', cfg: { ML_CFG_FLAME_SPEED: 1.05, ML_CFG_FLAME_INTENSITY: 1.15 } },
+  { name: '扶摇罡风 · 螺旋龙卷', nameEn: 'Spiral Cyclone', mode: 'tornado', pal: 'cyclone', cfg: { ML_CFG_VORTEX_SHAPE_MODE: 0, ML_CFG_VORTEX_TORNADO_SPEED: 0.34, ML_CFG_VORTEX_TURB_AMP: 6.4, ML_CFG_VORTEX_STRETCH: 0.32 } }
+];
+
+const cfg = Object.assign({}, DEFAULTS);
+let viewYaw = 24;
+let previewMode = 'galaxy';
+let previewPalette = 'taiji';
+let showFunnel = true;
+let showSdf = true;
+let paused = false;
+let targetEngine = 'CK3';
+let activeStyleIdx = 0;
+let activePresetIdx = 0;
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._tid);
+  el._tid = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+document.querySelectorAll('#leftTabs .tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#leftTabs .tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+const sliders = {};
+document.querySelectorAll('.ctrl[data-key]').forEach(el => {
+  const key = el.dataset.key;
+  const labelZh = el.dataset.label;
+  const labelEn = el.dataset.labelEn || labelZh;
+  const min = parseFloat(el.dataset.min);
+  const max = parseFloat(el.dataset.max);
+  const step = parseFloat(el.dataset.step);
+  el.innerHTML = `<div class="ctrl-head"><label id="lbl_${key}">${labelZh}</label><span class="val" id="val_${key}"></span></div><input type="range" id="inp_${key}" min="${min}" max="${max}" step="${step}">`;
+  const inp = el.querySelector('input');
+  const valEl = el.querySelector('.val');
+  const lblEl = el.querySelector('label');
+  sliders[key] = { inp, valEl, lblEl, labelZh, labelEn, step };
+  inp.addEventListener('input', () => {
+    cfg[key] = parseFloat(inp.value);
+    valEl.textContent = cfg[key].toFixed(step >= 1 ? 0 : 2);
+    updateCurveAndCode();
+  });
+});
+
+const shapeSel = document.getElementById('ML_CFG_VORTEX_SHAPE_MODE');
+shapeSel.addEventListener('change', () => {
+  cfg.ML_CFG_VORTEX_SHAPE_MODE = parseInt(shapeSel.value, 10);
+  updateCurveAndCode();
+});
+const mapFastSel = document.getElementById('ML_CFG_VANILLA_MAP_FAST_PBR');
+mapFastSel.addEventListener('change', () => {
+  cfg.ML_CFG_VANILLA_MAP_FAST_PBR = parseInt(mapFastSel.value, 10);
+  updateCurveAndCode();
+});
+const primSel = document.getElementById('ML_CFG_PRIMITIVE_MODE');
+primSel.addEventListener('change', () => {
+  cfg.ML_CFG_PRIMITIVE_MODE = parseInt(primSel.value, 10);
+  updateCurveAndCode();
+});
+document.getElementById('previewMode').addEventListener('change', e => { previewMode = e.target.value; });
+document.getElementById('previewPalette').addEventListener('change', e => { previewPalette = e.target.value; });
+document.getElementById('chkFunnel').addEventListener('change', e => { showFunnel = e.target.checked; });
+document.getElementById('chkSdf').addEventListener('change', e => { showSdf = e.target.checked; });
+document.getElementById('chkPause').addEventListener('change', e => { paused = e.target.checked; });
+document.getElementById('targetEngine').addEventListener('change', e => {
+  targetEngine = e.target.value;
+  document.getElementById('engBadge').textContent = targetEngine;
+  document.getElementById('platformPreview').textContent = generatePlatformFxh();
+});
+
+const styleGrid = document.getElementById('styleGrid');
+const styleBtns = [];
+STYLE_PRESETS.forEach((sp, idx) => {
+  const b = document.createElement('button');
+  b.className = 'style-btn' + (idx === 0 ? ' active' : '');
+  b.textContent = sp.name;
+  b.addEventListener('click', () => {
+    activeStyleIdx = idx;
+    styleBtns.forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    Object.assign(cfg, sp.cfg);
+    const nm = lang === 'en' ? sp.nameEn : sp.name;
+    document.getElementById('styleTag').textContent = nm;
+    syncUI();
+    showToast(t('toastStyle', { name: nm }));
+  });
+  styleGrid.appendChild(b);
+  styleBtns.push(b);
+});
+
+const presetGrid = document.getElementById('presetGrid');
+const presetBtns = [];
+PRESETS.forEach((p, idx) => {
+  const b = document.createElement('button');
+  b.className = 'preset-btn' + (idx === 0 ? ' active' : '');
+  b.textContent = p.name;
+  b.addEventListener('click', () => {
+    activePresetIdx = idx;
+    presetBtns.forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    for (const rk of VFX_RESET_KEYS) cfg[rk] = DEFAULTS[rk];
+    Object.assign(cfg, p.cfg);
+    previewMode = p.mode;
+    previewPalette = p.pal;
+    document.getElementById('previewMode').value = p.mode;
+    document.getElementById('previewPalette').value = p.pal;
+    const nm = lang === 'en' ? p.nameEn : p.name.split('·')[0].trim();
+    document.getElementById('presetTag').textContent = nm;
+    syncUI();
+  });
+  presetGrid.appendChild(b);
+  presetBtns.push(b);
+});
+
+function applyLanguage() {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  document.title = lang === 'en' ? 'MaLiang Studio v8.0 · Shader Configurator (CK3 / Vic3 / EU5)' : '马良工坊 · MaLiang Studio v8.0 (CK3 / Vic3 / EU5)';
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    const txt = t(k);
+    if (el.tagName === 'OPTION') el.textContent = txt;
+    else el.innerHTML = txt;
+  });
+  for (const k in sliders) {
+    sliders[k].lblEl.textContent = lang === 'en' ? sliders[k].labelEn : sliders[k].labelZh;
+  }
+  STYLE_PRESETS.forEach((sp, i) => { styleBtns[i].textContent = lang === 'en' ? sp.nameEn : sp.name; });
+  PRESETS.forEach((p, i) => { presetBtns[i].textContent = lang === 'en' ? p.nameEn : p.name; });
+  document.getElementById('styleTag').textContent = lang === 'en' ? STYLE_PRESETS[activeStyleIdx].nameEn : STYLE_PRESETS[activeStyleIdx].name;
+  document.getElementById('presetTag').textContent = lang === 'en' ? PRESETS[activePresetIdx].nameEn : PRESETS[activePresetIdx].name.split('·')[0].trim();
+  document.getElementById('yawReadout').textContent = `${t('yawPrefix')} ${Math.round(viewYaw)}°`;
+  document.getElementById('btnLang').textContent = lang === 'en' ? '中文' : 'EN';
+  updateCurveAndCode();
+}
+
+document.getElementById('btnLang').addEventListener('click', () => {
+  lang = (lang === 'zh') ? 'en' : 'zh';
+  applyLanguage();
+});
+
+function syncUI() {
+  for (const k in sliders) {
+    sliders[k].inp.value = cfg[k];
+    sliders[k].valEl.textContent = Number(cfg[k]).toFixed(sliders[k].step >= 1 ? 0 : 2);
+  }
+  shapeSel.value = String(cfg.ML_CFG_VORTEX_SHAPE_MODE);
+  mapFastSel.value = String(cfg.ML_CFG_VANILLA_MAP_FAST_PBR);
+  primSel.value = String(cfg.ML_CFG_PRIMITIVE_MODE);
+  updateCurveAndCode();
+}
+
+function smoothstep(e0, e1, x) {
+  const s = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return s * s * (3 - 2 * s);
+}
+function evalSizeCurve(life) {
+  const rise = smoothstep(0, 0.38, life);
+  const fall = smoothstep(0.38, 1.0, life);
+  const a = cfg.ML_CFG_VORTEX_SIZE_START + (cfg.ML_CFG_VORTEX_SIZE_PEAK - cfg.ML_CFG_VORTEX_SIZE_START) * rise;
+  return a + (cfg.ML_CFG_VORTEX_SIZE_END - a) * fall;
+}
+function evalAlphaCurve(life) {
+  const fi = Math.max(cfg.ML_CFG_VORTEX_FADE_IN, 0.02);
+  const fo = Math.min(Math.max(cfg.ML_CFG_VORTEX_FADE_OUT, fi + 0.05), 0.98);
+  return smoothstep(0, fi, life) * (1.0 - smoothstep(fo, 1.0, life));
+}
+
+function generateFxh() {
+  const lines = ['Code', '[[', `\t#define ML_CFG_VANILLA_MAP_FAST_PBR ${parseInt(cfg.ML_CFG_VANILLA_MAP_FAST_PBR, 10)}`, ''];
+  for (const k of Object.keys(DEFAULTS)) {
+    if (k === 'ML_CFG_VANILLA_MAP_FAST_PBR') continue;
+    if (k === 'ML_CFG_VORTEX_SHAPE_MODE' || k === 'ML_CFG_PRIMITIVE_MODE') {
+      lines.push(`\tstatic const int   ${k.padEnd(28)} = ${parseInt(cfg[k], 10)};`);
+    } else {
+      lines.push(`\tstatic const float ${k.padEnd(28)} = ${Number(cfg[k]).toFixed(2)}f;`);
+    }
+  }
+  lines.push('');
+  lines.push('\tfloat MaliangEvalSizeCurve( float Life, float SStart, float SPeak, float SEnd )');
+  lines.push('\t{');
+  lines.push('\t\tfloat Rise = smoothstep( 0.0f, 0.38f, Life );');
+  lines.push('\t\tfloat Fall = smoothstep( 0.38f, 1.0f, Life );');
+  lines.push('\t\treturn lerp( lerp( SStart, SPeak, Rise ), SEnd, Fall );');
+  lines.push('\t}');
+  lines.push('');
+  lines.push('\tfloat MaliangEvalAlphaCurve( float Life, float FadeIn, float FadeOut )');
+  lines.push('\t{');
+  lines.push('\t\tfloat fi = max( FadeIn, 0.02f );');
+  lines.push('\t\tfloat fo = min( max( FadeOut, fi + 0.05f ), 0.98f );');
+  lines.push('\t\treturn smoothstep( 0.0f, fi, Life ) * ( 1.0f - smoothstep( fo, 1.0f, Life ) );');
+  lines.push('\t}');
+  lines.push(']]');
+  return lines.join('\n') + '\n';
+}
+
+function generatePlatformFxh() {
+  const isCK3 = targetEngine === 'CK3';
+  const isVic3 = targetEngine === 'VIC3';
+  const isEU5 = targetEngine === 'EU5';
+
+  const incLines = [
+    '\t"cw/pdxmesh_blendshapes.fxh"',
+    '\t"cw/pdxmesh.fxh"',
+    '\t"cw/utility.fxh"',
+    '\t"cw/pdxgui.fxh"',
+    '\t"jomini/jomini_lighting.fxh"',
+    '\t"jomini/portrait_accessory_variation.fxh"'
+  ];
+  if (isCK3) incLines.push('\t"jomini/portrait_coa.fxh"');
+  incLines.push('\t"jomini/portrait_decals.fxh"', '\t"jomini/portrait_user_data.fxh"');
+  if (isCK3) incLines.push('\t"jomini/shader_utility.fxh"');
+  if (isVic3) incLines.push('\t"sharedconstants.fxh"');
+  if (isEU5) incLines.push('\t"standardfuncsgfx.fxh"');
+
+  const coaSampler = isCK3 ? `
+	TextureSampler CoaTexture
+	{
+		Index = 12
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Clamp"
+		SampleModeV = "Clamp"
+	}` : (isEU5 ? `
+	TextureSampler CoatOfArms
+	{
+		Index = 12
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}` : '');
+
+  const noiseIdx = isCK3 ? 26 : 13;
+  const opticsIdx = isCK3 ? 27 : 14;
+
+  const lightStruct = isCK3 ? '' : `
+VertexStruct LightDirT
+{
+	float3 vDirection : COMMENT;
+	uint   Type       : COMMENT;
+};
+`;
+
+  const vsPortrait = isCK3 ? `VertexStruct VS_OUTPUT_PDXMESHPORTRAIT
+{
+	float4 Position      : PDX_POSITION;
+	float3 Normal        : TEXCOORD0;
+	float3 Tangent       : TEXCOORD1;
+	float3 Bitangent     : TEXCOORD2;
+	float2 UV0           : TEXCOORD3;
+	float2 UV1           : TEXCOORD4;
+	float2 UV2           : TEXCOORD5;
+	float3 WorldSpacePos : TEXCOORD6;
+	float4 ShadowProj    : TEXCOORD7;
+	uint   InstanceIndex : TEXCOORD8;
+};` : `VertexStruct VS_OUTPUT_PDXMESHPORTRAIT
+{
+	float4 Position      : PDX_POSITION;
+	float3 Normal        : TEXCOORD0;
+	float3 Tangent       : TEXCOORD1;
+	float3 Bitangent     : TEXCOORD2;
+	float2 UV0           : TEXCOORD3;
+	float2 UV1           : TEXCOORD4;
+	float2 UV2           : TEXCOORD5;
+	float3 WorldSpacePos : TEXCOORD6;
+	uint   InstanceIndex : TEXCOORD7;
+};`;
+
+  const cb5Body = isCK3 ? `	float4 Light_Color_Falloff[3];
+	float4 Light_Position_Radius[3];
+	float4 Light_Direction_Type[3];
+	float4 Light_InnerCone_OuterCone_AffectedByShadows[3];
+
+	int    DecalCount;
+	int    PreSkinColorDecalCount;
+	int    TotalDecalCount;
+	int    _;
+
+	float4 PatternColorOverrides[64];
+	float4 CoaColor1;
+	float4 CoaColor2;
+	float4 CoaColor3;
+	float4 CoaOffsetAndScale;
+	float  HasDiffuseMapOverride;
+	float  HasNormalMapOverride;
+	float  HasPropertiesMapOverride;` : (isVic3 ? `	float4    Light_Color_Falloff[3];
+	float4    Light_Position_Radius[3];
+	LightDirT Light_Direction_Type[3];
+	float4    Light_InnerCone_OuterCone_AffectedByShadows[3];
+
+	int    DecalCount;
+	int    PreSkinColorDecalCount;
+	int    TotalDecalCount;
+	int    _;
+
+	float4 PatternColorOverrides[16];
+	float  HasDiffuseMapOverride;
+	float  HasNormalMapOverride;
+	float  HasPropertiesMapOverride;` : `	float4    Light_Color_Falloff[3];
+	float4    Light_Position_Radius[3];
+	LightDirT Light_Direction_Type[3];
+	float4    Light_InnerCone_OuterCone_AffectedByShadows[3];
+
+	int    DecalCount;
+	int    PreSkinColorDecalCount;
+	int    TotalDecalCount;
+	int    _;
+
+	float4 PatternColorOverrides[16];
+	float  HasDiffuseMapOverride;
+	float  HasNormalMapOverride;
+	float  HasPropertiesMapOverride;
+	float  _2;
+	float4 vCoaOffsetAndScale;`);
+
+  const engDefine = isVic3 ? '\t#define MALIANG_ENGINE_VIC3\n' : (isEU5 ? '\t#define MALIANG_ENGINE_EU5\n' : '');
+  const lightDirExpr = isCK3 ? 'Light_Direction_Type[i].xyz' : 'Light_Direction_Type[i].vDirection';
+  const lightTypeExpr = isCK3 ? 'Light_Direction_Type[i].w' : 'float( Light_Direction_Type[i].Type )';
+  const shadowProjAssign = isCK3 ? '\t\t\t\t#if !defined( MALIANG_ENGINE_VIC3 ) && !defined( MALIANG_ENGINE_EU5 )\n\t\t\t\t\tOut.ShadowProj = vec4( 0.0f );\n\t\t\t\t#endif\n' : '';
+
+  return `Includes = {
+${incLines.join('\n')}
+}
+
+PixelShader =
+{
+	TextureSampler DiffuseMap
+	{
+		Index = 0
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
+	TextureSampler PropertiesMap
+	{
+		Index = 1
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
+	TextureSampler NormalMap
+	{
+		Index = 2
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
+	TextureSampler SSAOColorMap
+	{
+		Index = 3
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
+	TextureSampler EnvironmentMap
+	{
+		Ref = JominiEnvironmentMap
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Clamp"
+		SampleModeV = "Clamp"
+		Type = "Cube"
+	}
+	TextureSampler DiffuseMapOverride
+	{
+		Index = 9
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
+	TextureSampler NormalMapOverride
+	{
+		Index = 10
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
+	TextureSampler PropertiesMapOverride
+	{
+		Index = 11
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}${coaSampler}
+	TextureSampler ShadowTexture
+	{
+		Ref = PdxShadowmap
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Clamp"
+		SampleModeV = "Clamp"
+		CompareFunction = less_equal
+		SamplerType = "Compare"
+	}
+	TextureSampler MaliangNoiseLUT
+	{
+		Index = ${noiseIdx}
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+		File = "gfx/FX/maliang_noise_lut.dds"
+		srgb = no
+	}
+	TextureSampler MaliangOpticsLUT
+	{
+		Index = ${opticsIdx}
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Point"
+		SampleModeU = "Clamp"
+		SampleModeV = "Clamp"
+		File = "gfx/FX/maliang_optics_lut.dds"
+		srgb = no
+	}
+
+	VertexStruct PS_MALIANG_OUT
+	{
+		float4 Color     : PDX_COLOR0;
+		float4 SSAOColor : PDX_COLOR1;
+	};
+
+	VertexStruct PS_MALIANG_SELECTION
+	{
+		uint Identifier : PDX_COLOR;
+	};
+}
+${lightStruct}
+VertexStruct VS_OUTPUT_MALIANG
+{
+	float4 Position      : PDX_POSITION;
+	float3 Normal        : TEXCOORD0;
+	float3 Tangent       : TEXCOORD1;
+	float3 Bitangent     : TEXCOORD2;
+	float2 UV0           : TEXCOORD3;
+	float2 UV1           : TEXCOORD4;
+	float2 UV2           : TEXCOORD5;
+	float3 WorldSpacePos : TEXCOORD6;
+	uint   InstanceIndex : TEXCOORD7;
+};
+
+${vsPortrait}
+
+ConstantBuffer( 5 )
+{
+	float4 vPaletteColorSkin;
+	float4 vPaletteColorEyes;
+	float4 vPaletteColorHair;
+	float4 vSkinPropertyMult;
+	float4 vEyesPropertyMult;
+	float4 vHairPropertyMult;
+
+${cb5Body}
+};
+
+Code
+[[
+${engDefine}	float MaliangTime()
+	{
+		#if defined( MALIANG_ENGINE_VIC3 )
+			return GlobalTime;
+		#elif defined( MALIANG_ENGINE_EU5 )
+			return _GCGlobalTime;
+		#else
+			return GuiTime;
+		#endif
+	}
+
+	float3 MaliangGetPortraitLightDir( int i )
+	{
+		return ${lightDirExpr};
+	}
+
+	float MaliangGetPortraitLightType( int i )
+	{
+		return ${lightTypeExpr};
+	}
+
+	float3 MaliangGetHairPalette()
+	{
+		return vPaletteColorHair.rgb;
+	}
+
+	float4 MaliangGetHairPropMult()
+	{
+		return vHairPropertyMult;
+	}
+
+	float3 MaliangGetSkinPalette()
+	{
+		return vPaletteColorSkin.rgb;
+	}
+
+	float3 MaliangGetEyePalette()
+	{
+		return vPaletteColorEyes.rgb;
+	}
+]]
+
+PixelShader =
+{
+	Code
+	[[
+		PS_MALIANG_OUT MaliangPackOutput( float4 Color, float4 SsaoColor )
+		{
+			PS_MALIANG_OUT Out;
+			Out.Color = Color;
+			Out.SSAOColor = SsaoColor;
+			return Out;
+		}
+
+		float4 MaliangGetUserData( uint InstanceIndex, int DataOffset )
+		{
+			return Data[ InstanceIndex + PDXMESH_USER_DATA_OFFSET + DataOffset ];
+		}
+
+		float MaliangApplyOpacity( float Alpha, float2 NoiseCoord, uint InstanceIndex )
+		{
+			float Opacity = PdxMeshGetOpacity( InstanceIndex );
+			return PdxMeshApplyOpacity( Alpha, NoiseCoord, Opacity );
+		}
+
+		#if defined( VARIATIONS_ENABLED ) || defined( COA_ENABLED )
+			VS_OUTPUT_PDXMESHPORTRAIT MaliangToPortraitVS( VS_OUTPUT_MALIANG In )
+			{
+				VS_OUTPUT_PDXMESHPORTRAIT Out;
+				Out.Position = In.Position;
+				Out.Normal = In.Normal;
+				Out.Tangent = In.Tangent;
+				Out.Bitangent = In.Bitangent;
+				Out.UV0 = In.UV0;
+				Out.UV1 = In.UV1;
+				Out.UV2 = In.UV2;
+				Out.WorldSpacePos = In.WorldSpacePos;
+${shadowProjAssign}\t\t\t\tOut.InstanceIndex = In.InstanceIndex;
+				return Out;
+			}
+		#endif
+
+		#if defined( MALIANG_SKIN ) || defined( MALIANG_EYE ) || defined( MALIANG_HAIR ) || defined( MALIANG_HAIR_OPAQUE )
+			float3 MaliangColorMaskBlend( float3 DiffuseColor, float3 PaletteColor, uint InstanceIndex, float ColorMaskStrength )
+			{
+				if ( ColorMaskStrength <= 0.0001f )
+				{
+					return DiffuseColor;
+				}
+				float2 Interval = GetColorMaskRemapInterval( InstanceIndex );
+				float LerpTarget = ( Interval.y > Interval.x + 1e-4f )
+					? ( Interval.x + saturate( ColorMaskStrength ) * ( Interval.y - Interval.x ) )
+					: saturate( ColorMaskStrength );
+				return lerp( DiffuseColor, DiffuseColor * PaletteColor, saturate( LerpTarget ) );
+			}
+		#endif
+	]]
+}
+`;
+}
+
+function updateCurveAndCode() {
+  const svg = document.getElementById('curveSvg');
+  const ptsSize = [], ptsAlpha = [];
+  for (let i = 0; i <= 50; i++) {
+    const u = i / 50;
+    const x = 10 + u * 260;
+    const yS = 58 - Math.min(1.0, evalSizeCurve(u) / 2.2) * 48;
+    const yA = 58 - evalAlphaCurve(u) * 48;
+    ptsSize.push(`${x.toFixed(1)},${yS.toFixed(1)}`);
+    ptsAlpha.push(`${x.toFixed(1)},${yA.toFixed(1)}`);
+  }
+  svg.innerHTML = `
+    <line x1="10" y1="58" x2="270" y2="58" stroke="#252f42" stroke-width="1"/>
+    <line x1="10" y1="10" x2="270" y2="10" stroke="#1d2433" stroke-dasharray="3 3"/>
+    <polyline fill="none" stroke="#e5b964" stroke-width="2" points="${ptsSize.join(' ')}"/>
+    <polyline fill="none" stroke="#4ecdc4" stroke-width="2" points="${ptsAlpha.join(' ')}"/>
+    <text x="14" y="16" fill="#e5b964" font-size="9">${t('curveSize')}</text>
+    <text x="82" y="16" fill="#4ecdc4" font-size="9">${t('curveAlpha')}</text>
+  `;
+  document.getElementById('codePreview').textContent = generateFxh();
+  document.getElementById('platformPreview').textContent = generatePlatformFxh();
+}
+
+async function saveTextFile(filename, text, okMsg) {
+  if (window.showSaveFilePicker) {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        types: [{ description: 'MaLiang Shader Config', accept: { 'text/plain': ['.fxh'] } }]
+      });
+      const w = await handle.createWritable();
+      await w.write(text);
+      await w.close();
+      showToast(okMsg);
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+  showToast(okMsg);
+}
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  Object.assign(cfg, DEFAULTS);
+  activeStyleIdx = 0;
+  activePresetIdx = 0;
+  styleBtns.forEach((b, i) => b.classList.toggle('active', i === 0));
+  presetBtns.forEach((b, i) => b.classList.toggle('active', i === 0));
+  document.getElementById('styleTag').textContent = lang === 'en' ? STYLE_PRESETS[0].nameEn : STYLE_PRESETS[0].name;
+  document.getElementById('presetTag').textContent = lang === 'en' ? PRESETS[0].nameEn : PRESETS[0].name.split('·')[0].trim();
+  syncUI();
+  showToast(t('toastReset'));
+});
+document.getElementById('btnCopy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(generateFxh());
+    showToast(t('toastCopyOk'));
+  } catch {
+    showToast(t('toastCopyFail'));
+  }
+});
+document.getElementById('btnCopyPlatform').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(generatePlatformFxh());
+    showToast(t('toastPlatCopyOk', { eng: targetEngine }));
+  } catch {
+    showToast(t('toastCopyFail'));
+  }
+});
+document.getElementById('btnSave').addEventListener('click', () => {
+  saveTextFile('maliang_user_config.fxh', generateFxh(), t('toastSaveOk'));
+});
+const doExportPlat = () => saveTextFile('maliang_platform.fxh', generatePlatformFxh(), t('toastPlatSaveOk', { eng: targetEngine }));
+document.getElementById('btnSavePlatform').addEventListener('click', doExportPlat);
+document.getElementById('btnExportPlatform2').addEventListener('click', doExportPlat);
+
+document.getElementById('btnImport').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const src = String(r.result || '');
+    const re = /static\s+const\s+(?:float|int)\s+(ML_CFG_\w+)\s*=\s*([-0-9.]+)[fF]?\s*;/g;
+    let m, cnt = 0;
+    while ((m = re.exec(src)) !== null) {
+      if (m[1] in cfg) {
+        cfg[m[1]] = (m[1] === 'ML_CFG_VORTEX_SHAPE_MODE' || m[1] === 'ML_CFG_PRIMITIVE_MODE') ? parseInt(m[2], 10) : parseFloat(m[2]);
+        cnt++;
+      }
+    }
+    const mDef = /#define\s+ML_CFG_VANILLA_MAP_FAST_PBR\s+(\d+)/.exec(src);
+    if (mDef) {
+      cfg.ML_CFG_VANILLA_MAP_FAST_PBR = parseInt(mDef[1], 10) ? 1 : 0;
+      cnt++;
+    }
+    syncUI();
+    showToast(t('toastImportOk', { n: cnt }));
+  };
+  r.readAsText(f);
+});
+
+const canvas = document.getElementById('previewCanvas');
+const ctx = canvas.getContext('2d');
+let dragActive = false, dragLastX = 0;
+canvas.addEventListener('mousedown', e => { dragActive = true; dragLastX = e.clientX; });
+window.addEventListener('mouseup', () => { dragActive = false; });
+window.addEventListener('mousemove', e => {
+  if (!dragActive) return;
+  viewYaw = ((viewYaw + (e.clientX - dragLastX) * 0.65) % 360 + 360) % 360;
+  if (viewYaw > 180) viewYaw -= 360;
+  dragLastX = e.clientX;
+  document.getElementById('yawReadout').textContent = `${t('yawPrefix')} ${Math.round(viewYaw)}°`;
+});
+
+const N_PARTS = 156;
+const POOL = [];
+function frac(x) { return x - Math.floor(x); }
+function seeded(i, k) { return frac(Math.sin(i * 127.1 + k * 311.7) * 43758.5453); }
+for (let i = 0; i < N_PARTS; i++) {
+  const arm = i % 6;
+  const ang = (arm / 6) * Math.PI * 2 + (seeded(i, 1) - 0.5) * 0.45;
+  POOL.push({
+    arm, ang,
+    rGal: 52 + seeded(i, 2) * 46,
+    rTor: 36 + seeded(i, 3) * 16,
+    rCon: 62 + seeded(i, 4) * 34,
+    phase: (i * 0.6180339887 + arm * 0.13) % 1.0,
+    hs: 2.4 + seeded(i, 5) * 2.2,
+    hx: seeded(i, 6), hy: seeded(i, 7), hz: seeded(i, 8),
+    ax: (seeded(i, 9) - 0.5) * 124,
+    ay: 62 + seeded(i, 10) * 116,
+    az: (seeded(i, 11) - 0.5) * 62
+  });
+}
+
+function beltramiCurl(x, y, z, T) {
+  const s = 0.055;
+  const px = x * s + T * 0.45, py = y * s - T * 0.35, pz = z * s + T * 0.40;
+  return [Math.sin(pz) + Math.cos(py), Math.sin(px) + Math.cos(pz), Math.sin(py) + Math.cos(px)];
+}
+
+function shieldDeflect(x, y, z) {
+  const str = Math.max(0, Math.min(1, cfg.ML_CFG_SHIELD_STRENGTH));
+  if (str < 0.01) return [x, y, z, 0];
+  const R = Math.max(cfg.ML_CFG_SHIELD_RADIUS, 14);
+  const dx = x, dy = (y - 126) * 0.68, dz = z - 2;
+  const d = Math.hypot(dx, dy, dz);
+  if (d < R + 10) {
+    const pushT = 1.0 - smoothstep(R * 0.55, R + 10, d);
+    const inv = 1 / Math.max(d, 0.001);
+    const tr = Math.max(d, R);
+    const px = dx * inv * tr, py = 126 + (dy * inv * tr) / 0.68, pz = 2 + dz * inv * tr;
+    const g = (1.0 - smoothstep(R - 2, R + 9, d)) * str;
+    return [x + (px - x) * pushT * str, y + (py - y) * pushT * str, z + (pz - z) * pushT * str, g];
+  }
+  return [x, y, z, 0];
+}
+
+function bodySdfFade(x, y, z) {
+  const s = Math.max(0, Math.min(1, cfg.ML_CFG_SDF_SOFTNESS));
+  if (s < 0.01) return 1.0;
+  const dHead = Math.hypot(x, y - 156, z + 2) - 11.5;
+  const cy = Math.max(74, Math.min(136, y));
+  const dTorso = Math.hypot(x, y - cy, z) - 14.5;
+  const d = Math.min(dHead, dTorso);
+  return 1.0 - s + s * smoothstep(-3.5, 8.5 * s + 1.5, d);
+}
+
+function analyticBounceY(y0, vy0, g, floorY, e, T) {
+  g = Math.max(g, 2);
+  const h0 = Math.max(y0 - floorY, 0.5);
+  e = Math.max(0.15, Math.min(0.92, e));
+  const vHit0 = Math.sqrt(vy0 * vy0 + 2 * g * h0);
+  const t1 = (vy0 + vHit0) / g;
+  if (T < t1) return [Math.max(floorY, y0 + vy0 * T - 0.5 * g * T * T), 0, t1];
+  const dt1 = T - t1, vb1 = vHit0 * e, d1 = 2 * vb1 / g;
+  let flash = Math.exp(-dt1 * 10);
+  if (dt1 < d1) return [floorY + vb1 * dt1 - 0.5 * g * dt1 * dt1, flash, t1];
+  const dt2 = dt1 - d1, vb2 = vb1 * e, d2 = 2 * vb2 / g;
+  flash = Math.max(flash, Math.exp(-dt2 * 11) * 0.8);
+  if (dt2 < d2) return [floorY + vb2 * dt2 - 0.5 * g * dt2 * dt2, flash, t1];
+  const dt3 = dt2 - d2, vb3 = vb2 * e, d3 = 2 * vb3 / g;
+  flash = Math.max(flash, Math.exp(-dt3 * 12) * 0.6);
+  if (dt3 < d3) return [floorY + vb3 * dt3 - 0.5 * g * dt3 * dt3, flash, t1];
+  return [floorY, flash, t1];
+}
+
+function lerpRGB(a, b, u) {
+  return [Math.round(a[0] + (b[0] - a[0]) * u), Math.round(a[1] + (b[1] - a[1]) * u), Math.round(a[2] + (b[2] - a[2]) * u)];
+}
+
+function getPaletteColor(pal, arm, life, subKind) {
+  if (pal === 'taiji') return (arm % 2 === 0) ? [255, 206, 86] : [118, 88, 255];
+  if (pal === 'astral') return (arm % 2 === 0) ? [68, 178, 255] : [165, 232, 255];
+  if (pal === 'cyclone') return (arm % 2 === 0) ? [68, 232, 206] : [245, 212, 112];
+  if (pal === 'cloud') return (subKind === 2) ? [178, 224, 216] : [252, 228, 152];
+  if (pal === 'crimson') return (arm % 2 === 0) ? [255, 92, 52] : [255, 202, 82];
+  const wux = [[255,214,96],[86,226,142],[74,174,255],[255,98,74],[228,170,92]];
+  return wux[arm % 5];
+}
+
+let simTime = 0, lastTs = performance.now(), fpsFrames = 0, fpsLast = performance.now();
+
+function renderFrame(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (!paused) simTime += dt;
+  fpsFrames++;
+  if (ts - fpsLast > 450) {
+    document.getElementById('fpsReadout').textContent = `${Math.round(fpsFrames * 1000 / (ts - fpsLast))} FPS`;
+    fpsFrames = 0; fpsLast = ts;
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+  bgGrad.addColorStop(0, '#141317');
+  bgGrad.addColorStop(0.55, '#2b2019');
+  bgGrad.addColorStop(1, '#4c301e');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  const scale = Math.min(w, h) * 0.0044;
+  const cxScreen = w * 0.5;
+  const groundY = h * 0.87;
+  const yawRad = viewYaw * Math.PI / 180;
+  const cyR = Math.cos(yawRad), syR = Math.sin(yawRad);
+
+  function proj(x, y, z) {
+    const rx = x * cyR + z * syR;
+    const rz = -x * syR + z * cyR;
+    return { sx: cxScreen + rx * scale, sy: groundY - y * scale, sz: rz };
+  }
+
+  const T = simTime;
+  const drawList = [];
+  const isVortexMode = ['galaxy', 'tornado', 'converge', 'turb_cloud', 'radial'].includes(previewMode);
+  if (isVortexMode && showFunnel && cfg.ML_CFG_TURB_OPACITY > 0.01) {
+    const fp = proj(0, 112, 33);
+    drawList.push({ z: fp.sz, type: 'funnel', sx: fp.sx, sy: fp.sy });
+  }
+  if (previewMode === 'blackhole') {
+    const bp = proj(0, 146, 36);
+    drawList.push({ z: bp.sz, type: 'blackhole_core', sx: bp.sx, sy: bp.sy });
+  }
+  drawList.push({ z: 0, type: 'character' });
+
+  if (previewMode === 'plexus') {
+    const nodes = [];
+    const Np = 44;
+    for (let i = 0; i < Np; i++) {
+      const p = POOL[i];
+      const spd = (0.72 + 0.56 * p.hy) * cfg.ML_CFG_GLOBAL_SPEED;
+      const orb = T * (0.24 + 0.16 * p.hz) * (0.45 + cfg.ML_CFG_PHYS_ATTRACTOR) * cfg.ML_CFG_GLOBAL_SPEED * (p.hx > 0.5 ? 1 : -1);
+      const rx = p.ax * Math.cos(orb) - p.az * Math.sin(orb);
+      const rz = p.ax * Math.sin(orb) + p.az * Math.cos(orb);
+      const c = beltramiCurl(p.ax * 0.44, p.ay * 0.44, p.az * 0.44, T * spd * 0.76);
+      const kC = cfg.ML_CFG_PHYS_TURB_AMP * cfg.ML_CFG_GLOBAL_TURBULENCE * 0.5;
+      let px = rx + c[0] * kC + Math.sin(T * spd * 0.78 + p.hx * 29) * 10 + cfg.ML_CFG_PHYS_WIND_X * 0.45 * Math.sin(T * 0.48 + p.hy * 9);
+      let py = p.ay + c[1] * kC + Math.cos(T * spd * 0.64 + p.hy * 23) * 8 + cfg.ML_CFG_PHYS_WIND_Y * 0.35;
+      let pz = 18 + rz + c[2] * kC;
+      const defl = shieldDeflect(px, py, pz);
+      px = defl[0]; py = defl[1]; pz = defl[2];
+      const pr = proj(px, py, pz);
+      const primMode = cfg.ML_CFG_PRIMITIVE_MODE === 0 ? (p.hz < 0.35 ? 1 : (p.hz < 0.7 ? 2 : 4)) : cfg.ML_CFG_PRIMITIVE_MODE;
+      nodes.push({ x: px, y: py, z: pz, pr, p, primMode, flash: defl[3] });
+      drawList.push({
+        z: pr.sz, type: 'plexus_node', sx: pr.sx, sy: pr.sy,
+        sr: (1.9 + p.hz * 1.4) * scale * cfg.ML_CFG_GLOBAL_SCALE * cfg.ML_CFG_SPARK_SCALE,
+        primMode, col: getPaletteColor(previewPalette, i, 0.5, 1),
+        alpha: Math.min(1, cfg.ML_CFG_SPARK_OPACITY * cfg.ML_CFG_GLOBAL_OPACITY),
+        spinAng: T * (0.9 + p.hy) * cfg.ML_CFG_GLOBAL_SPIN + p.hx * 6.28
+      });
+    }
+    const maxL = Math.max(cfg.ML_CFG_PLEXUS_LINE_DIST, 4);
+    const maxF = Math.max(cfg.ML_CFG_PLEXUS_FACET_DIST, 4);
+    for (let i = 0; i < Np; i++) {
+      for (let j = i + 1; j < Np; j++) {
+        const d = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y, nodes[i].z - nodes[j].z);
+        if (d < maxL) {
+          const prox = 1 - smoothstep(maxL * 0.2, maxL, d);
+          drawList.push({
+            z: (nodes[i].pr.sz + nodes[j].pr.sz) * 0.5 + 0.1, type: 'plexus_edge',
+            x1: nodes[i].pr.sx, y1: nodes[i].pr.sy, x2: nodes[j].pr.sx, y2: nodes[j].pr.sy,
+            prox, col: getPaletteColor(previewPalette, i, 0.5, 1)
+          });
+        }
+      }
+    }
+    if (cfg.ML_CFG_PLEXUS_FACET_ALPHA > 0.01) {
+      for (let i = 0; i < Np; i++) {
+        for (let j = i + 1; j < Np; j++) {
+          const dij = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y, nodes[i].z - nodes[j].z);
+          if (dij >= maxF) continue;
+          for (let k = j + 1; k < Np; k++) {
+            const djk = Math.hypot(nodes[j].x - nodes[k].x, nodes[j].y - nodes[k].y, nodes[j].z - nodes[k].z);
+            const dki = Math.hypot(nodes[k].x - nodes[i].x, nodes[k].y - nodes[i].y, nodes[k].z - nodes[i].z);
+            const mx = Math.max(dij, djk, dki);
+            if (mx < maxF) {
+              const prox = 1 - smoothstep(maxF * 0.25, maxF, mx);
+              drawList.push({
+                z: (nodes[i].pr.sz + nodes[j].pr.sz + nodes[k].pr.sz) / 3 + 0.2, type: 'plexus_facet',
+                pts: [[nodes[i].pr.sx, nodes[i].pr.sy], [nodes[j].pr.sx, nodes[j].pr.sy], [nodes[k].pr.sx, nodes[k].pr.sy]],
+                prox, col: getPaletteColor(previewPalette, i + j, 0.5, 1)
+              });
+            }
+          }
+        }
+      }
+    }
+  } else if (previewMode === 'bounce_aux') {
+    const c0 = [255, 224, 96], c1 = [52, 236, 198], c2 = [68, 150, 255];
+    for (let i = 0; i < 42; i++) {
+      const p = POOL[i];
+      const cyc = 4.2 + 1.4 * p.hz;
+      const locT = frac(T * 0.24 * cfg.ML_CFG_GLOBAL_SPEED + p.hx) * cyc;
+      const life = locT / cyc;
+      const fade = smoothstep(0, 0.08, life) * (1 - smoothstep(0.84, 1.0, life));
+      const startY = Math.max(88, Math.min(198, p.ay + 42));
+      const vy0 = 8 + 16 * p.hy + cfg.ML_CFG_PHYS_WIND_Y * 0.35;
+      const evalBounce = (tt) => {
+        let py, flash = 0, t1 = 99;
+        if (cfg.ML_CFG_PHYS_BOUNCE_ENABLE > 0.25) {
+          [py, flash, t1] = analyticBounceY(startY, vy0, cfg.ML_CFG_PHYS_GRAVITY, 7, cfg.ML_CFG_PHYS_RESTITUTION, tt);
+        } else {
+          py = startY + vy0 * tt - 0.5 * cfg.ML_CFG_PHYS_GRAVITY * tt * tt;
+        }
+        const spin = T * 0.38 * cfg.ML_CFG_PHYS_ATTRACTOR * cfg.ML_CFG_GLOBAL_SPEED;
+        const px = p.ax * Math.cos(spin) - p.az * Math.sin(spin) + cfg.ML_CFG_PHYS_WIND_X * (tt * 0.85 - 1.2);
+        const pz = p.ax * Math.sin(spin) + p.az * Math.cos(spin);
+        return [px, py, pz, flash, t1];
+      };
+      const [px, py, pz, flash, t1] = evalBounce(locT);
+      const pr = proj(px, py, pz);
+      drawList.push({
+        z: pr.sz, type: 'plexus_node', sx: pr.sx, sy: pr.sy,
+        sr: (2.6 + flash * 1.4) * scale * cfg.ML_CFG_GLOBAL_SCALE,
+        primMode: cfg.ML_CFG_PRIMITIVE_MODE === 0 ? 1 : cfg.ML_CFG_PRIMITIVE_MODE,
+        col: lerpRGB(c0, c1, Math.min(1, life * cfg.ML_CFG_COLOR_LIFE_SHIFT)), alpha: fade * cfg.ML_CFG_GLOBAL_OPACITY,
+        spinAng: T * 1.5
+      });
+      if (cfg.ML_CFG_TRAIL_LENGTH > 0.01) {
+        for (let s = 1; s <= 5; s++) {
+          const sf = s / 5;
+          const lt = locT - sf * cfg.ML_CFG_TRAIL_LENGTH * 1.45;
+          if (lt <= 0) continue;
+          const [tx, ty, tz] = evalBounce(lt);
+          const tpr = proj(tx, ty, tz);
+          const tcol = sf < 0.5 ? lerpRGB(c0, c1, sf * 2) : lerpRGB(c1, c2, (sf - 0.5) * 2);
+          drawList.push({
+            z: tpr.sz + 0.05, type: 'particle', sx: tpr.sx, sy: tpr.sy,
+            sr: (2.2 * (1 - sf * 0.65)) * scale * cfg.ML_CFG_GLOBAL_SCALE,
+            alpha: fade * Math.pow(1 - sf * 0.82, 1.35) * 0.78 * cfg.ML_CFG_GLOBAL_OPACITY,
+            subKind: 1, col: tcol, vAng: 0, vLen: 0, spinAng: 0, twinkle: 1
+          });
+        }
+      }
+      const adt = locT - t1;
+      if (adt > 0.01 && adt < 1.15 && cfg.ML_CFG_AUX_BURST_SCALE > 0.02 && cfg.ML_CFG_PHYS_BOUNCE_ENABLE > 0.25) {
+        const [lx, , lz] = evalBounce(t1);
+        const uL = adt / 1.15;
+        const aFade = smoothstep(0, 0.06, uL) * (1 - smoothstep(0.52, 1.0, uL)) * fade;
+        const bs = cfg.ML_CFG_AUX_BURST_SCALE;
+        for (let ch = 0; ch < 6; ch++) {
+          const az = ch * 1.047 + (p.hx - 0.5);
+          const vh = (16 + 14 * seeded(i * 6 + ch, 1)) * bs;
+          const vup = (26 + 20 * seeded(i * 6 + ch, 2)) * bs;
+          const gA = Math.max(cfg.ML_CFG_PHYS_GRAVITY, 12) * 0.92;
+          const ay = Math.max(0, vup * adt - 0.5 * gA * adt * adt);
+          const apr = proj(lx + Math.cos(az) * vh * adt, 7 + ay, lz + Math.sin(az) * vh * adt);
+          drawList.push({
+            z: apr.sz, type: 'particle', sx: apr.sx, sy: apr.sy,
+            sr: (1.9 * (1 - uL * 0.65) * bs) * scale * cfg.ML_CFG_GLOBAL_SCALE,
+            alpha: aFade * cfg.ML_CFG_GLOBAL_OPACITY,
+            subKind: 1, col: uL < 0.5 ? lerpRGB(c0, c1, uL * 2) : lerpRGB(c1, c2, (uL - 0.5) * 2),
+            vAng: 0, vLen: 0, spinAng: 0, twinkle: 1.1
+          });
+        }
+      }
+    }
+  } else if (previewMode === 'form_silk') {
+    const flowT = T * cfg.ML_CFG_GLOBAL_SPEED * cfg.ML_CFG_FORM_FLOW_SPD;
+    const c0 = [36, 72, 224], c1 = [46, 214, 198], c2 = [255, 208, 72];
+    for (let ix = 0; ix < 24; ix++) {
+      for (let iy = 0; iy < 10; iy++) {
+        const u = ix / 23, v = iy / 9;
+        let rx = (u - 0.5) * 170, ry = (v - 0.5) * 76, rz = 0;
+        const tw = (rx * 0.0065 + Math.sin(flowT * 0.7 + u * 3.14) * 0.14) * cfg.ML_CFG_FORM_TWIST;
+        const ry2 = ry * Math.cos(tw) - rz * Math.sin(tw), rz2 = ry * Math.sin(tw) + rz * Math.cos(tw);
+        const dispAmp = cfg.ML_CFG_FORM_DISPLACE * 0.82 * cfg.ML_CFG_GLOBAL_TURBULENCE;
+        const d1 = Math.sin(rx * 0.042 + flowT * 0.62) * Math.cos(ry2 * 0.042 - flowT * 0.44) * dispAmp;
+        const d2 = Math.cos(rx * 0.095 - flowT * 0.85 + u * 4) * dispAmp * 0.42;
+        const h = seeded(ix * 11 + iy, 3) - 0.5;
+        let px = rx + h * cfg.ML_CFG_FORM_DISPERSE * 4;
+        let py = 114 + ry2 + d1 + d2 + (seeded(ix * 11 + iy, 4) - 0.5) * cfg.ML_CFG_FORM_DISPERSE * 4;
+        let pz = 26 + rz2 + d2 * 0.7;
+        [px, py, pz] = shieldDeflect(px, py, pz);
+        const crest = Math.max(0, Math.min(1, 0.5 + 0.5 * (d1 + d2) / Math.max(dispAmp, 1)));
+        const col = crest < 0.5 ? lerpRGB(c0, c1, crest * 2) : lerpRGB(c1, c2, (crest - 0.5) * 2);
+        const pr = proj(px, py, pz);
+        drawList.push({
+          z: pr.sz, type: 'particle', sx: pr.sx, sy: pr.sy,
+          sr: (1.5 + crest * 1.4) * scale * cfg.ML_CFG_GLOBAL_SCALE,
+          alpha: (0.35 + 0.65 * Math.sin(u * Math.PI)) * (0.62 + 0.38 * crest) * cfg.ML_CFG_GLOBAL_OPACITY,
+          subKind: 1, col, vAng: 0, vLen: 0, spinAng: 0, twinkle: 0.9
+        });
+      }
+    }
+  } else if (previewMode === 'form_mandala') {
+    const flowT = T * cfg.ML_CFG_GLOBAL_SPEED * cfg.ML_CFG_FORM_FLOW_SPD;
+    const folds = Math.max(4, Math.round(cfg.ML_CFG_FORM_KALEIDO_FOLDS));
+    const span = (Math.PI * 2) / folds;
+    const c0 = [108, 56, 245], c1 = [40, 218, 224], c2 = [255, 204, 66];
+    for (let s = 0; s < folds; s++) {
+      for (let rIdx = 0; rIdx < 10; rIdx++) {
+        for (let aIdx = 0; aIdx < 3; aIdx++) {
+          const rad = 24 + (rIdx / 9) * 66;
+          const locA = (aIdx / 3) * (span * 0.48);
+          for (const mirror of [-1, 1]) {
+            const disp = Math.sin(rad * 0.14 - flowT * 2.2) * cfg.ML_CFG_FORM_DISPLACE * 0.42 * cfg.ML_CFG_GLOBAL_TURBULENCE;
+            const lotus = Math.cos(locA * folds) * 8.5 * smoothstep(18, 52, rad);
+            const rW = rad + lotus + disp;
+            const wA = (s + 0.5) * span + locA * mirror + rW * 0.0085 * cfg.ML_CFG_FORM_TWIST + T * 0.14 * cfg.ML_CFG_GLOBAL_SPEED;
+            const px = Math.cos(wA) * rW, py = 128 + Math.sin(wA) * rW, pz = 32 + disp * 0.4;
+            const rn = Math.min(1, rW / 92);
+            const col = rn < 0.5 ? lerpRGB(c0, c1, rn * 2) : lerpRGB(c1, c2, (rn - 0.5) * 2);
+            const pr = proj(px, py, pz);
+            drawList.push({
+              z: pr.sz, type: 'particle', sx: pr.sx, sy: pr.sy,
+              sr: (1.4 + 0.9 * (1 - rn * 0.4)) * scale * cfg.ML_CFG_GLOBAL_SCALE,
+              alpha: 0.78 * cfg.ML_CFG_GLOBAL_OPACITY,
+              subKind: 1, col, vAng: 0, vLen: 0, spinAng: 0, twinkle: 0.92
+            });
+          }
+        }
+      }
+    }
+  } else if (previewMode === 'blackhole') {
+    for (let i = 0; i < 120; i++) {
+      const p = POOL[i];
+      const life = frac(T * cfg.ML_CFG_GLOBAL_SPEED * cfg.ML_CFG_BH_PULL_SPEED * (0.72 + 0.56 * p.hy) + p.phase);
+      const rOut = 48 + p.hx * 54, rH = 26;
+      const rCur = rOut + (rH - rOut) * Math.pow(life, 0.78);
+      const prox = Math.max(0, Math.min(1, 1 - (rCur - rH) / Math.max(rOut - rH, 8)));
+      const th = p.ang + cfg.ML_CFG_BH_TWIST * Math.pow(prox, 1.45) + T * cfg.ML_CFG_GLOBAL_SPEED * (0.65 + 1.45 * prox);
+      const px = Math.cos(th) * rCur, py = 146 + Math.sin(th) * rCur, pz = 36 + (p.hz - 0.5) * 14 * (1 - 0.75 * prox) + prox * 12;
+      const fade = smoothstep(0, 0.14, life) * (1 - smoothstep(0.88, 1.0, life));
+      const pr = proj(px, py, pz);
+      const svx = -Math.sin(th) * cyR, svy = -Math.cos(th);
+      const col = prox < 0.5 ? lerpRGB([108, 62, 255], Math.cos(th) > 0 ? [255, 142, 46] : [52, 198, 255], prox * 2) : lerpRGB([255, 168, 66], [255, 224, 118], (prox - 0.5) * 2);
+      drawList.push({
+        z: pr.sz, type: 'particle', sx: pr.sx, sy: pr.sy,
+        sr: (1.8 + prox * 0.9) * scale * cfg.ML_CFG_GLOBAL_SCALE,
+        alpha: fade * cfg.ML_CFG_GLOBAL_OPACITY,
+        subKind: 4, col, vAng: Math.atan2(svy, svx), vLen: 50 + cfg.ML_CFG_BH_STRETCH * 45 * prox, spinAng: 0, twinkle: 1
+      });
+    }
+  } else if (previewMode === 'fire_popcorn') {
+    for (let i = 0; i < 110; i++) {
+      const p = POOL[i];
+      const layer = (i % 3) * 0.5;
+      const spd = (0.78 + 0.54 * p.hy) * cfg.ML_CFG_FLAME_SPEED * cfg.ML_CFG_GLOBAL_SPEED;
+      const life = frac(T * (0.55 + 0.25 * layer) * spd + p.phase);
+      const fade = smoothstep(0, 0.12, life) * (1 - smoothstep(0.58, 1.0, life));
+      const c = beltramiCurl(p.ax * 0.3, life * 40, p.az * 0.3, T * 1.4 * spd);
+      const cAmp = (4 + 12 * life) * cfg.ML_CFG_GLOBAL_TURBULENCE;
+      const px = (p.hx - 0.5) * 42 * (1 - life * 0.35) + c[0] * cAmp + cfg.ML_CFG_PHYS_WIND_X * 0.45 * Math.pow(life, 1.25);
+      const py = 58 + Math.pow(life, 0.82) * (66 + 22 * layer) + c[1] * cAmp * 0.3;
+      const pz = 24 + (p.hz - 0.5) * 22 + c[2] * cAmp * 0.6;
+      const pr = proj(px, py, pz);
+      const isSpark = layer > 0.75;
+      const isSmoke = !isSpark && life > 0.46;
+      const col = isSmoke ? [58, 42, 36] : (life < 0.25 ? [255, 240, 160] : (life < 0.55 ? [255, 138, 32] : [215, 52, 18]));
+      drawList.push({
+        z: pr.sz, type: isSmoke ? 'smoke' : 'particle', sx: pr.sx, sy: pr.sy,
+        sr: (isSpark ? 1.4 : (isSmoke ? (6.5 + life * 5.5) : (4.2 + life * 3.8))) * scale * cfg.ML_CFG_GLOBAL_SCALE,
+        alpha: fade * (isSmoke ? 0.42 : 0.88) * cfg.ML_CFG_GLOBAL_OPACITY * Math.min(1.5, cfg.ML_CFG_FLAME_INTENSITY),
+        subKind: isSpark ? 4 : 2, col, vAng: -Math.PI * 0.5 + cfg.ML_CFG_PHYS_WIND_X * 0.02, vLen: 90, spinAng: T * 2 + p.hx * 6, twinkle: 1
+      });
+    }
+  } else {
+    const dirSign = (previewPalette === 'astral') ? -1 : 1;
+    const shapeMode = cfg.ML_CFG_VORTEX_SHAPE_MODE;
+    for (let i = 0; i < POOL.length; i++) {
+      const p = POOL[i];
+      const spdVar = (0.80 + 0.42 * p.hy) * cfg.ML_CFG_GLOBAL_SPEED;
+      const vScale = cfg.ML_CFG_GLOBAL_VORTEX;
+      const tAmp = cfg.ML_CFG_VORTEX_TURB_AMP * cfg.ML_CFG_GLOBAL_TURBULENCE;
+      let life, px, py, pz, vx, vy, vz, fade;
+
+      if (previewMode === 'tornado') {
+        life = frac(T * cfg.ML_CFG_VORTEX_TORNADO_SPEED * spdVar + p.phase);
+        fade = evalAlphaCurve(life);
+        const dragK = Math.exp(-life * cfg.ML_CFG_VORTEX_DRAG);
+        const rTop = p.rTor * (1 + 0.48 * cfg.ML_CFG_VORTEX_RADIAL_PULL) + 14 * cfg.ML_CFG_VORTEX_RADIAL_PULL;
+        const rCur = p.rTor + (rTop - p.rTor) * life * life + Math.sin(life * 9.42 + p.arm * 1.57) * 3.6;
+        const yCur = 6 + 172 * cfg.ML_CFG_VORTEX_BUOYANCY * Math.pow(life, 0.92) + (p.hz - 0.5) * 10;
+        const aVel = (2.25 + 1.05 * (42 / Math.max(rCur, 28))) * spdVar * vScale * dragK;
+        const th = p.ang + dirSign * (T * 1.75 * spdVar * vScale + life * (8.4 + 1.4 * p.hx) * vScale);
+        const c = beltramiCurl(Math.cos(th) * rCur * cfg.ML_CFG_VORTEX_TURB_FREQ, yCur * cfg.ML_CFG_VORTEX_TURB_FREQ, Math.sin(th) * rCur * cfg.ML_CFG_VORTEX_TURB_FREQ, T * 0.95);
+        const kC = tAmp * (0.78 + 0.96 * life);
+        px = Math.cos(th) * rCur + c[0] * kC; py = yCur + c[1] * kC; pz = Math.sin(th) * rCur + c[2] * kC;
+        const rNow = Math.hypot(px, pz);
+        if (rNow < 35) { px *= 35 / Math.max(rNow, 0.01); pz *= 35 / Math.max(rNow, 0.01); }
+        vx = -Math.sin(th) * rCur * aVel * dirSign + c[0] * 10; vy = 54 * spdVar * cfg.ML_CFG_VORTEX_BUOYANCY; vz = Math.cos(th) * rCur * aVel * dirSign + c[2] * 10;
+      } else if (previewMode === 'converge') {
+        life = frac(T * cfg.ML_CFG_VORTEX_CONVERGE_SPEED * spdVar + p.phase);
+        fade = evalAlphaCurve(life);
+        const dragK = Math.exp(-life * cfg.ML_CFG_VORTEX_DRAG);
+        const uUp = smoothstep(0.25, 0.68, life);
+        const rIn = p.rCon + (36 - p.rCon) * Math.pow(Math.min(1, life / 0.60), 0.85) * Math.min(1, cfg.ML_CFG_VORTEX_RADIAL_PULL);
+        const rUp = 36 + 20 * cfg.ML_CFG_VORTEX_RADIAL_PULL * Math.min(1, Math.max(0, (life - 0.40) / 0.60));
+        const rCur = rIn * (1 - uUp) + rUp * uUp;
+        const yCur = 10 + p.hz * 14 + 162 * cfg.ML_CFG_VORTEX_BUOYANCY * Math.pow(life, 1.75);
+        const aVel = (2.05 + 2.15 * (46 / Math.max(rCur, 32))) * spdVar * vScale * dragK;
+        const th = p.ang + dirSign * (T * 1.72 * spdVar * vScale + Math.pow(life, 0.85) * 9.8 * vScale);
+        const c = beltramiCurl(Math.cos(th) * rCur * cfg.ML_CFG_VORTEX_TURB_FREQ, yCur * cfg.ML_CFG_VORTEX_TURB_FREQ, Math.sin(th) * rCur * cfg.ML_CFG_VORTEX_TURB_FREQ, T * 0.90);
+        const kC = tAmp * (0.65 + 0.90 * uUp);
+        px = Math.cos(th) * rCur + c[0] * kC; py = yCur + c[1] * kC; pz = Math.sin(th) * rCur + c[2] * kC;
+        const rNow = Math.hypot(px, pz);
+        if (rNow < 35) { px *= 35 / Math.max(rNow, 0.01); pz *= 35 / Math.max(rNow, 0.01); }
+        vx = -Math.sin(th) * rCur * aVel * dirSign; vy = 26 * (1 - uUp) + 140 * uUp; vz = Math.cos(th) * rCur * aVel * dirSign;
+      } else if (previewMode === 'radial') {
+        life = frac(T * cfg.ML_CFG_VORTEX_GALAXY_SPEED * 0.85 * spdVar + p.phase);
+        fade = evalAlphaCurve(life);
+        const rCur = 14 + life * 88 * cfg.ML_CFG_VORTEX_RADIAL_PULL;
+        const th = p.ang + Math.sin(T + p.hx * 8) * 0.12;
+        const c = beltramiCurl(Math.cos(th) * rCur * 0.3, (112 + Math.sin(th) * rCur) * 0.3, 30, T * 0.6);
+        px = Math.cos(th) * rCur + c[0] * tAmp * 0.8;
+        py = 112 + Math.sin(th) * rCur * 1.08 + life * 12 * cfg.ML_CFG_VORTEX_BUOYANCY + c[1] * tAmp * 0.8;
+        pz = 14 + life * 14;
+        vx = Math.cos(th) * 65; vy = Math.sin(th) * 65; vz = 8;
+      } else {
+        life = frac(T * cfg.ML_CFG_VORTEX_GALAXY_SPEED * spdVar + p.phase);
+        fade = evalAlphaCurve(life);
+        const dragK = Math.exp(-life * cfg.ML_CFG_VORTEX_DRAG);
+        const rMin = 9 + 5.5 * p.hz;
+        const rCur = p.rGal + (rMin - p.rGal) * Math.pow(life, 0.86) * Math.min(1.2, cfg.ML_CFG_VORTEX_RADIAL_PULL);
+        const logTw = cfg.ML_CFG_VORTEX_SWIRL_TWIST * vScale * Math.log((p.rGal + 8) / (rCur + 8));
+        const th = p.ang + dirSign * (T * 1.10 * spdVar * vScale + logTw);
+        const bowl = cfg.ML_CFG_VORTEX_FUNNEL_DEPTH * Math.pow(Math.max(0, 1 - rCur / p.rGal), 1.35);
+        const bx = Math.cos(th) * rCur, by = 112 + Math.sin(th) * rCur, bz = 30 + bowl + (p.hx - 0.5) * 5;
+        const c = beltramiCurl(bx * cfg.ML_CFG_VORTEX_TURB_FREQ, by * cfg.ML_CFG_VORTEX_TURB_FREQ, bz * cfg.ML_CFG_VORTEX_TURB_FREQ, T * 0.85);
+        const kC = tAmp * (0.62 + 1.05 * (rCur / p.rGal));
+        px = bx + c[0] * kC; py = by + c[1] * kC; pz = Math.max(28.5, bz + Math.abs(c[2]) * kC * 0.45);
+        const tSpd = (1.10 + cfg.ML_CFG_VORTEX_KEPLER_SHEAR * (p.rGal / (rCur + 8))) * rCur * vScale * dragK;
+        const rSpd = -(p.rGal - rMin) * cfg.ML_CFG_VORTEX_GALAXY_SPEED;
+        vx = -Math.sin(th) * tSpd * dirSign + Math.cos(th) * rSpd;
+        vy = Math.cos(th) * tSpd * dirSign + Math.sin(th) * rSpd; vz = 10;
+      }
+
+      if (previewMode !== 'radial') fade *= bodySdfFade(px, py, pz);
+      if (fade < 0.02) continue;
+      if (pz < -10 && Math.abs(px) < 22 && py > 132 && py < 176) fade *= (1 - cfg.ML_CFG_FACE_AVOID_STRENGTH);
+      if (pz < -4 && (previewMode === 'tornado' || previewMode === 'converge')) fade *= 0.62;
+
+      const subKind = (shapeMode === 0) ? (p.hz < 0.56 ? 1 : (p.hz < 0.86 ? 2 : 4)) : shapeMode;
+      const sizeMul = subKind === 1 ? 1.32 : (subKind === 2 ? 2.45 : (subKind === 3 ? 1.65 : 1.12));
+      const breathe = 1 + cfg.ML_CFG_VORTEX_BREATHE_AMP * Math.sin(T * (2.6 + 1.8 * p.hy) + p.hx * 19);
+      const szWorld = p.hs * cfg.ML_CFG_GLOBAL_SCALE * evalSizeCurve(life) * breathe * sizeMul;
+      const pr = proj(px, py, pz);
+      const svx = vx * cyR + vz * syR, svy = -vy;
+      const spinAng = p.hx * 6.283 + (p.hy > 0.5 ? 1 : -1) * T * cfg.ML_CFG_VORTEX_SPIN_SPEED * cfg.ML_CFG_GLOBAL_SPIN * (0.65 + 0.7 * p.hz);
+      drawList.push({
+        z: pr.sz, type: 'particle', sx: pr.sx, sy: pr.sy, sr: szWorld * scale,
+        alpha: Math.min(1, fade * cfg.ML_CFG_VORTEX_ALPHA * cfg.ML_CFG_GLOBAL_OPACITY),
+        subKind, col: getPaletteColor(previewPalette, p.arm, life, subKind),
+        vAng: Math.atan2(svy, svx), vLen: Math.hypot(svx, svy), spinAng,
+        twinkle: 0.78 + 0.30 * Math.sin(T * (4.4 + 3.2 * p.hz) + p.hx * 29)
+      });
+    }
+  }
+
+  drawList.sort((a, b) => b.z - a.z);
+  for (const item of drawList) {
+    if (item.type === 'funnel') drawTurbulentFunnel(item.sx, item.sy, 92 * scale, T);
+    else if (item.type === 'blackhole_core') drawBlackHoleCore(item.sx, item.sy, 54 * scale, T);
+    else if (item.type === 'character') drawSageSilhouette(cxScreen, groundY, scale, T);
+    else if (item.type === 'plexus_facet') drawPlexusFacet(item);
+    else if (item.type === 'plexus_edge') drawPlexusEdge(item);
+    else if (item.type === 'plexus_node') drawPlexusNode(item);
+    else if (item.type === 'smoke') drawPremulSmoke(item);
+    else drawParticle(item);
+  }
+  requestAnimationFrame(renderFrame);
+}
+
+function drawBlackHoleCore(sx, sy, rad, T) {
+  ctx.save();
+  const gA = ctx.createRadialGradient(sx, sy, rad * 0.25, sx, sy, rad * 1.45);
+  gA.addColorStop(0, 'rgba(6,5,14,0.96)');
+  gA.addColorStop(0.28, 'rgba(255,216,120,0.88)');
+  gA.addColorStop(0.45, 'rgba(64,175,255,0.42)');
+  gA.addColorStop(0.68, 'rgba(255,108,36,0.22)');
+  gA.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gA;
+  ctx.beginPath(); ctx.arc(sx, sy, rad * 1.45, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(-0.28 + Math.sin(T * 0.5) * 0.04);
+  ctx.scale(1.65, 0.34);
+  const gD = ctx.createLinearGradient(-rad, 0, rad, 0);
+  gD.addColorStop(0, 'rgba(64,190,255,0.75)');
+  gD.addColorStop(0.5, 'rgba(255,228,142,0.85)');
+  gD.addColorStop(1, 'rgba(255,104,34,0.68)');
+  ctx.strokeStyle = gD;
+  ctx.lineWidth = rad * 0.28;
+  ctx.beginPath(); ctx.arc(0, 0, rad * 0.72, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#04040a';
+  ctx.beginPath(); ctx.arc(sx, sy, rad * 0.34, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,228,136,0.95)';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath(); ctx.arc(sx, sy, rad * 0.36, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+
+function drawPlexusFacet(f) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const [cr, cg, cb] = f.col;
+  const a = Math.min(0.45, f.prox * cfg.ML_CFG_PLEXUS_FACET_ALPHA * cfg.ML_CFG_GLOBAL_OPACITY * 0.52);
+  ctx.fillStyle = `rgba(${cr},${cg},${cb},${a.toFixed(3)})`;
+  ctx.beginPath();
+  ctx.moveTo(f.pts[0][0], f.pts[0][1]);
+  ctx.lineTo(f.pts[1][0], f.pts[1][1]);
+  ctx.lineTo(f.pts[2][0], f.pts[2][1]);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPlexusEdge(e) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const [cr, cg, cb] = e.col;
+  const a = Math.min(0.9, e.prox * cfg.ML_CFG_GLOBAL_OPACITY * 0.75);
+  ctx.strokeStyle = `rgba(${cr},${cg},${cb},${a.toFixed(3)})`;
+  ctx.lineWidth = Math.max(0.7, cfg.ML_CFG_PLEXUS_LINE_WIDTH * 2.1 * (0.45 + 0.55 * e.prox));
+  ctx.beginPath(); ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2); ctx.stroke();
+  ctx.restore();
+}
+
+function drawPlexusNode(n) {
+  const r = Math.max(2.2, n.sr);
+  const [cr, cg, cb] = n.col;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.translate(n.sx, n.sy);
+  if (n.primMode === 1) {
+    const g = ctx.createRadialGradient(-r * 0.32, -r * 0.32, r * 0.08, 0, 0, r * 1.15);
+    g.addColorStop(0, `rgba(255,252,240,${Math.min(1, n.alpha).toFixed(2)})`);
+    g.addColorStop(0.55, `rgba(${cr},${cg},${cb},${(n.alpha * 0.88).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fill();
+  } else if (n.primMode === 2) {
+    ctx.rotate(n.spinAng);
+    ctx.fillStyle = `rgba(${cr},${cg},${cb},${(n.alpha * 0.42).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(255,248,225,${Math.min(1, n.alpha * 0.92).toFixed(2)})`;
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
+    ctx.strokeRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
+  } else if (n.primMode === 3) {
+    ctx.rotate(n.spinAng * 0.5);
+    ctx.fillStyle = `rgba(${cr},${cg},${cb},${(n.alpha * 0.75).toFixed(2)})`;
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath(); ctx.fill();
+  } else {
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.6);
+    g.addColorStop(0, `rgba(255,252,240,${Math.min(1, n.alpha).toFixed(2)})`);
+    g.addColorStop(0.38, `rgba(${cr},${cg},${cb},${(n.alpha * 0.7).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawPremulSmoke(s) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  const [cr, cg, cb] = s.col;
+  const g = ctx.createRadialGradient(s.sx, s.sy, 0, s.sx, s.sy, s.sr);
+  g.addColorStop(0, `rgba(${cr},${cg},${cb},${s.alpha.toFixed(3)})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(s.sx, s.sy, s.sr, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawTurbulentFunnel(sx, sy, rad, T) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const arms = Math.max(1, Math.round(cfg.ML_CFG_TURB_SPIRAL_ARMS));
+  const op = Math.min(1, cfg.ML_CFG_TURB_OPACITY * cfg.ML_CFG_GLOBAL_OPACITY * cfg.ML_CFG_GLOBAL_GLOW * 0.55);
+  const dir = previewPalette === 'astral' ? -1 : 1;
+  const g0 = ctx.createRadialGradient(sx, sy, rad * 0.14, sx, sy, rad);
+  const cA = getPaletteColor(previewPalette, 0, 0.5, 2);
+  const cB = getPaletteColor(previewPalette, 1, 0.5, 2);
+  g0.addColorStop(0, `rgba(${cA[0]},${cA[1]},${cA[2]},${(op * 0.42).toFixed(3)})`);
+  g0.addColorStop(0.45, `rgba(${cB[0]},${cB[1]},${cB[2]},${(op * 0.28).toFixed(3)})`);
+  g0.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g0;
+  ctx.beginPath(); ctx.arc(sx, sy, rad, 0, Math.PI * 2); ctx.fill();
+
+  const ph0 = frac(T * cfg.ML_CFG_TURB_FLOW_RATE * cfg.ML_CFG_GLOBAL_SPEED);
+  const ph1 = frac(ph0 + 0.5);
+  const wB = Math.abs(ph0 * 2 - 1);
+  for (const [ph, pw] of [[ph0, 1 - wB], [ph1, wB]]) {
+    if (pw < 0.02) continue;
+    for (let a = 0; a < arms * 2; a++) {
+      const col = (a % 2 === 0) ? cA : cB;
+      const baseA = (a / (arms * 2)) * Math.PI * 2 + dir * (T * 0.55 * cfg.ML_CFG_GLOBAL_VORTEX * cfg.ML_CFG_GLOBAL_SPEED);
+      for (let s = 0; s < 14; s++) {
+        const u = ((s / 14) + ph * 0.65) % 1.0;
+        const r = rad * (0.20 + 0.72 * u);
+        const warp = Math.sin(u * 8.5 + T * 1.4 + a * 2.1) * cfg.ML_CFG_TURB_CURL_WARP * 2.2 * cfg.ML_CFG_GLOBAL_TURBULENCE;
+        const th = baseA + dir * Math.log(u + 0.18) * 2.1 * cfg.ML_CFG_GLOBAL_VORTEX + warp;
+        const x = sx + Math.cos(th) * r, y = sy + Math.sin(th) * r;
+        const blobR = rad * (0.14 + 0.14 * u);
+        const aVal = op * pw * Math.sin(u * Math.PI) * 0.22 * Math.min(1.6, cfg.ML_CFG_TURB_CONTRAST);
+        const gb = ctx.createRadialGradient(x, y, 0, x, y, blobR);
+        gb.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${aVal.toFixed(3)})`);
+        gb.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gb;
+        ctx.beginPath(); ctx.arc(x, y, blobR, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function drawSageSilhouette(cx, gy, sc, T) {
+  ctx.save();
+  const wind = Math.sin(T * 1.9 * cfg.ML_CFG_GLOBAL_SPEED) * 3.8 * cfg.ML_CFG_DYN_WIND_AMP;
+  const sheen = Math.min(1, 0.25 + 0.35 * cfg.ML_CFG_SILK_SHEEN);
+  const skG = ctx.createLinearGradient(cx - 24 * sc, 0, cx + 24 * sc, 0);
+  skG.addColorStop(0, '#3a110d');
+  skG.addColorStop(0.5, `rgb(${Math.round(105 + 32 * sheen)},${Math.round(28 + 16 * sheen)},${Math.round(20 + 12 * sheen)})`);
+  skG.addColorStop(1, '#2b0c09');
+  ctx.fillStyle = skG;
+  ctx.beginPath();
+  ctx.moveTo(cx - 21 * sc, gy - 96 * sc);
+  ctx.lineTo(cx + 21 * sc, gy - 96 * sc);
+  ctx.lineTo(cx + (25 + wind) * sc, gy);
+  ctx.lineTo(cx - (25 - wind * 0.7) * sc, gy);
+  ctx.closePath(); ctx.fill();
+
+  const jadeGlow = Math.min(1, 0.35 * cfg.ML_CFG_JADE_SSS + 0.25 * cfg.ML_CFG_JADE_PARALLAX);
+  ctx.fillStyle = `rgb(${Math.round(170 - 30 * jadeGlow)},${Math.round(150 + 48 * jadeGlow)},${Math.round(80 + 55 * jadeGlow)})`;
+  ctx.fillRect(cx - 22 * sc, gy - 101 * sc, 44 * sc, 6 * sc);
+  const pSway = Math.sin(T * 2.15 * cfg.ML_CFG_GLOBAL_SPEED) * 2.8 * cfg.ML_CFG_DYN_BEAD_SWAY;
+  ctx.strokeStyle = `rgba(110, 228, 196, ${(0.55 + 0.35 * jadeGlow).toFixed(2)})`;
+  ctx.lineWidth = Math.max(1.5, 2.2 * sc);
+  for (const sx of [-12, 12]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + sx * sc, gy - 95 * sc);
+    ctx.lineTo(cx + (sx + pSway) * sc, gy - 72 * sc);
+    ctx.stroke();
+  }
+
+  const ubG = ctx.createLinearGradient(cx - 28 * sc, 0, cx + 28 * sc, 0);
+  ubG.addColorStop(0, '#16161a');
+  ubG.addColorStop(0.5, `rgb(${Math.round(42 + 24 * sheen)},${Math.round(42 + 22 * sheen)},${Math.round(52 + 20 * sheen)})`);
+  ubG.addColorStop(1, '#121216');
+  ctx.fillStyle = ubG;
+  ctx.beginPath();
+  ctx.roundRect(cx - (26 + wind * 0.35) * sc, gy - 138 * sc, (52 + wind * 0.5) * sc, 39 * sc, 8 * sc);
+  ctx.fill();
+
+  const sss = Math.min(1.5, cfg.ML_CFG_SKIN_SSS * cfg.ML_CFG_VANILLA_PORTRAIT);
+  const pore = Math.min(1.5, cfg.ML_CFG_SKIN_PORE_SHEEN * cfg.ML_CFG_VANILLA_PORTRAIT);
+  const faceG = ctx.createRadialGradient(cx - 3 * sc, gy - 159 * sc, 2 * sc, cx, gy - 157 * sc, 13 * sc);
+  faceG.addColorStop(0, `rgb(${Math.round(205 + 22 * pore)},${Math.round(160 + 14 * pore)},${Math.round(124 + 8 * pore)})`);
+  faceG.addColorStop(0.55, `rgb(${Math.round(188 + 18 * sss)},${Math.round(138 + 6 * sss)},${Math.round(104 - 4 * sss)})`);
+  faceG.addColorStop(1, `rgb(${Math.round(140 + 24 * sss)},${Math.round(92 + 4 * sss)},${Math.round(68)})`);
+  ctx.fillStyle = faceG;
+  ctx.fillRect(cx - 7 * sc, gy - 147 * sc, 14 * sc, 10 * sc);
+  ctx.beginPath(); ctx.ellipse(cx, gy - 157 * sc, 11 * sc, 13 * sc, 0, 0, Math.PI * 2); ctx.fill();
+  const eyeOpt = Math.min(1.5, cfg.ML_CFG_EYE_OPTICS * cfg.ML_CFG_VANILLA_PORTRAIT);
+  for (const ex of [-4.1, 4.1]) {
+    ctx.fillStyle = '#1a120e';
+    ctx.beginPath(); ctx.arc(cx + ex * sc, gy - 158.5 * sc, 1.55 * sc, 0, Math.PI * 2); ctx.fill();
+    if (eyeOpt > 0.05) {
+      ctx.fillStyle = `rgba(255,250,238,${Math.min(1, 0.35 + 0.55 * eyeOpt).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(cx + (ex - 0.5) * sc, gy - 159.1 * sc, 0.65 * sc, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  const patina = Math.min(1, 0.35 * cfg.ML_CFG_BRONZE_PATINA);
+  ctx.fillStyle = '#241c14';
+  ctx.fillRect(cx - 12 * sc, gy - 172 * sc, 24 * sc, 8 * sc);
+  ctx.fillStyle = `rgb(${Math.round(212 - 34 * patina)},${Math.round(166 + 18 * patina)},${Math.round(74 + 34 * patina)})`;
+  ctx.fillRect(cx - 19 * sc, gy - 175 * sc, 38 * sc, 3.5 * sc);
+
+  ctx.strokeStyle = 'rgba(235, 200, 120, 0.85)';
+  ctx.lineWidth = Math.max(1, 1.2 * sc);
+  for (let b = -3; b <= 3; b++) {
+    const bx = cx + b * 4.8 * sc;
+    const sw = Math.sin(T * 2.2 * cfg.ML_CFG_GLOBAL_SPEED + b * 0.7) * 2.2 * cfg.ML_CFG_DYN_BEAD_SWAY * sc;
+    ctx.beginPath(); ctx.moveTo(bx, gy - 171 * sc); ctx.lineTo(bx + sw, gy - 160 * sc); ctx.stroke();
+  }
+
+  if (showSdf) {
+    if (cfg.ML_CFG_SDF_SOFTNESS > 0.02) {
+      ctx.strokeStyle = `rgba(78, 205, 196, ${(0.22 * cfg.ML_CFG_SDF_SOFTNESS).toFixed(2)})`;
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(cx, gy - 105 * sc, 19 * sc, 38 * sc, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, gy - 156 * sc, 14 * sc, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (cfg.ML_CFG_SHIELD_STRENGTH > 0.02 && ['plexus', 'form_silk', 'blackhole', 'bounce_aux'].includes(previewMode)) {
+      ctx.strokeStyle = `rgba(229, 185, 100, ${(0.26 * cfg.ML_CFG_SHIELD_STRENGTH).toFixed(2)})`;
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.3;
+      const sr = cfg.ML_CFG_SHIELD_RADIUS * sc;
+      ctx.beginPath(); ctx.ellipse(cx, gy - 126 * sc, sr, sr / 0.68, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawParticle(p) {
+  const r = Math.max(1.5, p.sr);
+  const [cr, cg, cb] = p.col;
+  const glow = Math.min(1.8, cfg.ML_CFG_GLOBAL_GLOW);
+  const a = Math.min(0.95, p.alpha * p.twinkle);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.translate(p.sx, p.sy);
+
+  if (p.subKind === 1) {
+    ctx.rotate(p.spinAng);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.45);
+    g.addColorStop(0, `rgba(255,252,240,${Math.min(1, a * 0.95 * glow).toFixed(3)})`);
+    g.addColorStop(0.32, `rgba(${cr},${cg},${cb},${(a * 0.68).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2); ctx.fill();
+    const sharp = cfg.ML_CFG_VORTEX_STAR_SHARPNESS;
+    if (sharp > 0.05) {
+      const rl = r * (1.25 + 0.85 * sharp);
+      const rw = Math.max(1, r * (0.28 - 0.14 * Math.min(1, sharp)));
+      ctx.fillStyle = `rgba(255,252,240,${(a * 0.55 * Math.min(1.2, sharp)).toFixed(3)})`;
+      for (let k = 0; k < 2; k++) {
+        ctx.beginPath(); ctx.ellipse(0, 0, k === 0 ? rl : rw, k === 0 ? rw : rl, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  } else if (p.subKind === 2) {
+    ctx.rotate(p.spinAng);
+    const radC = r * (1.15 + 0.35 * cfg.ML_CFG_VORTEX_PUFF_SOFTNESS);
+    const g = ctx.createRadialGradient(-radC * 0.15, -radC * 0.15, 0, 0, 0, radC);
+    g.addColorStop(0, `rgba(${Math.min(255, cr + 38)},${Math.min(255, cg + 38)},${Math.min(255, cb + 38)},${(a * 0.42 * glow).toFixed(3)})`);
+    g.addColorStop(0.5, `rgba(${cr},${cg},${cb},${(a * 0.24).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, radC, 0, Math.PI * 2); ctx.fill();
+  } else if (p.subKind === 3) {
+    ctx.rotate(p.spinAng);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.2);
+    g.addColorStop(0, `rgba(${cr},${cg},${cb},${(a * 0.85).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.15); ctx.lineTo(r * 0.85, 0); ctx.lineTo(0, r * 1.15); ctx.lineTo(-r * 0.85, 0);
+    ctx.closePath(); ctx.fill();
+  } else {
+    ctx.rotate(p.vAng);
+    const stAmt = Math.min(1, p.vLen * 0.01) * Math.min(2.5, cfg.ML_CFG_VORTEX_STRETCH + 0.6);
+    const rx = r * (1.0 + stAmt * 1.55);
+    const ry = r * Math.max(0.42, 0.92 - 0.34 * Math.min(1, stAmt));
+    const g = ctx.createRadialGradient(rx * 0.22, 0, 0, 0, 0, rx);
+    g.addColorStop(0, `rgba(255,252,238,${(a * 0.82 * glow).toFixed(3)})`);
+    g.addColorStop(0.42, `rgba(${cr},${cg},${cb},${(a * 0.56).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.scale(1, ry / Math.max(rx, 0.01));
+    ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+syncUI();
+applyLanguage();
+requestAnimationFrame(renderFrame);
+</script>
+</body>
+</html>

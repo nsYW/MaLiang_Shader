@@ -1,0 +1,350 @@
+PixelShader =
+{
+	Code
+	[[
+		struct SMaliangSurface
+		{
+			float3 WorldPos;
+			float3 N;
+			float3 GeoN;
+			float3 T;
+			float3 B;
+			float3 V;
+			float  NdotV;
+			float  Roughness;
+			float  Alpha;
+			float  Metalness;
+			float3 DiffuseColor;
+			float3 F0;
+			float  MicroAO;
+			float  SpecAO;
+			float  ConvexEdge;
+			float4 BrdfLut;
+		};
+
+		float3 MaliangSampleAiryDielectric( float ThickNm, float NdotV )
+		{
+			float u = saturate( ( ThickNm - 200.0f ) * 0.0025f );
+			float v = lerp( 0.001953f, 0.248047f, saturate( NdotV ) );
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) ).rgb;
+		}
+
+		float3 MaliangSampleAiryBronze( float ThickNm, float NdotV )
+		{
+			float u = saturate( ( ThickNm - 200.0f ) * 0.0025f );
+			float v = lerp( 0.251953f, 0.498047f, saturate( NdotV ) );
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) ).rgb;
+		}
+
+		float4 MaliangSampleBrdfLut( float NdotV, float PerceptualRoughness )
+		{
+			float v = lerp( 0.501953f, 0.748047f, saturate( PerceptualRoughness ) );
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( saturate( NdotV ), v ) );
+		}
+
+		float3 MaliangSampleJadeBeer( float OptDepth, float Purity )
+		{
+			float u = saturate( OptDepth * 0.666667f );
+			float v = lerp( 0.751953f, 0.873047f, saturate( Purity ) );
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) ).rgb;
+		}
+
+		float3 MaliangSampleBlackbody( float TempK )
+		{
+			float u = saturate( ( TempK - 1000.0f ) * 0.00009091f );
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, 0.890625f ) ).rgb;
+		}
+
+		float3 MaliangSampleSilkTint( float NdotV )
+		{
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( saturate( NdotV ), 0.921875f ) ).rgb;
+		}
+
+		float3 MaliangSampleJadeRim( float Grazing )
+		{
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( saturate( Grazing ), 0.953125f ) ).rgb;
+		}
+
+		float3 MaliangSamplePrism( float Phase )
+		{
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( frac( Phase ), 0.984375f ) ).rgb;
+		}
+
+		void MaliangComputeMicroGeoAndSpecAA(
+			float3 NormalTS,
+			float3 NormalTSMacro,
+			float3 NormalWS,
+			float3 WorldPos,
+			float  NdotV,
+			inout float PerceptualRoughness,
+			out float MicroAO,
+			out float SpecAO,
+			out float ConvexEdge )
+		{
+			float3 dNdx = ddx( NormalWS );
+			float3 dNdy = ddy( NormalWS );
+			float ScreenVar = dot( dNdx, dNdx ) + dot( dNdy, dNdy );
+
+			float DetailTilt = saturate( 1.0f - dot( NormalTS, NormalTSMacro ) );
+			float KernelRough2 = min( 0.50f * ScreenVar + 0.35f * DetailTilt, 0.22f );
+			float r2 = PerceptualRoughness * PerceptualRoughness;
+			PerceptualRoughness = sqrt( saturate( r2 + KernelRough2 ) );
+
+			#ifdef MALIANG_SKIP_CURVATURE
+				float SteepSlope = saturate( 1.0f - NormalTS.z );
+				float Concave = DetailTilt * 0.68f + SteepSlope * 0.22f;
+				MicroAO = saturate( 1.0f - Concave * 0.36f );
+				ConvexEdge = 0.0f;
+			#else
+				float3 dPdx = ddx( WorldPos );
+				float3 dPdy = ddy( WorldPos );
+				float InvLenX = 1.0f / sqrt( max( dot( dPdx, dPdx ), 1e-4f ) );
+				float InvLenY = 1.0f / sqrt( max( dot( dPdy, dPdy ), 1e-4f ) );
+				float CurvRaw = ( dot( dNdx, dPdx * InvLenX ) * min( InvLenX * 0.45f, 1.0f )
+					+ dot( dNdy, dPdy * InvLenY ) * min( InvLenY * 0.45f, 1.0f ) ) * 0.5f;
+				float Curv = clamp( CurvRaw, -1.0f, 1.0f );
+
+				float SteepSlope = saturate( 1.0f - NormalTS.z );
+				float Concave = saturate( -Curv ) * 0.62f + DetailTilt * ( 1.0f - saturate( Curv ) ) * 0.70f + SteepSlope * 0.20f;
+				MicroAO = saturate( 1.0f - Concave * 0.40f );
+				ConvexEdge = saturate( Curv * 1.10f + DetailTilt * saturate( Curv + 0.25f ) * 0.28f );
+			#endif
+
+			float Rough2 = PerceptualRoughness * PerceptualRoughness;
+			float LagardeFast = saturate( MicroAO + ( 1.0f - MicroAO ) * saturate( NdotV * NdotV * ( 1.0f - Rough2 ) * 0.65f ) );
+			SpecAO = lerp( MicroAO * MicroAO, LagardeFast, 0.78f );
+		}
+
+		float MaliangMicroShadow( float NdotL, float MicroAO )
+		{
+			float Aperture = 2.0f * MicroAO * MicroAO;
+			float Vis = saturate( NdotL + Aperture - 1.0f );
+			return lerp( 1.0f, Vis * Vis, 0.52f );
+		}
+
+		float MaliangVSmithGGXFast( float NdotV, float NdotL, float Alpha )
+		{
+			return 0.5f / max( lerp( 2.0f * NdotL * NdotV, NdotL + NdotV, Alpha ), 1e-4f );
+		}
+
+		float MaliangDGGX( float NdotH, float Alpha2 )
+		{
+			float d = ( NdotH * NdotH ) * ( Alpha2 - 1.0f ) + 1.0f;
+			return Alpha2 / ( 3.14159265f * d * d + 1e-5f );
+		}
+
+		float3 MaliangEvalClearcoat(
+			SMaliangSurface S,
+			float3 CoatN,
+			float3 KeyDir,
+			float3 KeyCol,
+			SLightingProperties LP,
+			float CoatRough,
+			float CoatWeight,
+			out float BaseAtten )
+		{
+			float NoV = saturate( dot( CoatN, S.V ) ) + 1e-5f;
+			float tV = 1.0f - NoV;
+			float tV2 = tV * tV;
+			float F = 0.04f + 0.96f * ( tV2 * tV2 * tV );
+			BaseAtten = 1.0f - saturate( CoatWeight * F );
+
+			float3 Refl = reflect( -S.V, CoatN );
+			float3x3 CubeRot = CastTo3x3( LP._CubemapYRotation );
+			float3 EnvSpec = PdxTexCubeLod( EnvironmentMap, mul( CubeRot, Refl ), BurleyToMipSimple( CoatRough ) ).rgb * LP._CubemapIntensity;
+			float Horizon = min( 1.0f + dot( Refl, CoatN ), 1.0f );
+			float3 CoatIBL = EnvSpec * F * ( Horizon * Horizon ) * ( 1.0f - CoatRough * 0.45f ) * S.SpecAO;
+
+			float3 H = MaliangSafeNormalize( S.V + KeyDir, CoatN );
+			float NoH = saturate( dot( CoatN, H ) );
+			float NoL = saturate( dot( CoatN, KeyDir ) );
+			float LoH = saturate( dot( KeyDir, H ) );
+			float a = max( CoatRough * CoatRough, 0.015f );
+			float D = MaliangDGGX( NoH, a * a );
+			float V_k = 0.25f / max( LoH * LoH, 0.01f );
+			float tH = 1.0f - LoH;
+			float tH2 = tH * tH;
+			float Fdir = 0.04f + 0.96f * ( tH2 * tH2 * tH );
+			float MicroVis = MaliangMicroShadow( NoL, S.MicroAO );
+			float3 CoatDir = KeyCol * ( D * V_k * Fdir * NoL * LP._ShadowTerm * MicroVis );
+
+			return ( CoatIBL + CoatDir ) * CoatWeight;
+		}
+
+		void MaliangEvalUnifiedIBL(
+			inout SMaliangSurface S,
+			SLightingProperties LP,
+			out float3 DiffIBL,
+			out float3 SpecIBL,
+			out float3 DirectMS )
+		{
+			float3x3 CubeRot = CastTo3x3( LP._CubemapYRotation );
+			float3 DiffuseRad = PdxTexCubeLod( EnvironmentMap, mul( CubeRot, S.N ), ( PDX_NumMips - 1.0f - PDX_MipOffset ) ).rgb * LP._CubemapIntensity;
+
+			float3 ReflDir = reflect( -S.V, S.N );
+			float3 DomRefl = GetSpecularDominantDir( S.N, ReflDir, S.Alpha );
+			float3 SpecRad = PdxTexCubeLod( EnvironmentMap, mul( CubeRot, DomRefl ), BurleyToMipSimple( S.Roughness ) ).rgb * LP._CubemapIntensity;
+
+			S.BrdfLut = MaliangSampleBrdfLut( S.NdotV, S.Roughness );
+			float2 fab = S.BrdfLut.rg;
+			float F90 = saturate( dot( S.F0, vec3( 16.67f ) ) );
+			float GrazingScale = lerp( 0.48f, 0.85f, S.Metalness );
+			float3 FssEss = S.F0 * fab.x + vec3( fab.y * F90 * GrazingScale );
+			float Ess = saturate( fab.x + fab.y );
+			float Ems = 1.0f - Ess;
+			float Eavg = max( S.BrdfLut.a, 0.14f );
+			float3 Favg = S.F0 + ( vec3( 1.0f ) - S.F0 ) * 0.047619f;
+			float3 FmsEms = ( FssEss * Favg * Ems ) / max( vec3( 1e-4f ), vec3( 1.0f ) - Favg * ( 1.0f - Eavg ) );
+			float3 Edss = saturate( vec3( 1.0f ) - ( FssEss + FmsEms ) );
+
+			float Horizon = min( 1.0f + dot( DomRefl, S.N ), 1.0f );
+			DiffIBL = DiffuseRad * ( S.DiffuseColor * Edss + FmsEms * ( 0.35f + 0.65f * S.Metalness ) ) * S.MicroAO;
+			SpecIBL = SpecRad * FssEss * ( Horizon * Horizon ) * S.SpecAO;
+			DirectMS = vec3( 1.0f ) + S.F0 * min( ( 1.0f / max( Ess, 0.25f ) - 1.0f ) * 0.45f, 0.38f );
+		}
+
+		void MaliangAccumOneLight(
+			SMaliangSurface S,
+			float3 LDir,
+			float3 LInt,
+			float  ShadowTerm,
+			float3 DirectMS,
+			float  Alpha,
+			float  Alpha2,
+			float3 InvPiDiff,
+			float  SssThickness,
+			float3 SssCol,
+			float  SssStrength,
+			inout float3 DiffOut,
+			inout float3 SpecOut,
+			inout float3 TranslOut )
+		{
+			float NdotL = saturate( dot( S.N, LDir ) );
+			if ( NdotL > 1e-4f )
+			{
+				float MicroVis = MaliangMicroShadow( NdotL, S.MicroAO );
+				float3 Rad = LInt * ( ShadowTerm * MicroVis * NdotL );
+				float3 H = MaliangSafeNormalize( S.V + LDir, S.N );
+				float NdotH = saturate( dot( S.N, H ) );
+				float LdotH = saturate( dot( LDir, H ) );
+				float t = 1.0f - LdotH;
+				float t2 = t * t;
+				float3 F = S.F0 + ( vec3( 1.0f ) - S.F0 ) * ( t2 * t2 * t );
+				float D = MaliangDGGX( NdotH, Alpha2 );
+				float V = MaliangVSmithGGXFast( S.NdotV, NdotL, Alpha );
+
+				DiffOut += InvPiDiff * Rad;
+				SpecOut += ( F * ( D * V ) * DirectMS ) * Rad;
+			}
+			if ( SssStrength > 0.01f && SssThickness > 0.01f )
+			{
+				float3 HalfS = MaliangSafeNormalize( LDir + S.N * 0.38f, S.N );
+				float WrapL = saturate( ( dot( S.N, LDir ) + 0.34f ) * 0.746269f );
+				float VdH = saturate( dot( S.V, -HalfS ) );
+				float Atten = saturate( ShadowTerm + 0.068f * SssThickness );
+				TranslOut += ( ( VdH * VdH + WrapL ) * ( SssStrength * SssThickness * Atten ) ) * LInt * S.DiffuseColor * SssCol;
+			}
+		}
+
+		bool MaliangEvalDirectLights(
+			SMaliangSurface S,
+			SLightingProperties SunLP,
+			float3 DiffIBL,
+			float3 DirectMS,
+			float  SssThickness,
+			float3 SssCol,
+			float  SssStrength,
+			out float3 DiffOut,
+			out float3 SpecOut,
+			out float3 TranslOut,
+			out float3 KeyDir,
+			out float3 KeyCol )
+		{
+			DiffOut = vec3( 0.0f );
+			SpecOut = vec3( 0.0f );
+			TranslOut = vec3( 0.0f );
+			KeyDir = normalize( float3( 0.35f, 0.72f, 0.60f ) );
+			KeyCol = vec3( 0.0f );
+
+			float Alpha = max( S.Alpha, 0.045f );
+			float Alpha2 = Alpha * Alpha;
+			float3 InvPiDiff = S.DiffuseColor * 0.31830989f;
+			bool Valid = false;
+			float BestLum = 0.0f;
+
+			for ( int li = 0; li < 3; ++li )
+			{
+				float lt = MaliangGetPortraitLightType( li );
+				float3 lcol = Light_Color_Falloff[li].rgb;
+				float colSum = lcol.r + lcol.g + lcol.b;
+				if ( colSum <= 0.005f || colSum >= 120.0f )
+				{
+					continue;
+				}
+				float LightShadow = ( Light_InnerCone_OuterCone_AffectedByShadows[li].z > 0.5f ) ? SunLP._ShadowTerm : 1.0f;
+				float3 LDir = vec3( 0.0f );
+				float3 LInt = vec3( 0.0f );
+				bool Active = false;
+
+				if ( abs( lt - 1.0f ) < 0.01f )
+				{
+					float3 RawDir = MaliangGetPortraitLightDir( li );
+					float dlen = length( RawDir );
+					if ( abs( dlen - 1.0f ) < 0.06f )
+					{
+						Valid = true;
+						Active = true;
+						LDir = -RawDir / dlen;
+						LInt = lcol;
+					}
+				}
+				else if ( ( abs( lt - 2.0f ) < 0.01f || abs( lt - 3.0f ) < 0.01f ) && Light_Position_Radius[li].w > 2.0f )
+				{
+					Valid = true;
+					float3 PosToLight = Light_Position_Radius[li].xyz - S.WorldPos;
+					float DistSq = max( dot( PosToLight, PosToLight ), 1e-6f );
+					float InvDist = 1.0f / sqrt( DistSq );
+					float Dist = DistSq * InvDist;
+					LDir = PosToLight * InvDist;
+					float Atten = CalcLightFalloff( Light_Position_Radius[li].w, Dist, Light_Color_Falloff[li].w );
+					if ( abs( lt - 2.0f ) < 0.01f )
+					{
+						float PdotL = dot( -LDir, MaliangGetPortraitLightDir( li ) );
+						float OuterC = Light_InnerCone_OuterCone_AffectedByShadows[li].y;
+						float InnerC = max( Light_InnerCone_OuterCone_AffectedByShadows[li].x, OuterC + 1e-4f );
+						Atten *= smoothstep( OuterC, InnerC, PdotL );
+					}
+					if ( Atten > 0.0f )
+					{
+						Active = true;
+						LInt = lcol * Atten;
+					}
+				}
+
+				if ( Active )
+				{
+					MaliangAccumOneLight( S, LDir, LInt, LightShadow, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+					if ( colSum > BestLum )
+					{
+						BestLum = colSum;
+						KeyDir = LDir;
+						KeyCol = LInt;
+					}
+				}
+			}
+
+			if ( !Valid )
+			{
+				MaliangAccumOneLight( S, SunLP._ToLightDir, SunLP._LightIntensity, SunLP._ShadowTerm, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+				KeyDir = SunLP._ToLightDir;
+				KeyCol = SunLP._LightIntensity;
+			}
+
+			if ( SssStrength > 0.01f && SssThickness > 0.01f )
+			{
+				TranslOut += DiffIBL * ( 0.45f * SssStrength * SssThickness ) * SssCol;
+			}
+			return Valid;
+		}
+	]]
+}

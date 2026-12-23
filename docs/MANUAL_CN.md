@@ -1,0 +1,202 @@
+# 马良着色器 · MaLiang Shader v8.0 操作与开发者手册
+
+本文档面向两类读者：
+1. **玩家与美术调参者**：安装、启停 Track B 原版覆写、使用「马良工坊」可视化调参并游戏内热重载。
+2. **Mod 与技术美术开发者**：调用 15 个核心 `.fxh` 基元模块组合新特效/新材质、按顶点属性协议构建自定义网格、跨 CK3 / Vic3 / EU5（含 DX12 与 Vulkan）移植。
+
+---
+
+## 1. 目录结构与双轨架构
+
+```text
+gfx/FX/                                          # 核心 Track A（100% 零原版覆写，抗游戏更新）
+├── maliang.shader                               # 110 套 PBR / 动力学 / GPU 特效 Effect
+├── maliang_map.shader                           # 6 套 CK3 大地图 Fast-PBR Effect（仅 CK3）
+├── maliang_noise_lut.dds                        # 256×256 RGBA8 预烘焙 Curl+FBM 噪波图（9 Mips）
+├── maliang_optics_lut.dds                       # 256×256 RGBA16F 八波段光学 LUT（9 Mips）
+└── maliang/                                     # 15 个正交零注释核心模块（见第 4 节）
+
+optional_ck3_patches/                            # 独立可选 Track B（仅 CK3，按模块拆分避险）
+├── B1_portrait_court/gfx/FX/                    # jomini/portrait.shader + court_scene.shader
+├── B2_map_fast_pbr/gfx/FX/                      # pdxmesh.shader（大地图 Fast-PBR 提帧）
+├── B3_water_optics/gfx/FX/                      # pdxwater.shader + river_surface.shader
+└── B4_chromatic_bloom/gfx/FX/                   # jomini/gui_portrait.shader + jomini/downsample.shader
+```
+
+- **Track A（`gfx/FX/`，零原版覆写）**：只新增 `maliang*` 文件，不覆写任何原版着色器，CK3/Vic3/EU5 大版本更新安全无忧，可与任意架空/大改 Mod 叠加。
+- **Track B（`optional_ck3_patches/`，完全独立的 CK3 原版覆写扩展）**：B1–B3 覆写 CK3 频繁更新的原版肖像、朝堂、地图与水体着色器，建议打成独立子 Mod 放在主 Mod 之后加载；使用配套脚本可按模块精确装卸：
+
+```powershell
+# 查看目标 Mod 已安装的可选模块
+powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Action status -TargetModDir "你的Mod路径"
+# 仅安装低风险 B4 流彩泛光
+powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Action install -Modules B4 -TargetModDir "你的主Mod路径"
+# 将 B1-B3 安装到独立可选子 Mod 目录
+powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Action install -Modules B1,B2,B3 -TargetModDir "你的可选子Mod路径"
+# 一键卸载 B1-B3（保留 Track A 本体不受影响）
+powershell -ExecutionPolicy Bypass -File tools\maliang_optional_patches.ps1 -Action remove -Modules B1,B2,B3 -TargetModDir "你的Mod路径"
+```
+
+---
+
+## 2. 使用「马良工坊」实时调参与热重载
+
+1. 用任意现代浏览器直接双击打开 `tools/maliang_studio.html`（纯本地单文件，无需联网或安装 Node/Python）。
+2. 右上角可实时切换 **`中文` / `EN`** 界面语言。
+3. 左侧四个标签页覆盖全部 **101 项参数**：
+   - **PBR 材质**：丝绸经纬、织金闪光、玉石透光与双层棉絮视差、青铜包浆、鳞甲虹彩、毛发双高光、ToneGuard、布料微风与人体 SDF。
+   - **原版覆写**：Track B 原版人物/朝堂开关、`ML_CFG_VANILLA_MAP_FAST_PBR`（`1` 为提帧高速路径，`0` 还原原版）、水体光学、流彩泛光阈值与色度门限。
+   - **VFX 引擎**：11 种实时 3D Canvas 拓扑预览（漏斗漩涡、气旋龙卷、聚气升腾、体积湍流云、八方扩散、AE Plexus 连线成面、多段弹跳 + Aux 爆星 + 解析残影、Trapcode Form 丝绸、Form 3D 万花筒曼陀罗、Stardust 黑洞与护体球罩、PopcornFX 湍流火焰），按住画布左右拖动可 360° 旋转视角。
+   - **跨游桥接**：一键切换 `CK3` / `VIC3` / `EU5` 并导出完整、零注释、CB5 与采样器索引实测对齐的 `maliang_platform.fxh`。
+4. 点击 **「导出 user_config.fxh」** 覆盖 `gfx/FX/maliang/maliang_user_config.fxh`。
+5. 在开启 Debug 模式的游戏中按 `~` 打开控制台，输入：
+   ```text
+   reloadfx all
+   ```
+   无需重启游戏，2–4 秒内所有材质与特效即刻生效。也可点击 **「导入 .fxh」** 读回已有配置文件继续微调。
+
+> **重要规范**：所有 `.shader` 与 `.fxh` 文件必须保持 **零注释**（不能出现 `//`、`/* */` 或 `#` 注释行），避免 Clausewitz 宏展开与部分驱动解析异常。马良工坊导出的文件已自动满足零注释要求。
+
+---
+
+## 3. 在 `.asset` / `.mesh` 中调用常用 Effect
+
+在 `.mesh` 材质块或 `.asset` 覆写中将 `shader` 字段设为对应 Effect 名即可：
+
+| 类别 | 常用 Effect 名称 | 用途说明 |
+| --- | --- | --- |
+| 服饰与材质 | `maliang_silk` / `maliang_silk_dyn` | 丝绸锦绣 PBR（`_dyn` 启用解析宽袖/袍摆微风波纹与阴影同步） |
+| 服装变体 / 纹章 | `maliang_silk_varied` / `maliang_silk_coa` / `maliang_silk_coa_varied` | 完整兼容原版图案变体与纹章投影（保留 `UV2`） |
+| 玉石 / 青铜 / 鳞甲 | `maliang_jade` / `maliang_bronze_lacquer` / `maliang_mythic_scale` | 各自提供 `_dyn` 与 `Shadow` 变体 |
+| 人物本体 | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_feather_fur` | 皮肤血色 SSS、角膜清漆焦散、Marschner 发丝与羽绒 |
+| 皇家朝堂 | `maliang_court_pbr` / `maliang_court_pbr_selection` | 朝堂器物青铜清漆 PBR + 悬停高亮 + 拾取 ID |
+| AE Plexus 星网 | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 节点（3D 球/立方/晶石/星核）、距离连线、菲涅尔三角面 |
+| Aux 爆星 & 残影 | `maliang_vfx_aux_bounce_sparks` / `maliang_vfx_trail_bounce` / `maliang_vfx_trail_firefly` | 弹跳触地二次爆星、多段解析回溯残影 |
+| Form & 黑洞 | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | 分形粒沙丝绸、万花筒曼陀罗、多普勒透镜黑洞与潮汐流 |
+| PopcornFX 火焰 | `maliang_vfx_flame_tongue_{torch,hand,body}` + `maliang_vfx_spirit3d_{torch,hand,body}_flame` | 单 Pass 预乘湍流 3D 火舌 + 旋度焦烟/火星（推荐叠用） |
+| 漩涡 / 闪电 / 水墨 | `maliang_vfx_vortex_{taiji,astral,cyclone}_batch` / `maliang_vfx_lightning_{body,hand}` / `maliang_vfx_ink_wash` | 对数螺线漩涡、分段生长修剪雷电、飞白青绿水墨云 |
+| 大地图（仅 CK3） | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` | 轻量大地图建筑/单位 PBR |
+
+---
+
+## 4. 15 个核心模块速查与开发者组合配方
+
+### 模块清单一览
+
+| 文件 | 阶段 | 核心公开函数 / 入口 |
+| --- | --- | --- |
+| `maliang_user_config.fxh` | 共用 | 101 项 `ML_CFG_*` 常量、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
+| `maliang_platform.fxh` | 共用 | `MaliangTime`、`MaliangGetPortraitLightDir/Type`、`MaliangPackOutput`、`MaliangApplyOpacity`、`MaliangColorMaskBlend`、全部 `TextureSampler` 与 `ConstantBuffer(5)` |
+| `maliang_states.fxh` | 状态 | `maliang_no_cull`、`maliang_back_cull`、`maliang_shadow_rs`、`maliang_rt_opaque/alpha/additive/premul`、`maliang_alpha_to_coverage`、`maliang_depth_rw/ro` |
+| `maliang_math.fxh` | 共用 | `MaliangSafeNormalize`、`MaliangSafeAtan2`、`MaliangRotX/Y/Z`、`MaliangHash3`、`MaliangBeltramiCurl3D`、`MaliangCapsuleSDF`、`MaliangPortraitBodySDF`、`MaliangSoftBodyFade`、`MaliangHeadAvoidFade`、`MaliangDecodeQuad`、`MaliangBillboardBasis`、`MaliangHandFrame`、`MaliangToneGuard`、`MaliangPrismRimFast`、`MaliangBoxSDF`、`MaliangSegSDF`、`MaliangColorOverLife`、`MaliangSampleCurlCloud`、`MaliangSampleVolume3D`、`MaliangSharpenA2C` |
+| `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`、`MaliangSkinExactLBS`（精确余子式+Frobenius 补体积）、`MaliangSkinPosOnly` |
+| `maliang_dynamics.fxh` | VS | `MaliangRodriguesRMF`、`MaliangInwardRectify`、`MaliangApplyClothWaveTBN`、`MaliangApplyMicroMotion`、`MaliangCometEmitterWithVel`、`VS_maliang_standard/shadow/mesh_anim/ribbon` |
+| `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`、`MaliangSampleBrdfLut`、`MaliangSampleJadeBeer`、`MaliangSampleBlackbody`、`MaliangSampleSilkTint/JadeRim/Prism`、`MaliangComputeMicroGeoAndSpecAA`、`MaliangEvalClearcoat`、`MaliangEvalUnifiedIBL`、`MaliangEvalDirectLights` |
+| `maliang_materials.fxh` | PS | `MaliangDCharlie`、`MaliangVNeubelt`、`MaliangGoldGlintFast`、`MaliangApplySilkBrocade`、`MaliangApplyHairFeather`、`MaliangJadeInteriorParallax`、`PS_maliang_pbr`、`PS_maliang_court_selection` |
+| `maliang_physics.fxh` | 共用 | `MaliangAnalyticBounceY`、`MaliangErraticDart`、`MaliangApplyShieldDeflect`、`MaliangPlexusTrajectoryEx`、`MaliangPlexusTrajectory` |
+| `maliang_primitives.fxh` | PS | `MaliangEvalRaySphere`、`MaliangEvalRayCube`、`MaliangRenderPrimitive` |
+| `maliang_plexus.fxh` | VS+PS | `VS/PS_maliang_plexus_{nodes,edges,facets}`、`VS/PS_maliang_aux_burst`、`VS/PS_maliang_trail` |
+| `maliang_form.fxh` | VS+PS | `MaliangFormNoise3D`、`VS/PS_maliang_form`、`VS/PS_maliang_blackhole_stream`、`PS_maliang_blackhole_core` |
+| `maliang_particles.fxh` | VS+PS | `VS_maliang_{billboard,orbit_quad,vortex}`、`PS_maliang_{vol_puff,sprite,comet,vortex}` |
+| `maliang_vfx_special.fxh` | VS+PS | `VS/PS_maliang_{lightning,flame_tongue}`、`VS_maliang_vortex_shell`、`PS_maliang_{vfx_3d,uv_fx,veil_cloud,eye_vfx,turb_vortex,vortex_ribbon,constellation,godrays,ritual_ripple}` |
+| `maliang_vanilla_core.fxh` | PS | 供 Track B 轻量调用的 `MaliangCoreSafeNorm`、`MaliangCoreToneGuard`、`MaliangCoreSpecAA`、`MaliangCoreSkin/Eye/Hair/Cloth/WaterEnhance` |
+
+### 开发者基元组合配方（直接复用现有基元写新特效）
+
+**配方 A：5 行写出带 3D 湍流置换与黑体着色的自定义能量焰**
+```hlsl
+float T = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+float3 Curl = MaliangBeltramiCurl3D( Input.Position.xyz * 0.6f, T * 1.4f );
+float3 Displaced = Input.Position.xyz + Curl * ( 4.0f * ML_CFG_GLOBAL_TURBULENCE );
+float2 VolN = MaliangSampleVolume3D( MaliangNoiseLUT, float3( Input.UV0 * 2.0f - float2( 0.0f, T ), T * 0.8f ), 0.25f );
+float3 ThermalRGB = MaliangSampleBlackbody( lerp( 1200.0f, 4200.0f, VolN.x ) );
+```
+
+**配方 B：给任意自定义粒子加上护体球罩绕流 + 3D 光追球/立方体外观**
+```hlsl
+float ShieldGraze;
+float3 Pos = MaliangApplyShieldDeflect( RawLocalPos, 0.0f, ShieldGraze );
+float ShapeA;
+float3 ShapeRGB;
+MaliangRenderPrimitive( ML_CFG_PRIMITIVE_MODE, CornerXY, Input.UV0, BaseCol, Hash3, T, ShieldGraze, DiffuseMap, ShapeA, ShapeRGB );
+```
+
+**配方 C：用预乘混合 (`BlendState = "maliang_rt_premul"`) 在单 Pass 中同时画火焰与黑烟**
+```hlsl
+float3 PremulRGB = EmissiveFlameRGB * FireMask + DarkSmokeRGB * SmokeAlpha;
+float OutAlpha = saturate( SmokeAlpha + FireMask * 0.25f );
+return MaliangPackOutput( float4( PremulRGB, OutAlpha ), float4( 1.0f, 1.0f, 1.0f, saturate( max( OutAlpha, FireMask ) * 8.0f ) ) );
+```
+原理：在 `ONE / INV_SRC_ALPHA` 混合下，`OutAlpha → 0` 时退化为纯加法发光（火焰），`OutAlpha > 0` 且 `PremulRGB` 偏暗时退化为标准遮蔽 Alpha 混合（炭黑浓烟）。
+
+---
+
+## 5. 自定义网格顶点属性打包协议
+
+如果你想在 Blender / Python 中为马良制作新网格，遵循以下编码约定即可直接驱动对应着色器：
+
+1. **解析布料动力学（`MALIANG_CLOTH_DYN` + `MALIANG_UV1_EMBED`）**
+   - `UV1.x = floor(ModeId) + ArcS * 0.98`：
+     - `ModeId = 0`：胸口微呼吸（无需额外绑定）
+     - `ModeId = 1`：宽袖（波速较快、`Ls = 44cm`）
+     - `ModeId = 2`：长袍下摆（优雅缓波、`Ls = 72cm`）
+     - `ModeId = 3`：大披风/飘带（大振幅、`Ls = 78cm`）
+     - `ModeId = 4`：冕旒垂珠微摆（`Lstr = 14cm`）
+     - `ModeId = 5`：玉佩/挂穗重力垂向 Rodrigues 摆动
+   - `UV1.y = PhaseSeed ∈ [0, 1]`（同一串珠或同片布料用同一随机种子）。
+   - 为避免 P 社网格导出器合并重合 `UV1` 导致顶点被焊接，开启 `MALIANG_UV1_EMBED` 时在导出端叠加 `(UV0 - 0.5) * 0.02`，着色器用 `MaliangRecoverUV1` 自动还原。
+
+2. **GPU Billboard 粒子四边形（`MaliangDecodeQuad`）**
+   - 每个粒子是一个退化微四边形（半径 `0.08 cm`），4 个顶点的 `Normal.xy = Corner / sqrt(2)`（`Corner ∈ {(±1, ±1)}`）。
+   - `UV1 = BaseUV1 + Corner * 0.0004`（防顶点合并）：`BaseUV1.x` 存相位或 `floor(Layer/Orbit/ChildIdx) + Phase * 0.98`，`BaseUV1.y` 存粒子半尺寸（cm）。
+
+3. **AE Plexus 动态连线与成面（`VS_maliang_plexus_edges` / `facets`）**
+   - **连线（Edges）**：每条候选邻边是一个 4 顶点四边形，`Position` 存端点 `A0`，`Normal` 存单位方向 `normalize(B0 - A0)`，`UV1.x = length(B0 - A0)`，`UV1.y = EdgeSeed`，`UV0.x ∈ {0, 1}` 区分端点，`UV0.y ∈ {0, 1}` 区分丝带两侧。
+   - **三角面（Facets）**：每个候选三角形的 3 个顶点各自把自身锚点放 `Position`，另外两个顶点的相对方向分别放 `Normal` / `Tangent`，相对距离分别放 `UV1.x` / `UV1.y`，重心坐标放 `UV0.xy`（`(0,0)` / `(1,0)` / `(0,1)`）。
+
+4. **CK3 肖像坐标系约定（换骨骼 / 非人形模型必读）**
+   - CK3 成年人形肖像单位为厘米（cm），脚底约 `Y ≈ 0`，地面碰撞默认 `FloorY = 7 cm`，躯干中心约 `Y ≈ 105–126 cm`，头部中心约 `(0, 156, -2)`（挂在 `head` 骨骼的头空间特效自动减 `156`），右手掌心偏移 `(-7.0, 3.6, 0.15)`、指尖 `(-2.35, 0, 0)`。
+   - 若用于矮人、巨兽或非 CK3 比例角色，仅需调整 `maliang_math.fxh`（`MaliangPortraitBodySDF` / `MaliangHandFrame`）与 `maliang_physics.fxh`（`FloorY` / `ShieldC`）中的常量。
+
+---
+
+## 6. 跨游戏移植指南：CK3 / Victoria 3 / EU5（含 DX12 与 Vulkan）
+
+### 后端兼容性矩阵（实测）
+
+| 游戏 | 渲染后端 | Track A (`maliang.shader` + 15 模块) | Track B 原版覆写 & `maliang_map.shader` | 验证状态 |
+| --- | --- | --- | --- | --- |
+| **Crusader Kings III** | DX11 | 原生支持（默认配置） | 原生支持 | FXC `/O3` 242/242 实测通过 |
+| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | 原生支持（0 反向 smoothstep / 0 `rsqrt` / 0 `atan2(0,0)`） | 原生支持 | 静态全量 GLSL 4.50 门禁清零 |
+| **Victoria 3** | DX11 / Vulkan | 替换 `maliang_platform_vic3.fxh` 后完整支持 | 仅限 CK3（勿复制） | FXC 跨游桥接实测通过 |
+| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | 替换 `maliang_platform_eu5.fxh` + `DepthBias = 500` 后完整支持肖像/挂件/VFX | 仅限 CK3（EU5 地图使用 `pdx_mesh2` 管线） | 微软 DXC 1.9 `vs_6_0`/`ps_6_0` 42/42 实测通过 |
+
+### EU5（DX12 与 Vulkan）接入 3 步走
+
+1. 复制 Track A 文件：`maliang.shader`、`maliang_noise_lut.dds`、`maliang_optics_lut.dds`、`maliang/*.fxh`（**不要**复制 CK3 的 Track B 7 个原版覆写和 `maliang_map.shader`）。
+2. 用 `docs/platform_templates/maliang_platform_eu5.fxh`（或马良工坊「跨游桥接 → EU5」导出的文件）覆盖 `gfx/FX/maliang/maliang_platform.fxh`。该模板已按 EU5 引擎实测对齐以下 5 项差异：
+   - 引入 `"standardfuncsgfx.fxh"` 并用 `_GCGlobalTime` 驱动 `MaliangTime()`（不再包含 CK3 独有的 `portrait_coa.fxh` / `shader_utility.fxh`）。
+   - `ConstantBuffer(5)` 使用 EU5 的 `LightDirT` 结构体、`PatternColorOverrides[16]` 与 `vCoaOffsetAndScale`。
+   - `VS_OUTPUT_PDXMESHPORTRAIT` 移除 CK3 独有的 `ShadowProj`，`InstanceIndex` 位于 `TEXCOORD7`。
+   - `MaliangNoiseLUT` / `MaliangOpticsLUT` 绑定至 `Index = 13 / 14`（紧跟 `CoatOfArms` `Index = 12`，严格控制在 Vulkan 16 槽基础描述符保障内）。
+   - `maliang_materials.fxh` 在 `MALIANG_ENGINE_EU5` 下自动切换 4 参数 `ApplyVariationPatterns` 与 EU5 `CoatOfArms` `Overlay` 纹章混合。
+3. 在 `gfx/FX/maliang/maliang_states.fxh` 中，将 `maliang_shadow_rs` 的 `DepthBias` 从 `40000` 改为 `500`（EU5 引擎明确警告 `DepthBias > 10000` 会导致阴影穿透模型）。
+
+> **为什么 EU5 Vulkan 能直接跑马良？**
+> EU5 在 Windows/Linux 上通过内置 **DXC (`dxcompiler.dll`, SM 6.x)** 直接把 HLSL 编译为 DXIL（DX12）或 **SPIR-V（Vulkan）**。马良 v8.0 已彻底清零 SPIR-V 与 GLSL 4.50 的所有未定义行为：全部 ~88 处反向 `smoothstep(hi, lo, x)` 改为 `1.0f - smoothstep(lo, hi, x)`，全部负数底 `pow(x, 2.0f)` 改为 `x * x`，全部 11 处 `atan2` 加零点保护，零 `rsqrt`，零 `PdxCalculateLod`（EU5 引擎标注该方法在 Vulkan 上编译失败），阴影 VS/PS 阶段接口严格对齐 `VS_OUTPUT_PDXMESHSHADOWSTANDARD`。
+>
+> *边界说明*：EU5 肖像仍沿用经典 `cw/pdxmesh.fxh`（`VS_INPUT_PDXMESHSTANDARD` + `JointVertexMatrices`），可直接跑完整 `maliang.shader`；EU5 新一代大地图单位/建筑已迁移至 Bindless `cw/mesh2/pdx_mesh2.fxh` 管线，如需在大地图调用马良 PBR 光学函数，只需把 `maliang_lighting.fxh` / `maliang_materials.fxh` 的纯像素光学函数按需引入 EU5 材质着色器即可。
+
+### Victoria 3 接入 2 步走
+
+1. 复制 Track A 文件（不复制 Track B 与 `maliang_map.shader`）。
+2. 用 `docs/platform_templates/maliang_platform_vic3.fxh` 覆盖 `gfx/FX/maliang/maliang_platform.fxh`（已自动引入 `"sharedconstants.fxh"`、使用 `GlobalTime`、`LightDirT`、`PatternColorOverrides[16]` 与 Vulkan 16 槽安全的 `Index = 13 / 14`）。
+
+---
+
+## 7. 常见排查
+
+- **修改参数后游戏内没变化**：确认保存路径为 `gfx/FX/maliang/maliang_user_config.fxh`（非下载目录副本），并在游戏内执行 `reloadfx all`。
+- **导出着色器报编译错误**：检查是否手写添加了 `//` 或 `#` 注释；用马良工坊导入再导出可自动清理格式。
+- **人物白领子或白胡子泛光过亮**：在马良工坊「原版覆写 → 流彩光学泛光」中调高 `ML_CFG_BLOOM_CHROMA_GATE`（默认 `0.78`，可拉至 `0.85–0.92`）或提高 `ML_CFG_BLOOM_THRESHOLD`。
+- **与其他画质 Mod 联用或 CK3 大版本更新冲突**：执行 `tools\maliang_optional_patches.ps1 -Action remove -Modules B1,B2,B3 -TargetModDir "你的Mod路径"`（或在启动器取消勾选独立 B1–B3 子 Mod），核心 Track A 零冲突继续运行。

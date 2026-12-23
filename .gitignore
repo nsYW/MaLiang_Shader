@@ -1,0 +1,7 @@
+_disabled_vanilla_patch/
+*.scache
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+__pycache__/
