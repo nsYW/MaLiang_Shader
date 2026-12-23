@@ -1789,3 +1789,13 @@ Effect maliang_vfx_volumetric_cloud_body
 	DepthStencilState = "maliang_depth_ro"
 	Defines = { "MALIANG_VOL_BODY_SPACE" }
 }
+
+Effect maliang_vfx_volumetric_cloud_vortex
+{
+	VertexShader = "VS_maliang_vol_proxy"
+	PixelShader = "PS_maliang_vol_cloud"
+	BlendState = "maliang_rt_premul"
+	RasterizerState = "maliang_front_cull"
+	DepthStencilState = "maliang_depth_ro"
+	Defines = { "MALIANG_VOL_VORTEX" }
+}

@@ -1694,23 +1694,50 @@ PixelShader =
 			float turb = ML_CFG_MIST_TURB * ML_CFG_GLOBAL_TURBULENCE;
 			float invSc = 1.0f / max( ML_CFG_MIST_SCALE * ML_CFG_GLOBAL_SCALE, 0.25f );
 
-			float3 curlW = MaliangBeltramiCurl3D( pLoc * 0.15f, T * ( 0.42f * spd ) ) * ( 9.0f * turb );
-			float3 pFlow = pLoc + curlW + float3( -T * ( 7.2f * spd ), -T * ( 8.8f * spd ), sin( T * 0.32f ) * 2.8f );
+			#ifdef MALIANG_VOL_VORTEX
+				float swirlRate = 0.092f * spd * ML_CFG_GLOBAL_VORTEX;
+				float helixTwist = 1.15f;
+				float turbBoost = 1.45f;
+			#else
+				float swirlRate = 0.042f * spd * ML_CFG_GLOBAL_VORTEX;
+				float helixTwist = 0.58f;
+				float turbBoost = 1.00f;
+			#endif
 
-			float3 uvw = pFlow * ( 0.0082f * invSc );
-			float2 vN = MaliangVolNoise3DLod0( float3( uvw.xy, uvw.z * 5.2f ), 0.22f * turb );
+			float orbitAng = -frac( T * swirlRate ) * 6.2831853f + q.y * helixTwist;
+			float sOrb, cOrb;
+			sincos( orbitAng, sOrb, cOrb );
+			float3 pSpine = float3( pLoc.x, pLoc.y - VolCenter.y, pLoc.z );
+			float3 pCirc = MaliangRotY( pSpine, cOrb, sOrb );
+			pCirc.y += VolCenter.y;
 
-			float3 gP = pFlow * ( 0.052f * invSc );
+			float rXZ = length( pLoc.xz );
+			float domeArch = ( 1.0f - saturate( rXZ * 0.011f ) ) * 14.0f;
+			pCirc += float3( -T * ( 5.6f * spd ), -T * ( 8.4f * spd ) - domeArch, 0.0f );
+
+			float3 curl1 = MaliangBeltramiCurl3D( pCirc * ( 0.135f * invSc ), T * ( 0.48f * spd ) ) * ( 11.5f * turb * turbBoost );
+			float3 pFlow = pCirc + curl1;
+			if ( DetailMode > 0.5f )
+			{
+				float3 curl2 = MaliangBeltramiCurl3D( ( pCirc + curl1 * 0.62f ) * ( 0.34f * invSc ) + float3( 3.1f, 1.7f, 2.3f ), -T * ( 0.85f * spd ) ) * ( 4.8f * turb * turbBoost );
+				pFlow += curl2;
+			}
+
+			float3 uvw = pFlow * ( 0.0080f * invSc );
+			float2 vN = MaliangVolNoise3DLod0( float3( uvw.xy, uvw.z * 5.2f ), 0.26f * turb * turbBoost );
+
+			float3 gP = pFlow * ( 0.050f * invSc );
 			float gyr1 = dot( sin( gP ), cos( gP.yzx ) );
 			float billow = saturate( 0.50f + 0.34f * gyr1 );
 			if ( DetailMode > 0.5f )
 			{
-				float3 gP2 = gP * 2.15f + float3( 1.7f, -T * ( 0.52f * spd ), 2.9f );
+				float boilPh = frac( T * ( 0.085f * spd ) ) * 6.2831853f;
+				float3 gP2 = gP * 2.18f + float3( 1.7f + curl1.x * 0.08f, -boilPh, 2.9f + curl1.z * 0.08f );
 				float gyr2 = dot( sin( gP2 ), cos( gP2.yzx ) );
-				billow = saturate( 0.50f + 0.28f * gyr1 + 0.17f * gyr2 );
+				billow = saturate( 0.50f + 0.27f * gyr1 + 0.19f * gyr2 );
 			}
 
-			float fbm3D = vN.x * 0.48f + vN.y * 0.22f + billow * 0.30f;
+			float fbm3D = vN.x * 0.45f + vN.y * 0.23f + billow * 0.32f;
 			float shapeSoft = sqrt( shape );
 			return smoothstep( 0.28f, 0.72f, fbm3D * ( 0.58f + 0.74f * shapeSoft ) ) * shapeSoft;
 		}
