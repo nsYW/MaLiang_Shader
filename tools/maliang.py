@@ -47,7 +47,64 @@ ALIASES = {
     "particles": "maliang_vfx_particles_calm",
 }
 
-TRACK_B_PREFIXES = ("ML_CFG_BLOOM_", "ML_CFG_VANILLA_", "ML_CFG_WATER_")
+TRACK_B_PREFIXES = ("ML_CFG_BLOOM_", "ML_CFG_VANILLA_", "ML_CFG_WATER_", "ML_CFG_GRADE_")
+
+GRADE_PRESETS: dict[str, tuple[str, dict[str, str]]] = {
+    "neutral": (
+        "Reset all 3D color grading knobs to neutral pass-through",
+        {
+            "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.00", "GRADE_CONTRAST": "1.00",
+            "GRADE_SHADOW_LIFT": "0.00", "GRADE_HIGHLIGHT_ROLL": "0.00", "GRADE_SATURATION": "1.00",
+            "GRADE_VIBRANCE": "0.00", "GRADE_TEMPERATURE": "0.00", "GRADE_TINT": "0.00",
+            "GRADE_SPLIT_TONE": "0.00", "GRADE_VIGNETTE": "0.00",
+        },
+    ),
+    "ancient_scroll": (
+        "Warm bronze-gold Chinese scroll look with soft shadow rescue",
+        {
+            "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.06", "GRADE_CONTRAST": "1.04",
+            "GRADE_SHADOW_LIFT": "0.26", "GRADE_HIGHLIGHT_ROLL": "0.18", "GRADE_SATURATION": "1.02",
+            "GRADE_VIBRANCE": "0.18", "GRADE_TEMPERATURE": "0.12", "GRADE_TINT": "0.02",
+            "GRADE_SPLIT_TONE": "0.24", "GRADE_VIGNETTE": "0.14",
+        },
+    ),
+    "ink_celadon": (
+        "Crisp cool-jade ink painting tone with clean shadow separation",
+        {
+            "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.05", "GRADE_CONTRAST": "1.08",
+            "GRADE_SHADOW_LIFT": "0.22", "GRADE_HIGHLIGHT_ROLL": "0.24", "GRADE_SATURATION": "0.94",
+            "GRADE_VIBRANCE": "0.20", "GRADE_TEMPERATURE": "-0.10", "GRADE_TINT": "-0.08",
+            "GRADE_SPLIT_TONE": "0.34", "GRADE_VIGNETTE": "0.16",
+        },
+    ),
+    "cinematic_warm": (
+        "Filmic warm-gold highlights & cool slate shadows (palace drama)",
+        {
+            "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.04", "GRADE_CONTRAST": "1.10",
+            "GRADE_SHADOW_LIFT": "0.24", "GRADE_HIGHLIGHT_ROLL": "0.22", "GRADE_SATURATION": "1.04",
+            "GRADE_VIBRANCE": "0.14", "GRADE_TEMPERATURE": "0.16", "GRADE_TINT": "0.00",
+            "GRADE_SPLIT_TONE": "0.42", "GRADE_VIGNETTE": "0.24",
+        },
+    ),
+    "crisp_daylight": (
+        "Clean high-clarity natural daylight with shadow recovery",
+        {
+            "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.10", "GRADE_CONTRAST": "1.03",
+            "GRADE_SHADOW_LIFT": "0.28", "GRADE_HIGHLIGHT_ROLL": "0.15", "GRADE_SATURATION": "1.02",
+            "GRADE_VIBRANCE": "0.22", "GRADE_TEMPERATURE": "0.02", "GRADE_TINT": "0.00",
+            "GRADE_SPLIT_TONE": "0.08", "GRADE_VIGNETTE": "0.00",
+        },
+    ),
+    "dark_rescue": (
+        "Zero-tint pure shadow toe rescue for dark halls & black fabrics",
+        {
+            "GRADE_STRENGTH": "1.00", "GRADE_EXPOSURE": "0.06", "GRADE_CONTRAST": "1.00",
+            "GRADE_SHADOW_LIFT": "0.38", "GRADE_HIGHLIGHT_ROLL": "0.12", "GRADE_SATURATION": "1.00",
+            "GRADE_VIBRANCE": "0.08", "GRADE_TEMPERATURE": "0.00", "GRADE_TINT": "0.00",
+            "GRADE_SPLIT_TONE": "0.00", "GRADE_VIGNETTE": "0.00",
+        },
+    ),
+}
 EFFECT_FIELDS = ("VertexShader", "PixelShader", "BlendState", "RasterizerState", "DepthStencilState")
 HELPER_SIG_RE = re.compile(
     r"\b(?:void|bool|int|uint|float[234]?|float3x3|float4x4|PS_MALIANG_OUT|VS_OUTPUT_PDXMESHPORTRAIT)\s+(Maliang\w+)\s*\([^)]*\)\s*\{",
@@ -461,6 +518,33 @@ def cmd_patches(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_grade(args: argparse.Namespace) -> int:
+    if args.list_presets or not args.preset:
+        print(f"3D Color Grading Presets ({len(GRADE_PRESETS)}, requires Track B module B5, zero 2D UI impact):")
+        for name, (desc, vals) in GRADE_PRESETS.items():
+            print(f"  {name:16s} {desc}")
+        return 0
+    key = args.preset.strip().lower()
+    if key not in GRADE_PRESETS:
+        raise SystemExit(f"Error: unknown grading preset '{args.preset}'. Valid: {', '.join(GRADE_PRESETS)}")
+    fx_dir = resolve_fx_dir(args.fx_dir)
+    cfg_path = fx_dir / "maliang" / "maliang_user_config.fxh"
+    knobs = parse_knobs(cfg_path)
+    knob_map = {k["name"]: k for k in knobs}
+    desc, vals = GRADE_PRESETS[key]
+    updates: dict[str, tuple[str, str]] = {}
+    for k, v in vals.items():
+        kb = resolve_knob(k, knob_map)
+        updates[kb["name"]] = (kb["kind"], format_hlsl_val(v, kb["type"], kb["default"]))
+    if args.strength is not None:
+        kb = resolve_knob("GRADE_STRENGTH", knob_map)
+        updates[kb["name"]] = (kb["kind"], format_hlsl_val(str(args.strength), kb["type"], kb["default"]))
+    cfg_path.write_text(update_config_text(cfg_path.read_text(encoding="utf-8"), updates), encoding="utf-8")
+    print(f"Applied 3D color grade preset '{key}' ({desc}) -> {cfg_path}")
+    print("Run 'reloadfx all' in game console (ensure Track B module B5 is installed).")
+    return 0
+
+
 def cmd_audit(args: argparse.Namespace) -> int:
     root = repo_root()
     fx_dir = resolve_fx_dir(args.fx_dir)
@@ -575,11 +659,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_pat = sub.add_parser("patches", help="Generate/manage optional Track B vanilla patches for CK3, Vic3, or EU5.")
     p_pat.add_argument("action", choices=["status", "install", "remove"], help="Patch action")
     p_pat.add_argument("--engine", default="ck3", choices=["ck3", "vic3", "eu5"], help="Target game engine (default: ck3)")
-    p_pat.add_argument("--modules", "-m", default="all", help="Comma-separated modules (CK3: B1,B2,B3,B4; Vic3/EU5: B1,B3,B4; or B1-B3, all)")
+    p_pat.add_argument("--modules", "-m", default="all", help="Comma-separated modules (CK3: B1-B5; Vic3/EU5: B1,B3,B4,B5; or all)")
     p_pat.add_argument("--mod", help="Target mod or optional submod root directory (defaults to repo root for status)")
     p_pat.add_argument("--game-dir", help="Path to game install root (auto-detected from Steam if omitted)")
     p_pat.add_argument("--dry-run", action="store_true", help="Preview patched/removed files without modifying disk")
     p_pat.set_defaults(func=cmd_patches)
+
+    p_grd = sub.add_parser("grade", help="Apply or list 3D-only global color grading presets (requires Track B B5).")
+    p_grd.add_argument("preset", nargs="?", help=f"Preset name ({', '.join(GRADE_PRESETS)})")
+    p_grd.add_argument("--list", dest="list_presets", action="store_true", help="List available 3D grading presets")
+    p_grd.add_argument("--strength", type=float, help="Optional master GRADE_STRENGTH override (0.0..1.0)")
+    p_grd.set_defaults(func=cmd_grade)
 
     p_aud = sub.add_parser("audit", help="Run zero-comment, knob-liveness, Effect/ML_OV_* reachability, and SPIR-V UB audit.")
     p_aud.add_argument("--presets-dir", help="Optional presets directory to audit")

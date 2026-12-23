@@ -310,6 +310,9 @@ PixelShader =
 					AlbedoAdj = lerp( AlbedoAdj, AlbedoAdj * float3( 0.78f, 0.89f, 0.83f ), GrooveMask * ( 0.34f * ML_CFG_BRONZE_PATINA ) );
 					AlbedoAdj = lerp( AlbedoAdj, AlbedoAdj * float3( 1.08f, 1.04f, 0.96f ), ConvexEdge * 0.20f * BronzeMask );
 				#endif
+				#ifdef MALIANG_COURT_PBR
+					AlbedoAdj = MaliangCoreCourtAlbedoFloor( AlbedoAdj, Metalness, ML_CFG_COURT_AMBIENT_LIFT );
+				#endif
 
 				SMaterialProperties Mat = GetMaterialProperties( AlbedoAdj, Normal, Roughness, SpecRaw, Metalness );
 

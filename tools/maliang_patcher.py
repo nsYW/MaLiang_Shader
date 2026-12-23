@@ -305,6 +305,30 @@ def _hair_hack_block(uv_expr: str) -> str:
     )
 
 
+def patch_restorescene(txt: str) -> str:
+    txt = strip_comments(txt)
+    txt = add_includes(txt, ("maliang/maliang_user_config.fxh", "maliang/maliang_vanilla_core.fxh"), "restorescene")
+    return patch_maincode(
+        txt,
+        "PixelShader",
+        lambda b: sub_once(
+            b,
+            r"(#ifdef\s+ALPHA\s+(\w+)\.rgb\s*=\s*RestoreScene\s*\([^;]+;\s*#else\s+\2\s*=\s*RestoreScene\s*\([^;]+;\s*#endif)",
+            (
+                r"\1" + "\n"
+                "\t\t\t#ifdef ALPHA\n"
+                r"\t\t\t\t\2.rgb = MaliangCoreColorGrade( \2.rgb, Input.uv, 0.0f );" + "\n"
+                "\t\t\t#else\n"
+                r"\t\t\t\t\2.rgb = MaliangCoreColorGrade( \2.rgb, Input.uv, 1.0f );" + "\n"
+                "\t\t\t#endif"
+            ),
+            "restorescene::ColorGrade",
+            flags=re.S,
+        ),
+        "restorescene",
+    )
+
+
 # ---------------- B4 Shared Patchers (CK3 / Vic3 / EU5) ----------------
 
 def patch_downsample(txt: str) -> str:
@@ -724,6 +748,12 @@ def patch_ck3_court(txt: str) -> str:
         lambda m: SNIPPET_CK3_COURT_KEY_LIGHT + "\n\t\t" + m.group(1),
         "ck3::court::keylight",
     )
+    txt = sub_once(
+        txt,
+        r"(GetSpecularAA\s*\(\s*Normal\s*,\s*1\.0f\s*,\s*1\.0f\s*,\s*Properties\.a\s*\)\s*;)",
+        r"\1\n\t\t\tDiffuse.rgb = MaliangCoreCourtAlbedoFloor( Diffuse.rgb, Properties.b, ML_CFG_COURT_AMBIENT_LIFT );",
+        "ck3::court::albedo_floor",
+    )
     txt = replace_once(
         txt,
         "float3 Color = DiffuseIBL + SpecularIBL + DiffuseLight + SpecularLight + DiffuseTranslucency;",
@@ -897,6 +927,12 @@ def patch_ck3_court(txt: str) -> str:
     txt = patch_maincode(txt, "PS_anisotropic_hair", _court_aniso, "ck3::court")
 
     def _court_rgb_blend(b: str) -> str:
+        b = sub_once(
+            b,
+            r"(SMaterialProperties\s+MaterialProps\s*=\s*GetMaterialProperties\s*\()",
+            "Diffuse.rgb = MaliangCoreCourtAlbedoFloor( Diffuse.rgb, Properties.b, ML_CFG_COURT_AMBIENT_LIFT );\n\t\t\t\t" + r"\1",
+            "ck3::court::PS_rgb_mask_blend::albedo_floor",
+        )
         b = sub_once(
             b,
             r"(float3\s+Color\s*=\s*DiffuseIBL\s*\+\s*SpecularIBL\s*\+\s*DiffuseLight\s*\+\s*SpecularLight\s*;)",
@@ -1180,6 +1216,10 @@ ENGINE_PATCHES: dict[str, dict[str, tuple[str, tuple[tuple[str, str, Callable[[s
                 ("jomini/gfx/FX/jomini/downsample.shader", "gfx/FX/jomini/downsample.shader", patch_downsample),
             ),
         ),
+        "B5": (
+            "3D-Only Global Color Grading (jomini/restorescene.shader, zero 2D UI impact)",
+            (("jomini/gfx/FX/jomini/restorescene.shader", "gfx/FX/jomini/restorescene.shader", patch_restorescene),),
+        ),
     },
     "vic3": {
         "B1": (
@@ -1200,6 +1240,10 @@ ENGINE_PATCHES: dict[str, dict[str, tuple[str, tuple[tuple[str, str, Callable[[s
                 ("jomini/gfx/FX/jomini/downsample.shader", "gfx/FX/jomini/downsample.shader", patch_downsample),
             ),
         ),
+        "B5": (
+            "3D-Only Global Color Grading (jomini/restorescene.shader, zero 2D UI impact)",
+            (("jomini/gfx/FX/jomini/restorescene.shader", "gfx/FX/jomini/restorescene.shader", patch_restorescene),),
+        ),
     },
     "eu5": {
         "B1": (
@@ -1219,6 +1263,10 @@ ENGINE_PATCHES: dict[str, dict[str, tuple[str, tuple[tuple[str, str, Callable[[s
                 ("jomini/loading_screen/gfx/FX/jomini/gui_portrait.shader", "loading_screen/gfx/FX/jomini/gui_portrait.shader", patch_gui_portrait),
                 ("jomini/loading_screen/gfx/FX/jomini/downsample.shader", "loading_screen/gfx/FX/jomini/downsample.shader", patch_downsample),
             ),
+        ),
+        "B5": (
+            "3D-Only Global Color Grading (loading_screen/gfx/FX/jomini/restorescene.shader, zero 2D UI impact)",
+            (("jomini/loading_screen/gfx/FX/jomini/restorescene.shader", "loading_screen/gfx/FX/jomini/restorescene.shader", patch_restorescene),),
         ),
     },
 }

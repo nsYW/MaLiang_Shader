@@ -137,6 +137,61 @@ Code
 	#else
 		static const float ML_CFG_COURT_AMBIENT_LIFT    = 1.00f;
 	#endif
+	#ifdef ML_OV_GRADE_STRENGTH
+		static const float ML_CFG_GRADE_STRENGTH        = ML_OV_GRADE_STRENGTH;
+	#else
+		static const float ML_CFG_GRADE_STRENGTH        = 1.00f;
+	#endif
+	#ifdef ML_OV_GRADE_EXPOSURE
+		static const float ML_CFG_GRADE_EXPOSURE        = ML_OV_GRADE_EXPOSURE;
+	#else
+		static const float ML_CFG_GRADE_EXPOSURE        = 0.00f;
+	#endif
+	#ifdef ML_OV_GRADE_CONTRAST
+		static const float ML_CFG_GRADE_CONTRAST        = ML_OV_GRADE_CONTRAST;
+	#else
+		static const float ML_CFG_GRADE_CONTRAST        = 1.00f;
+	#endif
+	#ifdef ML_OV_GRADE_SHADOW_LIFT
+		static const float ML_CFG_GRADE_SHADOW_LIFT     = ML_OV_GRADE_SHADOW_LIFT;
+	#else
+		static const float ML_CFG_GRADE_SHADOW_LIFT     = 0.00f;
+	#endif
+	#ifdef ML_OV_GRADE_HIGHLIGHT_ROLL
+		static const float ML_CFG_GRADE_HIGHLIGHT_ROLL  = ML_OV_GRADE_HIGHLIGHT_ROLL;
+	#else
+		static const float ML_CFG_GRADE_HIGHLIGHT_ROLL  = 0.00f;
+	#endif
+	#ifdef ML_OV_GRADE_SATURATION
+		static const float ML_CFG_GRADE_SATURATION      = ML_OV_GRADE_SATURATION;
+	#else
+		static const float ML_CFG_GRADE_SATURATION      = 1.00f;
+	#endif
+	#ifdef ML_OV_GRADE_VIBRANCE
+		static const float ML_CFG_GRADE_VIBRANCE        = ML_OV_GRADE_VIBRANCE;
+	#else
+		static const float ML_CFG_GRADE_VIBRANCE        = 0.00f;
+	#endif
+	#ifdef ML_OV_GRADE_TEMPERATURE
+		static const float ML_CFG_GRADE_TEMPERATURE     = ML_OV_GRADE_TEMPERATURE;
+	#else
+		static const float ML_CFG_GRADE_TEMPERATURE     = 0.00f;
+	#endif
+	#ifdef ML_OV_GRADE_TINT
+		static const float ML_CFG_GRADE_TINT            = ML_OV_GRADE_TINT;
+	#else
+		static const float ML_CFG_GRADE_TINT            = 0.00f;
+	#endif
+	#ifdef ML_OV_GRADE_SPLIT_TONE
+		static const float ML_CFG_GRADE_SPLIT_TONE      = ML_OV_GRADE_SPLIT_TONE;
+	#else
+		static const float ML_CFG_GRADE_SPLIT_TONE      = 0.00f;
+	#endif
+	#ifdef ML_OV_GRADE_VIGNETTE
+		static const float ML_CFG_GRADE_VIGNETTE        = ML_OV_GRADE_VIGNETTE;
+	#else
+		static const float ML_CFG_GRADE_VIGNETTE        = 0.00f;
+	#endif
 	#ifdef ML_OV_WATER_DEPTH_OPTICS
 		static const float ML_CFG_WATER_DEPTH_OPTICS    = ML_OV_WATER_DEPTH_OPTICS;
 	#else

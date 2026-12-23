@@ -32,9 +32,9 @@ examples/                                        # 开箱即用资产样例与�
 
 - **Track A（`gfx/FX/`，零原版覆写）**：只新增 `maliang*` 文件，不覆写任何原版着色器，CK3/Vic3/EU5 大版本更新安全无忧，可与任意架空/大改 Mod 叠加。
 - **Track B（`tools/maliang_patcher.py`，零副本跨引擎实时原版补丁器）**：仓库不再存放易随游戏更新腐化的原版 `.shader` 静态副本；`maliang.py patches` 直接读取本机 Steam 游戏目录中的原版着色器（自动探测或 `--game-dir` 指定），剥离全部注释并以严格单点锚校验注入零注释马良挂钩：
-  - **CK3（`gfx/FX/`）**：`B1`（`jomini/portrait.shader`、`court_scene.shader`）、`B2`（`pdxmesh.shader` 大地图 Fast-PBR）、`B3`（`pdxwater.shader`、`river_surface.shader`）、`B4`（`jomini/gui_portrait.shader`、`jomini/downsample.shader`）。
-  - **Victoria 3（`gfx/FX/`）**：`B1`（`jomini/portrait.shader`）、`B3`（`pdxwater.shader`、`river_surface.shader`）、`B4`（`jomini/gui_portrait.shader`、`jomini/downsample.shader`）。*（不含 `B2`：Vic3 原版 `pdxmesh.shader` 无 CK3 `MAP_LIGHTING_HACK` 指令槽瓶颈。）*
-  - **Europa Universalis V（`loading_screen/gfx/FX/` 与 `main_menu/gfx/FX/`）**：`B1`（`loading_screen/gfx/FX/jomini/portrait.shader`，含 `PS_attachment_coa`）、`B3`（`main_menu/gfx/FX/pdxwater.shader`、`main_menu/gfx/FX/river_surface.shader`）、`B4`（`loading_screen/gfx/FX/jomini/gui_portrait.shader`、`loading_screen/gfx/FX/jomini/downsample.shader`）。*（不含 `B2`：EU5 地图已迁移至 GBuffer + Bindless `cw/mesh2`。）*
+  - **CK3（`gfx/FX/`）**：`B1`（`jomini/portrait.shader`、`court_scene.shader`）、`B2`（`pdxmesh.shader` 大地图 Fast-PBR）、`B3`（`pdxwater.shader`、`river_surface.shader`）、`B4`（`jomini/gui_portrait.shader`、`jomini/downsample.shader`）、`B5`（`jomini/restorescene.shader` —— 3D 专属整体调色，严格不碰 2D UI 菜单）。
+  - **Victoria 3（`gfx/FX/`）**：`B1`（`jomini/portrait.shader`）、`B3`（`pdxwater.shader`、`river_surface.shader`）、`B4`（`jomini/gui_portrait.shader`、`jomini/downsample.shader`）、`B5`（`jomini/restorescene.shader`）。*（不含 `B2`：Vic3 原版 `pdxmesh.shader` 无 CK3 `MAP_LIGHTING_HACK` 指令槽瓶颈。）*
+  - **Europa Universalis V（`loading_screen/gfx/FX/` 与 `main_menu/gfx/FX/`）**：`B1`（`loading_screen/gfx/FX/jomini/portrait.shader`，含 `PS_attachment_coa`）、`B3`（`main_menu/gfx/FX/pdxwater.shader`、`main_menu/gfx/FX/river_surface.shader`）、`B4`（`loading_screen/gfx/FX/jomini/gui_portrait.shader`、`loading_screen/gfx/FX/jomini/downsample.shader`）、`B5`（`loading_screen/gfx/FX/jomini/restorescene.shader`）。*（不含 `B2`：EU5 地图已迁移至 GBuffer + Bindless `cw/mesh2`。）*
 
 ```bash
 # 查看目标 Mod 已安装的 Track B 模块（支持 ck3 / vic3 / eu5）
@@ -56,22 +56,24 @@ python tools/maliang.py patches remove --engine eu5 --modules B1,B3 --mod "你�
 马良采用 **「纯代码预设库 + 零依赖 Python 3 CLI + 引擎内真实热重载」** 工作流：直接以 `gfx/FX/maliang.shader` 与 `maliang_user_config.fxh` 为单一真相源（零参数漂移），在真实引擎光照与噪波下所见即所得调参。
 
 ```bash
-# 1) 浏览所有内置 Effect、简称别名、110 项活跃参数与现成预设
+# 1) 浏览所有内置 Effect、简称别名、121 项活跃参数与现成预设
 python tools/maliang.py list aliases
-python tools/maliang.py list knobs --group FLAME
+python tools/maliang.py list knobs --group GRADE
 python tools/maliang.py list presets
 
 # 2) 一键安装 Track A + 引擎桥接（ck3 / vic3 / eu5）+ 可选特效配方到目标 Mod
 python tools/maliang.py install --mod "你的Mod路径" --engine ck3 --effects fx_sacred_fire_azure,fx_plexus_constellation_tight
 
-# 3) 查看或微调 maliang_user_config.fxh 中的全局参数
+# 3) 查看/微调全局参数，或一键套用 3D 专属整体调色预设（需安装 B5，不影响 2D 菜单 UI）
 python tools/maliang.py config --show --group BLOOM
 python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.22
+python tools/maliang.py grade --list
+python tools/maliang.py grade ancient_scroll
 
 # 4) 生成零注释单特效局部覆写 .shader（ML_OV_* 编译期覆写，零运行时开销，自动附带 Shadow Pass）
 python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
 
-# 5) 一键全量审计（零注释 / 110 项活跃参数 / Effect 与 ML_OV_* 可达性 / SPIR-V 静态检查）
+# 5) 一键全量审计（零注释 / 121 项活跃参数 / Effect 与 ML_OV_* 可达性 / SPIR-V 静态检查）
 python tools/maliang.py audit
 ```
 
@@ -111,7 +113,7 @@ reloadfx all
 
 | 文件 | 阶段 | 核心公开函数 / 入口 |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | 共用 | 110 项 `ML_CFG_*` 参数（109 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | 共用 | 121 项 `ML_CFG_*` 参数（120 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | 共用 | `MaliangTime`、`MaliangGetPortraitLightDir/Type`、`MaliangPackOutput`、`MaliangApplyOpacity`、`MaliangColorMaskBlend`、全部 `TextureSampler` 与 `ConstantBuffer(5)` |
 | `maliang_states.fxh` | 状态 | `maliang_no_cull`、`maliang_back_cull`、`maliang_shadow_rs`、`maliang_rt_opaque/alpha/additive/premul`、`maliang_alpha_to_coverage`、`maliang_depth_rw/ro` |
 | `maliang_math.fxh` | 共用 | `MaliangSafeNormalize`、`MaliangSafeAtan2`、`MaliangRotX/Y/Z`、`MaliangHash3`、`MaliangBeltramiCurl3D`、`MaliangCapsuleSDF`、`MaliangPortraitBodySDF`、`MaliangSoftBodyFade`、`MaliangHeadAvoidFade`、`MaliangDecodeQuad`、`MaliangBillboardBasis`、`MaliangHandFrame`、`MaliangToneGuard`、`MaliangPrismRimFast`、`MaliangBoxSDF`、`MaliangSegSDF`、`MaliangColorOverLife`、`MaliangSampleCurlCloud`、`MaliangSampleVolume3D`、`MaliangSharpenA2C` |
@@ -125,7 +127,7 @@ reloadfx all
 | `maliang_form.fxh` | VS+PS | `MaliangFormNoise3D`、`VS/PS_maliang_form`、`VS/PS_maliang_blackhole_stream`、`PS_maliang_blackhole_core` |
 | `maliang_particles.fxh` | VS+PS | `VS_maliang_{billboard,orbit_quad,vortex}`、`PS_maliang_{vol_puff,sprite,comet,vortex}` |
 | `maliang_vfx_special.fxh` | VS+PS | `VS/PS_maliang_{lightning,flame_tongue}`、`VS_maliang_vortex_shell`、`PS_maliang_{vfx_3d,uv_fx,veil_cloud,eye_vfx,turb_vortex,vortex_ribbon,constellation,godrays,ritual_ripple}` |
-| `maliang_vanilla_core.fxh` | PS | 供 Track B 与朝堂轻量调用的 `MaliangCoreSafeNorm`、`MaliangCoreToneGuard`、`MaliangCoreSpecAA`、`MaliangCoreSkin/Eye/Hair/Cloth/WaterEnhance`、`MaliangCoreCourtRelight`、`MaliangCoreCourtSSAOColor` |
+| `maliang_vanilla_core.fxh` | PS | 供 Track B、朝堂与调色轻量调用的 `MaliangCoreSafeNorm`、`MaliangCoreToneGuard`、`MaliangCoreSpecAA`、`MaliangCoreSkin/Eye/Hair/Cloth/WaterEnhance`、`MaliangCoreCourtAlbedoFloor`、`MaliangCoreCourtRelight`、`MaliangCoreCourtSSAOColor`、`MaliangCoreColorGrade` |
 
 ### 开发者基元组合配方（直接复用现有基元写新特效）
 
@@ -156,7 +158,7 @@ return MaliangPackOutput( float4( PremulRGB, OutAlpha ), float4( 1.0f, 1.0f, 1.0
 原理：在 `ONE / INV_SRC_ALPHA` 混合下，`OutAlpha → 0` 时退化为纯加法发光（火焰），`OutAlpha > 0` 且 `PremulRGB` 偏暗时退化为标准遮蔽 Alpha 混合（炭黑浓烟）。
 
 **配方 D：单特效局部参数覆写 (`ML_OV_*`) 与 AviUtl 93 基元组合（零运行时开销）**
-- `maliang_user_config.fxh` 中全部 109 项数值参数均按 `ML_CFG_* ↔ ML_OV_*` 规则支持单特效编译期覆写。未声明时继承全局，声明后仅影响当前 `Effect`：
+- `maliang_user_config.fxh` 中全部 120 项数值参数均按 `ML_CFG_* ↔ ML_OV_*` 规则支持单特效编译期覆写。未声明时继承全局，声明后仅影响当前 `Effect`：
 ```hlsl
 Effect my_custom_getcolor_emblem
 {
@@ -215,10 +217,10 @@ Effect my_custom_getcolor_emblem
 
 | 游戏 | 渲染后端 | Track A (`maliang.shader` + 15 模块) | Track B 实时原版补丁 | 验证状态 |
 | --- | --- | --- | --- | --- |
-| **Crusader Kings III** | DX11 | 原生支持（默认配置，含 `maliang_map.shader`） | `B1` / `B2` / `B3` / `B4`（7 个文件） | FXC `/O3` 248/248 Track A + 22/22 Track B 全过 |
-| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | 原生支持（0 反向 smoothstep / 0 `rsqrt` / 0 `atan2(0,0)`） | `B1` / `B2` / `B3` / `B4`（7 个文件） | 静态全量 GLSL 4.50 门禁清零 |
-| **Victoria 3** | DX11 / Vulkan | `install --engine vic3`（`maliang_platform_vic3.fxh`） | `B1` / `B3` / `B4`（5 个文件） | FXC `/O3` Track A 桥接 + 11/11 Track B 全过 |
-| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5`（自动装入 `loading_screen/gfx/FX/` + `DepthBias = 500`） | `B1` / `B3` / `B4`（5 个文件，自动分放 `loading_screen/` 与 `main_menu/`） | 微软 DXC `vs_6_0`/`ps_6_0` 42/42 Track A + 10/10 Track B 全过 |
+| **Crusader Kings III** | DX11 | 原生支持（默认配置，含 `maliang_map.shader`） | `B1`–`B5`（8 个文件） | FXC `/O3` 248/248 Track A + 24/24 Track B 全过 |
+| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | 原生支持（0 反向 smoothstep / 0 `rsqrt` / 0 `atan2(0,0)`） | `B1`–`B5`（8 个文件） | 静态全量 GLSL 4.50 门禁清零 |
+| **Victoria 3** | DX11 / Vulkan | `install --engine vic3`（`maliang_platform_vic3.fxh`） | `B1` / `B3` / `B4` / `B5`（6 个文件） | FXC `/O3` Track A 桥接 + 13/13 Track B 全过 |
+| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5`（自动装入 `loading_screen/gfx/FX/` + `DepthBias = 500`） | `B1` / `B3` / `B4` / `B5`（6 个文件，自动分放 `loading_screen/` 与 `main_menu/`） | 微软 DXC `vs_6_0`/`ps_6_0` 42/42 Track A + 12/12 Track B 全过 |
 
 ### EU5（DX12 与 Vulkan）一行命令接入
 

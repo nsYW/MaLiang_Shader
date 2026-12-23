@@ -397,9 +397,15 @@ PixelShader =
 				}
 				else
 				{
+					float LiftScale = 0.65f + 0.55f * clamp( ML_CFG_COURT_AMBIENT_LIFT, 0.0f, 2.5f );
+					float3 SafeDiff = MaliangCoreCourtAlbedoFloor( S.DiffuseColor, S.Metalness, ML_CFG_COURT_AMBIENT_LIFT );
+					float3 SafeInvPi = SafeDiff * 0.31830989f;
 					float3 VirtualDir = normalize( float3( -0.45f, 0.72f, 0.52f ) );
-					float3 VirtualCol = ( max( DiffIBL, vec3( 0.0f ) ) * 2.20f + float3( 0.24f, 0.20f, 0.16f ) ) * ( 0.65f + 0.55f * clamp( ML_CFG_COURT_AMBIENT_LIFT, 0.0f, 2.5f ) );
-					MaliangAccumOneLight( S, VirtualDir, VirtualCol, 1.0f, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+					float3 VirtualCol = ( max( DiffIBL, vec3( 0.0f ) ) * 2.20f + float3( 0.28f, 0.23f, 0.18f ) ) * LiftScale;
+					MaliangAccumOneLight( S, VirtualDir, VirtualCol, 1.0f, DirectMS, Alpha, Alpha2, SafeInvPi, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+					float3 VirtualFillDir = MaliangSafeNormalize( S.V * 0.72f + float3( 0.22f, 0.65f, 0.0f ), float3( 0.0f, 1.0f, 0.0f ) );
+					float3 VirtualFillCol = ( max( DiffIBL, vec3( 0.0f ) ) * 1.40f + float3( 0.20f, 0.17f, 0.14f ) ) * LiftScale;
+					MaliangAccumOneLight( S, VirtualFillDir, VirtualFillCol, 1.0f, DirectMS, Alpha, Alpha2, SafeInvPi, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
 					KeyDir = VirtualDir;
 					KeyCol = VirtualCol;
 				}

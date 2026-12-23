@@ -73,9 +73,9 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 ### 4. Dual-Track Zero-Conflict Architecture & Cross-Engine Live Patcher
 - **Track A (`gfx/FX/`, Zero Vanilla Conflict)**: `maliang.shader` (113 Effects) + `maliang_map.shader` (6 CK3 map Effects) + `maliang/*.fxh`. Ships with **zero vanilla shader overrides** so it stays safe across Paradox DLC updates and total conversions.
 - **Track B (`tools/maliang_patcher.py`, Zero-Copy Cross-Engine Live Vanilla Patcher)**: Instead of bundling stale static vanilla `.shader` copies, `python tools/maliang.py patches` reads your local Steam installation (CK3, Victoria 3, or EU5), strips comments, and injects zero-comment MaLiang hooks on the fly with strict anchor verification into any target mod or optional submod:
-  - **CK3 (`B1`–`B4`, 7 shaders)**: Portrait & Royal Court (`B1`), Map Fast-PBR (`B2`), Water/River Optics (`B3`), and Chromatic Bloom (`B4`).
-  - **Victoria 3 (`B1`, `B3`, `B4`, 5 shaders)**: Portrait (`B1`), Water/River Optics (`B3`), and Chromatic Bloom (`B4`).
-  - **Europa Universalis V (`B1`, `B3`, `B4`, 5 shaders)**: Portrait incl. CoA (`B1` → `loading_screen/gfx/FX/`), GBuffer Water/River Optics pre-ice/snow/flatmap (`B3` → `main_menu/gfx/FX/`), and Chromatic Bloom (`B4` → `loading_screen/gfx/FX/`).
+  - **CK3 (`B1`–`B5`, 8 shaders)**: Portrait & Royal Court (`B1`, with physical black-fabric floor & HDR relight), Map Fast-PBR (`B2`), Water/River Optics (`B3`), Chromatic Bloom (`B4`), and 3D-Only Global Color Grading (`B5` — grades 3D world/court/portraits while leaving 2D UI menus/text 100% untouched).
+  - **Victoria 3 (`B1`, `B3`, `B4`, `B5`, 6 shaders)**: Portrait (`B1`), Water/River Optics (`B3`), Chromatic Bloom (`B4`), and 3D-Only Global Color Grading (`B5`).
+  - **Europa Universalis V (`B1`, `B3`, `B4`, `B5`, 6 shaders)**: Portrait incl. CoA (`B1` → `loading_screen/gfx/FX/`), GBuffer Water/River Optics pre-ice/snow/flatmap (`B3` → `main_menu/gfx/FX/`), Chromatic Bloom (`B4`), and 3D-Only Global Color Grading (`B5` → `loading_screen/gfx/FX/`).
   - **Chroma-Gated Portrait Bloom (`B4`)**: Extracts saturated emissive VFX (`max(RGB) - min(RGB)`) while automatically gating out achromatic whites — vivid colored glow without turning white collars, beards, or skin into flashbangs.
   - **Map Fast-PBR (`B2`, CK3 only, `ML_CFG_VANILLA_MAP_FAST_PBR = 1`)**: Cuts `pdxmesh.shader` `snap_to_terrain` pixel shader cost in half while keeping winter snow and PBR shading.
 
@@ -83,8 +83,8 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 - All Clausewitz/Jomini bindings (time uniform, CB5 layout, `LightDirT`, `VS_OUTPUT_PDXMESHPORTRAIT`, LUT slots, VS/PS `DiffuseMap`) live solely inside `maliang_platform.fxh`.
 - **Two-Layer Configuration (`ML_CFG_*` + `ML_OV_*`)**: Every numeric knob in `maliang_user_config.fxh` is wrapped in `#ifdef ML_OV_*`, allowing per-Effect compile-time overrides inside standalone `.shader` files with **zero runtime cost** and zero modification to global defaults.
 - **AviUtl 93 Motion Primitives**: Built-in `GetColor-V2R` (`VS_maliang_getcolor` sampling `DiffuseMap` at LOD0 for 3D image-driven particle relief), 3D cubic-Bezier spline paths + staggered `DelayMove`, and `MultiSlicer_P` + axial `Twist` deformation.
-- Verified with **FXC (`/O3` SM 5.0)**: `248 / 248` Track A permutations + `33 / 33` CK3 & Victoria 3 live-patched Track B permutations passing (`0` errors, `0` comments, `110 / 110` live knobs).
-- Verified with **Microsoft DXC (`vs_6_0` / `ps_6_0`)**: `42 / 42` Track A EU5 + `10 / 10` EU5 live-patched Track B permutations passing cleanly for DX12 & Vulkan; zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt` for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
+- Verified with **FXC (`/O3` SM 5.0)**: `248 / 248` Track A permutations + `37 / 37` CK3 & Victoria 3 live-patched Track B permutations passing (`0` errors, `0` comments, `121 / 121` live knobs).
+- Verified with **Microsoft DXC (`vs_6_0` / `ps_6_0`)**: `42 / 42` Track A EU5 + `12 / 12` EU5 live-patched Track B permutations passing cleanly for DX12 & Vulkan; zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt` for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
 - **Complete DCC-Agnostic Zero-Dependency Toolchain (`tools/` + `presets/` + `examples/`)**: 10 ready-to-drop `ML_OV_*` `.shader` recipes, unified CLI (`tools/maliang.py`), cross-engine Track B live patcher (`tools/maliang_patcher.py`), native **Blender 3.6/4.x** (`tools/maliang_blender_addon.py`) & **Autodesk Maya 2020–2025** (`tools/maliang_maya_packer.py`) packers, universal **`.mesh` / `.glb` / `.obj`** CLI packer (`tools/maliang_mesh_packer.py` — patches existing skinned Paradox `.mesh` files in-place or exports `.glb` with full `UV1` + `TANGENT` for 3ds Max / C4D / Houdini), reproducible DDS LUT baker (`tools/bake_luts.py`), and starter `.asset` / EU5 `cw/mesh2` / mod descriptor templates (`examples/`).
 
 ---
@@ -110,11 +110,12 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
    ```bash
    python tools/maliang.py install --mod "path/to/your_mod" --engine ck3
    ```
-2. *(Optional, CK3 / Victoria 3 / EU5)* Core `gfx/FX/` contains **zero vanilla overrides**. If you also want vanilla portrait/court (`B1`), CK3 map Fast-PBR (`B2`), water optics (`B3`), or chromatic bloom (`B4`), live-patch them directly from your installed game files into your mod or a separate optional submod (auto-detects Steam libraries, or pass `--game-dir`):
+2. *(Optional, CK3 / Victoria 3 / EU5)* Core `gfx/FX/` contains **zero vanilla overrides**. If you also want vanilla portrait/court (`B1`), CK3 map Fast-PBR (`B2`), water optics (`B3`), chromatic bloom (`B4`), or 3D-only global color grading (`B5`, zero 2D UI impact), live-patch them directly from your installed game files:
    ```bash
-   python tools/maliang.py patches install --engine ck3  --modules B1,B2,B3,B4 --mod "path/to/your_ck3_mod"
-   python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4    --mod "path/to/your_vic3_mod"
-   python tools/maliang.py patches install --engine eu5  --modules B1,B3,B4    --mod "path/to/your_eu5_mod"
+   python tools/maliang.py patches install --engine ck3  --modules B1,B2,B3,B4,B5 --mod "path/to/your_ck3_mod"
+   python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4,B5    --mod "path/to/your_vic3_mod"
+   python tools/maliang.py patches install --engine eu5  --modules B1,B3,B4,B5    --mod "path/to/your_eu5_mod"
+   python tools/maliang.py grade ancient_scroll --fx-dir "path/to/your_ck3_mod/gfx/FX"
    ```
 3. Assign any built-in Effect (`shader = "maliang_silk"`, `shader = "maliang_vfx_plexus_astral_nodes"`) or drop in any preset from [presets/](presets/README.md).
 4. Generate custom per-effect local overrides (`ML_OV_*`) or tune global knobs with `tools/maliang.py`, then run `reloadfx all` in the game console for instant real-engine hot-reload:

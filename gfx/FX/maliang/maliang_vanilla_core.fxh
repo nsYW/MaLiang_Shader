@@ -315,6 +315,21 @@ PixelShader =
 			}
 		}
 
+		float3 MaliangCoreCourtAlbedoFloor( float3 DiffuseRGB, float Metalness, float Strength )
+		{
+			float s = clamp( Strength, 0.0f, 3.0f );
+			if ( s <= 0.005f )
+			{
+				return DiffuseRGB;
+			}
+			float3 d = max( DiffuseRGB, vec3( 0.0f ) );
+			float peak = max( d.r, max( d.g, d.b ) );
+			float diel = saturate( 1.0f - saturate( Metalness ) * 2.5f );
+			float mask = ( 1.0f - smoothstep( 0.0f, 0.14f, peak ) ) * diel;
+			float3 minPhys = float3( 0.036f, 0.034f, 0.032f ) * saturate( s );
+			return d + minPhys * mask;
+		}
+
 		void MaliangCoreCourtRelight(
 			float3 N,
 			float3 V,
@@ -335,13 +350,13 @@ PixelShader =
 			float DarkW = 1.0f / ( 1.0f + Lum * 2.2f );
 			float UpBounce = saturate( -N.y * 0.5f + 0.5f );
 			float3 BounceEnv = lerp( float3( 0.055f, 0.050f, 0.046f ), float3( 0.095f, 0.075f, 0.058f ), UpBounce );
-			float3 SafeAlbedo = max( max( DiffuseRGB, vec3( 0.0f ) ), float3( 0.024f, 0.022f, 0.020f ) * saturate( 1.0f - Metalness ) );
+			float3 SafeAlbedo = max( max( DiffuseRGB, vec3( 0.0f ) ), float3( 0.034f, 0.032f, 0.030f ) * saturate( 1.0f - Metalness ) );
 			float NdotV = saturate( dot( N, V ) );
 			float g = 1.0f - NdotV;
 			float Grazing = g * g * ( 0.35f + 0.65f * g );
 			float Dielectric = saturate( 1.0f - Metalness * 2.5f );
-			float3 SheenAlbedo = lerp( SafeAlbedo, float3( 0.18f, 0.16f, 0.14f ), 0.32f * saturate( Roughness ) );
-			float3 MicroSheen = ( max( DiffIBL, vec3( 0.0f ) ) * 0.45f + BounceEnv * 0.14f ) * SheenAlbedo * ( Grazing * Dielectric );
+			float3 SheenAlbedo = lerp( SafeAlbedo, float3( 0.20f, 0.18f, 0.16f ), 0.36f * saturate( Roughness ) );
+			float3 MicroSheen = ( max( DiffIBL, vec3( 0.0f ) ) * 0.45f + BounceEnv * 0.18f ) * SheenAlbedo * ( Grazing * Dielectric );
 			Color = CleanCol * ( 1.0f + 0.32f * s * DarkW )
 				+ max( DiffIBL, vec3( 0.0f ) ) * ( 0.90f * s )
 				+ BounceEnv * SafeAlbedo * ( 0.85f * s * DarkW )
@@ -351,8 +366,91 @@ PixelShader =
 		float3 MaliangCoreCourtSSAOColor( float3 DiffuseRGB, float Strength )
 		{
 			float s = saturate( Strength * 0.75f );
-			float3 BounceTint = saturate( max( DiffuseRGB, vec3( 0.0f ) ) * 0.48f + float3( 0.12f, 0.10f, 0.085f ) );
+			float3 BounceTint = saturate( max( DiffuseRGB, vec3( 0.0f ) ) * 0.48f + float3( 0.14f, 0.12f, 0.105f ) );
 			return lerp( vec3( 0.0f ), BounceTint, s );
+		}
+
+		float3 MaliangCoreColorGrade( float3 SrgbCol, float2 ScreenUV, float AllowVignette )
+		{
+			float str = saturate( ML_CFG_GRADE_STRENGTH );
+			if ( str <= 0.001f )
+			{
+				return SrgbCol;
+			}
+			float3 baseC = saturate( SrgbCol );
+			float3 lin = pow( max( baseC, vec3( 1e-5f ) ), vec3( 2.2f ) );
+
+			float ev = clamp( ML_CFG_GRADE_EXPOSURE, -2.0f, 2.0f );
+			if ( abs( ev ) > 0.001f )
+			{
+				lin *= exp2( ev );
+			}
+
+			float temp = clamp( ML_CFG_GRADE_TEMPERATURE, -1.0f, 1.0f ) * 0.22f;
+			float tint = clamp( ML_CFG_GRADE_TINT, -1.0f, 1.0f ) * 0.16f;
+			if ( abs( temp ) + abs( tint ) > 0.001f )
+			{
+				float3 wb = float3( 1.0f + temp + tint * 0.5f, 1.0f - tint, 1.0f - temp + tint * 0.5f );
+				lin *= max( wb, vec3( 0.25f ) );
+			}
+
+			float sl = clamp( ML_CFG_GRADE_SHADOW_LIFT, -0.5f, 1.0f );
+			if ( abs( sl ) > 0.001f )
+			{
+				float lum0 = dot( lin, float3( 0.2126f, 0.7152f, 0.0722f ) );
+				float shW = 1.0f / ( 1.0f + lum0 * 9.0f );
+				lin = max( lin + vec3( 0.030f * sl * shW * shW ) + lin * ( 0.45f * sl * shW ), vec3( 0.0f ) );
+			}
+
+			float con = clamp( ML_CFG_GRADE_CONTRAST, 0.5f, 1.8f );
+			if ( abs( con - 1.0f ) > 0.001f )
+			{
+				lin = max( 0.18f * pow( max( lin * 5.5555556f, vec3( 1e-5f ) ), vec3( con ) ), vec3( 0.0f ) );
+			}
+
+			float hr = saturate( ML_CFG_GRADE_HIGHLIGHT_ROLL );
+			if ( hr > 0.001f )
+			{
+				float k = 0.45f * hr;
+				float3 rolled = ( lin * ( 1.0f + k ) ) / ( vec3( 1.0f ) + lin * k );
+				lin = lerp( lin, rolled, hr );
+			}
+
+			float sp = clamp( ML_CFG_GRADE_SPLIT_TONE, -1.0f, 1.0f );
+			if ( abs( sp ) > 0.001f )
+			{
+				float lum1 = dot( lin, float3( 0.2126f, 0.7152f, 0.0722f ) );
+				float hiM = smoothstep( 0.08f, 0.65f, lum1 );
+				float aSp = abs( sp );
+				float3 shTarget = ( sp >= 0.0f ) ? float3( 0.88f, 0.96f, 1.12f ) : float3( 1.10f, 0.98f, 0.86f );
+				float3 hiTarget = ( sp >= 0.0f ) ? float3( 1.08f, 1.01f, 0.90f ) : float3( 0.90f, 0.97f, 1.10f );
+				float3 shTint = lerp( vec3( 1.0f ), shTarget, aSp * ( 1.0f - hiM ) * 0.45f );
+				float3 hiTint = lerp( vec3( 1.0f ), hiTarget, aSp * hiM * 0.40f );
+				lin *= shTint * hiTint;
+			}
+
+			float satCfg = clamp( ML_CFG_GRADE_SATURATION, 0.0f, 2.0f );
+			float vibCfg = clamp( ML_CFG_GRADE_VIBRANCE, -1.0f, 1.0f );
+			if ( abs( satCfg - 1.0f ) + abs( vibCfg ) > 0.001f )
+			{
+				float lum2 = dot( lin, float3( 0.2126f, 0.7152f, 0.0722f ) );
+				float pk = max( lin.r, max( lin.g, lin.b ) );
+				float vl = min( lin.r, min( lin.g, lin.b ) );
+				float curSat = ( pk - vl ) / max( pk, 1e-4f );
+				float effSat = max( 0.0f, satCfg + vibCfg * ( 1.0f - curSat ) * 0.65f );
+				lin = max( lerp( vec3( lum2 ), lin, effSat ), vec3( 0.0f ) );
+			}
+
+			float vig = saturate( ML_CFG_GRADE_VIGNETTE ) * saturate( AllowVignette );
+			if ( vig > 0.001f )
+			{
+				float2 vd = ( ScreenUV - float2( 0.5f, 0.5f ) ) * float2( 1.35f, 1.05f );
+				float r2 = dot( vd, vd );
+				lin *= lerp( 1.0f, saturate( 1.0f - r2 * 0.72f ), vig );
+			}
+
+			float3 outSrgb = pow( max( saturate( lin ), vec3( 1e-5f ) ), vec3( 0.45454545f ) );
+			return lerp( baseC, outSrgb, str );
 		}
 	]]
 }
