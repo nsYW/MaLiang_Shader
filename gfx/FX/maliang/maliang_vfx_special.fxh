@@ -307,6 +307,56 @@ VertexShader =
 			}
 		]]
 	}
+
+	MainCode VS_maliang_vol_proxy
+	{
+		Input = "VS_INPUT_PDXMESHSTANDARD"
+		Output = "VS_OUTPUT_MALIANG"
+		Code
+		[[
+			PDX_MAIN
+			{
+				VS_OUTPUT_MALIANG Out;
+				Out.UV0 = Input.UV0;
+				#ifdef PDX_MESH_UV1
+					Out.UV1 = Input.UV1;
+				#else
+					Out.UV1 = vec2( 0.0f );
+				#endif
+				Out.UV2 = vec2( 0.0f );
+				Out.InstanceIndex = Input.InstanceIndices.y;
+
+				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
+				float3 LP = Input.Position.xyz;
+				float3 WorldPos = mul( WorldMatrix, float4( LP, 1.0f ) ).xyz;
+
+				float3 WCol0 = float3( GetMatrixData( WorldMatrix, 0, 0 ), GetMatrixData( WorldMatrix, 1, 0 ), GetMatrixData( WorldMatrix, 2, 0 ) );
+				float3 WCol1 = float3( GetMatrixData( WorldMatrix, 0, 1 ), GetMatrixData( WorldMatrix, 1, 1 ), GetMatrixData( WorldMatrix, 2, 1 ) );
+				float3 WCol2 = float3( GetMatrixData( WorldMatrix, 0, 2 ), GetMatrixData( WorldMatrix, 1, 2 ), GetMatrixData( WorldMatrix, 2, 2 ) );
+				float3 WTrans = float3( GetMatrixData( WorldMatrix, 0, 3 ), GetMatrixData( WorldMatrix, 1, 3 ), GetMatrixData( WorldMatrix, 2, 3 ) );
+
+				float3 CamDelta = CameraPosition - WTrans;
+				float3 CamLocal = float3(
+					dot( WCol0, CamDelta ) / max( dot( WCol0, WCol0 ), 1e-4f ),
+					dot( WCol1, CamDelta ) / max( dot( WCol1, WCol1 ), 1e-4f ),
+					dot( WCol2, CamDelta ) / max( dot( WCol2, WCol2 ), 1e-4f )
+				);
+
+				float3 KeyWorld = normalize( float3( 0.36f, 0.82f, -0.44f ) );
+				float3 KeyLocal = MaliangSafeNormalize(
+					float3( dot( WCol0, KeyWorld ), dot( WCol1, KeyWorld ), dot( WCol2, KeyWorld ) ),
+					KeyWorld
+				);
+
+				Out.WorldSpacePos = WorldPos;
+				Out.Tangent = LP;
+				Out.Bitangent = CamLocal;
+				Out.Normal = KeyLocal;
+				Out.Position = FixProjectionAndMul( ViewProjectionMatrix, float4( WorldPos, 1.0f ) );
+				return Out;
+			}
+		]]
+	}
 }
 
 PixelShader =
@@ -1604,6 +1654,177 @@ PixelShader =
 					clip( AlphaD - 0.01f );
 					return MaliangPackOutput( float4( MaliangToneGuard( ColD * ML_CFG_GLOBAL_GLOW, 0.86f, 2.20f, 0.05f ), AlphaD ), float4( 1.0f, 1.0f, 1.0f, AlphaD ) );
 				#endif
+			}
+		]]
+	}
+
+	Code
+	[[
+		float2 MaliangVolNoise3DLod0( float3 P, float WarpAmp )
+		{
+			float z0 = floor( P.z );
+			float zf = P.z - z0;
+			float w = zf * zf * ( 3.0f - 2.0f * zf );
+			float2 off0 = float2( z0 * 0.381966f, z0 * 0.618034f );
+			float2 off1 = off0 + float2( 0.381966f, 0.618034f );
+			float4 a = PdxTex2DLod0( MaliangNoiseLUT, P.xy + off0 );
+			float2 adv = ( a.ba - 0.5f ) * WarpAmp;
+			float4 b = PdxTex2DLod0( MaliangNoiseLUT, P.xy + off1 + adv );
+			return lerp( a.rg, b.rg, w );
+		}
+
+		float MaliangVolCloudDensity( float3 pLoc, float3 VolCenter, float3 InvRadii, float T, float IsHeadSp, float DetailMode )
+		{
+			float3 q = ( pLoc - VolCenter ) * InvRadii;
+			float r2 = dot( q, q );
+			if ( r2 >= 0.98f )
+			{
+				return 0.0f;
+			}
+			float env = 1.0f - smoothstep( 0.36f, 0.98f, r2 );
+			float vertProf = smoothstep( -0.99f, -0.58f, q.y ) * ( 1.0f - smoothstep( 0.35f, 0.98f, q.y ) * 0.35f );
+			float bodyClear = MaliangSoftBodyFade( pLoc, IsHeadSp, ML_CFG_SDF_SOFTNESS );
+			float shape = env * vertProf * bodyClear;
+			if ( shape <= 0.005f )
+			{
+				return 0.0f;
+			}
+
+			float spd = ML_CFG_MIST_SPEED * ML_CFG_GLOBAL_SPEED;
+			float turb = ML_CFG_MIST_TURB * ML_CFG_GLOBAL_TURBULENCE;
+			float invSc = 1.0f / max( ML_CFG_MIST_SCALE * ML_CFG_GLOBAL_SCALE, 0.25f );
+
+			float3 curlW = MaliangBeltramiCurl3D( pLoc * 0.15f, T * ( 0.42f * spd ) ) * ( 9.0f * turb );
+			float3 pFlow = pLoc + curlW + float3( -T * ( 7.2f * spd ), -T * ( 8.8f * spd ), sin( T * 0.32f ) * 2.8f );
+
+			float3 uvw = pFlow * ( 0.0082f * invSc );
+			float2 vN = MaliangVolNoise3DLod0( float3( uvw.xy, uvw.z * 5.2f ), 0.22f * turb );
+
+			float3 gP = pFlow * ( 0.052f * invSc );
+			float gyr1 = dot( sin( gP ), cos( gP.yzx ) );
+			float billow = saturate( 0.50f + 0.34f * gyr1 );
+			if ( DetailMode > 0.5f )
+			{
+				float3 gP2 = gP * 2.15f + float3( 1.7f, -T * ( 0.52f * spd ), 2.9f );
+				float gyr2 = dot( sin( gP2 ), cos( gP2.yzx ) );
+				billow = saturate( 0.50f + 0.28f * gyr1 + 0.17f * gyr2 );
+			}
+
+			float fbm3D = vN.x * 0.48f + vN.y * 0.22f + billow * 0.30f;
+			float shapeSoft = sqrt( shape );
+			return smoothstep( 0.28f, 0.72f, fbm3D * ( 0.58f + 0.74f * shapeSoft ) ) * shapeSoft;
+		}
+	]]
+
+	MainCode PS_maliang_vol_cloud
+	{
+		Input = "VS_OUTPUT_MALIANG"
+		Output = "PS_MALIANG_OUT"
+		Code
+		[[
+			PDX_MAIN
+			{
+				float T = MaliangTime();
+				float bs = max( ML_CFG_BODY_SCALE, 0.25f );
+				#ifdef MALIANG_VOL_BODY_SPACE
+					float3 VolCenter = float3( 0.0f, 102.0f * bs, 48.0f * bs );
+					float IsHeadSp = 0.0f;
+				#else
+					float3 VolCenter = float3( 0.0f, -54.0f * bs, 48.0f * bs );
+					float IsHeadSp = 1.0f;
+				#endif
+				float3 VolRadii = float3( 88.0f * bs, 96.0f * bs, 30.0f * bs );
+				float3 InvRadii = 1.0f / max( VolRadii, vec3( 1.0f ) );
+
+				float3 Ro = Input.Bitangent;
+				float3 PExit = Input.Tangent;
+				float3 RayVec = PExit - Ro;
+				float ExitDist = length( RayVec );
+				clip( ExitDist - 1e-3f );
+				float3 Rd = RayVec / ExitDist;
+
+				float3 oc = ( Ro - VolCenter ) * InvRadii;
+				float3 rdE = Rd * InvRadii;
+				float a = dot( rdE, rdE );
+				float b = dot( oc, rdE );
+				float c = dot( oc, oc ) - 1.0f;
+				float disc = b * b - a * c;
+				clip( disc - 1e-5f );
+
+				float sDisc = sqrt( disc );
+				float invA = 1.0f / max( a, 1e-6f );
+				float tEnter = max( ( -b - sDisc ) * invA, 0.0f );
+				float tFar = min( ExitDist, ( -b + sDisc ) * invA );
+				float Span = tFar - tEnter;
+				clip( Span - 0.5f );
+
+				float3 SunDirL = MaliangSafeNormalize( Input.Normal, float3( 0.36f, 0.82f, -0.44f ) );
+				float cosTheta = dot( Rd, SunDirL );
+				float phaseHG = 0.68f + 1.85f * MaliangAtomHGPhase( cosTheta, ML_CFG_VOLUME_HG_G, -0.24f, 0.74f );
+
+				#ifdef MALIANG_VOL_GOLD
+					float3 LitCol = float3( 1.18f, 0.98f, 0.56f );
+					float3 AmbTopCol = float3( 0.92f, 0.74f, 0.38f );
+					float3 ShadowCol = float3( 0.42f, 0.28f, 0.14f );
+					float3 RimCol = float3( 1.24f, 1.08f, 0.72f );
+				#elif defined( MALIANG_VOL_ZIQI )
+					float3 LitCol = float3( 1.08f, 0.84f, 1.18f );
+					float3 AmbTopCol = float3( 0.62f, 0.38f, 0.92f );
+					float3 ShadowCol = float3( 0.24f, 0.14f, 0.44f );
+					float3 RimCol = float3( 1.16f, 0.92f, 0.52f );
+				#elif defined( MALIANG_VOL_INK )
+					float3 LitCol = float3( 0.74f, 0.78f, 0.78f );
+					float3 AmbTopCol = float3( 0.18f, 0.32f, 0.36f );
+					float3 ShadowCol = float3( 0.055f, 0.068f, 0.088f );
+					float3 RimCol = float3( 0.82f, 0.84f, 0.80f );
+				#else
+					float3 DiffTint = PdxTex2DLod0( DiffuseMap, float2( 0.5f, 0.5f ) ).rgb;
+					float3 TintSafe = lerp( vec3( 1.0f ), saturate( DiffTint * 1.15f + vec3( 0.12f ) ), 0.28f );
+					float3 LitCol = float3( 1.08f, 1.10f, 1.12f ) * TintSafe;
+					float3 AmbTopCol = float3( 0.72f, 0.86f, 0.94f ) * TintSafe;
+					float3 ShadowCol = float3( 0.36f, 0.48f, 0.58f ) * TintSafe;
+					float3 RimCol = float3( 1.14f, 1.12f, 1.06f );
+				#endif
+
+				float Jitter = MaliangIGN( Input.Position.xy );
+				float StepLen = Span * 0.08333333f;
+				float OptScale = lerp( 1.0f, Span * 0.0175f, 0.50f ) * 0.08333333f;
+				float DensGain = 3.25f * ML_CFG_MIST_OPACITY * ML_CFG_GLOBAL_OPACITY;
+
+				float3 ScatterRGB = vec3( 0.0f );
+				float Trans = 1.0f;
+
+				for ( int si = 0; si < 12; ++si )
+				{
+					if ( Trans > 0.025f )
+					{
+						float tCur = tEnter + ( float( si ) + Jitter ) * StepLen;
+						float3 pLoc = Ro + Rd * tCur;
+						float dens = MaliangVolCloudDensity( pLoc, VolCenter, InvRadii, T, IsHeadSp, 1.0f );
+						if ( dens > 0.008f )
+						{
+							float densSun = MaliangVolCloudDensity( pLoc + SunDirL * ( 15.0f * bs ), VolCenter, InvRadii, T, IsHeadSp, 0.0f );
+							float hGrad = saturate( ( pLoc.y - VolCenter.y ) * InvRadii.y * 0.5f + 0.5f );
+							float tauSun = ( dens * 0.65f + densSun * 1.55f ) * ( 1.45f * ML_CFG_MIST_OPACITY + 0.45f );
+							float beer = max( exp( -tauSun ), exp( -tauSun * 0.26f ) * 0.50f );
+							float powder = 1.0f - 0.58f * exp( -tauSun * 2.2f );
+							float directL = beer * lerp( 1.0f, powder, 0.55f ) * phaseHG;
+							float silverRim = saturate( ( 1.0f - dens ) * exp( -tauSun * 0.90f ) * saturate( cosTheta * 0.5f + 0.5f ) );
+							float3 ambCol = lerp( ShadowCol, AmbTopCol, hGrad );
+							float3 stepCol = LitCol * ( directL * ( 0.62f + 0.38f * hGrad ) ) + ambCol * ( 0.44f + 0.46f * exp( -dens * 1.5f ) ) + RimCol * ( silverRim * 0.34f );
+							float stepTrans = exp( -dens * DensGain * OptScale );
+							ScatterRGB += Trans * stepCol * ( 1.0f - stepTrans );
+							Trans *= stepTrans;
+						}
+					}
+				}
+
+				float Alpha = saturate( 1.0f - Trans );
+				clip( Alpha - 0.008f );
+				float Dith = MaliangApplyOpacity( 1.0f, Input.Position.xy, Input.InstanceIndex );
+				float3 FinalRGB = MaliangToneGuard( ScatterRGB * ML_CFG_GLOBAL_GLOW, 0.86f, 1.85f, 0.06f ) * Dith;
+				float FinalA = Alpha * Dith;
+				return MaliangPackOutput( float4( FinalRGB, FinalA ), float4( 1.0f, 1.0f, 1.0f, saturate( FinalA * 6.0f ) ) );
 			}
 		]]
 	}

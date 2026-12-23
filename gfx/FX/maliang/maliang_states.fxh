@@ -13,6 +13,11 @@ RasterizerState maliang_back_cull
 	CullMode = "back"
 }
 
+RasterizerState maliang_front_cull
+{
+	CullMode = "front"
+}
+
 RasterizerState maliang_shadow_rs
 {
 	DepthBias = 40000

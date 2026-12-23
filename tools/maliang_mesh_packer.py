@@ -12,6 +12,7 @@ DCC-agnostic mesh toolchain supporting ALL three output formats by file extensio
 Subcommands:
   billboard : Generate GPU micro-quad particle clouds (.mesh / .glb / .obj)
   plexus    : Generate 3D Plexus 3-pass web: Nodes + Edges + Facets (.mesh / .glb / .obj)
+  volume    : Generate closed 3D volumetric cloud proxy shell (.mesh / .glb / .obj)
   cloth     : Pack MALIANG_CLOTH_DYN + MALIANG_UV1_EMBED onto existing .mesh or .obj (preserves skinning!)
   inspect   : Inspect submeshes, UV channels, bone counts, and shaders of any Paradox .mesh
 """
@@ -683,6 +684,16 @@ def main() -> int:
     p_cl.add_argument("--shader", help="Optional shader override inside .mesh material (e.g. maliang_silk_dyn)")
     p_cl.add_argument("--no-embed", action="store_true")
 
+    p_vl = sub.add_parser("volume", help="Generate closed 3D volumetric cloud proxy shell (.mesh / .glb / .obj)")
+    p_vl.add_argument("-o", "--out", required=True, help="Output file (.mesh, .glb, or .obj)")
+    p_vl.add_argument("--center", default="0,-54,48", help="Ellipsoid center X,Y,Z (default portrait head-space 0,-54,48)")
+    p_vl.add_argument("--radii", default="88,96,30", help="Ellipsoid half-axes RX,RY,RZ (default 88,96,30)")
+    p_vl.add_argument("--pad", type=float, default=1.05, help="Facet enclosure padding multiplier (default 1.05)")
+    p_vl.add_argument("--lon", type=int, default=20, help="Longitude segments (default 20)")
+    p_vl.add_argument("--lat", type=int, default=12, help="Latitude segments (default 12)")
+    p_vl.add_argument("--shader", default="maliang_vfx_volumetric_cloud", help="Shader name for .mesh output")
+    p_vl.add_argument("--shape", help="Optional Paradox shape node name (default <stem>Shape)")
+
     p_in = sub.add_parser("inspect", help="Inspect submeshes, UV sets, skinning, and shaders of a Paradox .mesh")
     p_in.add_argument("mesh_file")
 
@@ -726,6 +737,50 @@ def main() -> int:
                 out_p = out.parent / f"{stem}_{part}.obj"
                 write_obj_and_meta(out_p, v, u0, u1, n, f, tangents4=t, meta_extra={"kind": f"plexus_{part}"})
                 print(f"Wrote plexus_{part} ({len(v)} verts, {len(f)} tris) -> {out_p}")
+        return 0
+    if args.cmd == "volume":
+        cx, cy, cz = (float(x) for x in args.center.split(","))
+        rx, ry, rz = (float(x) * args.pad for x in args.radii.split(","))
+        lon, lat = max(args.lon, 8), max(args.lat, 6)
+        verts: list[tuple[float, float, float]] = []
+        uv0s: list[tuple[float, float]] = []
+        uv1s: list[tuple[float, float]] = []
+        normals: list[tuple[float, float, float]] = []
+        faces: list[tuple[int, int, int]] = []
+        for j in range(lat + 1):
+            v_f = j / lat
+            phi = v_f * math.pi
+            sp, cp = math.sin(phi), math.cos(phi)
+            for i in range(lon + 1):
+                u_f = i / lon
+                th = u_f * 2.0 * math.pi
+                st, ct = math.sin(th), math.cos(th)
+                qx, qy, qz = sp * ct, cp, sp * st
+                verts.append((cx + rx * qx, cy + ry * qy, cz + rz * qz))
+                normals.append(vec_norm((qx / max(rx, 1e-4), qy / max(ry, 1e-4), qz / max(rz, 1e-4))))
+                uv0s.append((u_f, v_f))
+                uv1s.append((0.0, 1.0))
+        stride = lon + 1
+        for j in range(lat):
+            for i in range(lon):
+                a = j * stride + i + 1
+                b = (j + 1) * stride + i + 1
+                c = (j + 1) * stride + (i + 1) + 1
+                d = j * stride + (i + 1) + 1
+                if j < lat - 1:
+                    faces.append((a, c, b))
+                if j > 0:
+                    faces.append((a, d, c))
+        out = Path(args.out)
+        ext = out.suffix.lower()
+        shape_nm = args.shape or f"{out.stem}Shape"
+        if ext == ".mesh":
+            write_pdxmesh(out, shape_nm, [build_pdxmesh_submesh(verts, uv0s, uv1s, normals, faces, args.shader)])
+        elif ext == ".glb":
+            write_glb(out, [(out.stem, verts, uv0s, uv1s, normals, faces, None)])
+        else:
+            write_obj_and_meta(out, verts, uv0s, uv1s, normals, faces, meta_extra={"kind": "volume_proxy", "center": [cx, cy, cz], "radii": [rx, ry, rz]})
+        print(f"Wrote 3D volumetric proxy shell ({len(verts)} verts, {len(faces)} tris, outward CCW) -> {out}")
         return 0
     if args.cmd == "cloth":
         inp, out = Path(args.input_file), Path(args.out)

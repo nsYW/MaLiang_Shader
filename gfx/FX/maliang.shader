@@ -1740,3 +1740,52 @@ Effect maliang_vfx_goursat_crystal
 	DepthStencilState = "maliang_depth_rw"
 	Defines = { "MALIANG_GEO_GOURSAT" }
 }
+
+Effect maliang_vfx_volumetric_cloud
+{
+	VertexShader = "VS_maliang_vol_proxy"
+	PixelShader = "PS_maliang_vol_cloud"
+	BlendState = "maliang_rt_premul"
+	RasterizerState = "maliang_front_cull"
+	DepthStencilState = "maliang_depth_ro"
+}
+
+Effect maliang_vfx_volumetric_cloud_gold
+{
+	VertexShader = "VS_maliang_vol_proxy"
+	PixelShader = "PS_maliang_vol_cloud"
+	BlendState = "maliang_rt_premul"
+	RasterizerState = "maliang_front_cull"
+	DepthStencilState = "maliang_depth_ro"
+	Defines = { "MALIANG_VOL_GOLD" }
+}
+
+Effect maliang_vfx_volumetric_cloud_ziqi
+{
+	VertexShader = "VS_maliang_vol_proxy"
+	PixelShader = "PS_maliang_vol_cloud"
+	BlendState = "maliang_rt_premul"
+	RasterizerState = "maliang_front_cull"
+	DepthStencilState = "maliang_depth_ro"
+	Defines = { "MALIANG_VOL_ZIQI" }
+}
+
+Effect maliang_vfx_volumetric_cloud_ink
+{
+	VertexShader = "VS_maliang_vol_proxy"
+	PixelShader = "PS_maliang_vol_cloud"
+	BlendState = "maliang_rt_premul"
+	RasterizerState = "maliang_front_cull"
+	DepthStencilState = "maliang_depth_ro"
+	Defines = { "MALIANG_VOL_INK" }
+}
+
+Effect maliang_vfx_volumetric_cloud_body
+{
+	VertexShader = "VS_maliang_vol_proxy"
+	PixelShader = "PS_maliang_vol_cloud"
+	BlendState = "maliang_rt_premul"
+	RasterizerState = "maliang_front_cull"
+	DepthStencilState = "maliang_depth_ro"
+	Defines = { "MALIANG_VOL_BODY_SPACE" }
+}
