@@ -71,7 +71,7 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 - **解析人体 SDF 软粒子**：用程序化躯干胶囊 + 头部球体距离场对云雾、飘带做平滑淡出，环绕人物不穿模、不糊脸。
 
 ### 4. 双轨解耦架构与跨引擎实时原版补丁器
-- **Track A（`gfx/FX/`，100% 零原版覆写本体）**：仅含 `maliang.shader`（113 套 Effect）+ `maliang_map.shader`（6 套 CK3 大地图 Effect）+ `maliang/*.fxh` 与 2 张 LUT。不触碰任何原版着色器，CK3/Vic3/EU5 大版本更新零风险，与任意大型架空 Mod 零冲突。
+- **Track A（`gfx/FX/`，100% 零原版覆写本体）**：含 `maliang.shader`（113 套 Effect）+ **跨三游通用 `maliang_map.shader`**（6 套大地图 Fast-PBR Effect，`--with-map` 自动适配 **CK3 / Vic3 / EU5**）+ `maliang/*.fxh` 与 2 张 LUT。不触碰任何原版着色器，CK3/Vic3/EU5 大版本更新零风险，与任意大型架空 Mod 零冲突。
 - **Track B（`tools/maliang_patcher.py`，零副本跨引擎实时原版补丁器）**：仓库不再堆放易过时的原版 `.shader` 静态副本；通过 `python tools/maliang.py patches` 直接读取本机 Steam 游戏原版着色器（自动探测或 `--game-dir` 指定），自动去注释并以严格单点锚校验按需注入马良挂钩，同时支持 **CK3 / Vic3 / EU5** 三款游戏：
   - **CK3（`B1`–`B5`，8 个文件）**：肖像/朝堂（`B1`，含深黑布料物理反射兜底与 HDR 补光）、大地图 Fast-PBR 提帧（`B2`）、水体/河流光学（`B3`）、色度门控流彩泛光（`B4`）、**3D 专属整体调色（`B5`，严格不碰任何 2D UI 菜单与文字）**。
   - **Victoria 3（`B1` / `B3` / `B4` / `B5`，6 个文件）**：肖像（`B1`）、水体/河流光学（`B3`）、流彩泛光（`B4`）、3D 专属整体调色（`B5`）。
@@ -99,7 +99,7 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 | `PS_maliang_vol_puff`（火焰） | **201** | 4 | 3 | 0 | 旋度平流火舌 / 焦烟 / 拉伸火星 |
 | `pdxmesh::snap_to_terrain`（原版） | 1,759 | 23 | 53 | 85 | CK3 原版贴地大地图建筑 |
 | `pdxmesh::snap_to_terrain`（**Fast-PBR**） | **887** | **13** | **38** | **27** | **指令槽 -49.6%，寄存器 -43%，`sincos` -68%** |
-| `maliang_map_pbr` | **328** | 11 | 15 | 7 | 轻量级自定义大地图模型 PBR |
+| `maliang_map_pbr`（CK3 / Vic3 / EU5） | **328** (CK3) / **585** (Vic3) | 11 / 15 | 15 | 7 | 跨三游自定义大地图模型 PBR（EU5 DXC SM60 全过） |
 
 ---
 

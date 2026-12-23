@@ -11,7 +11,7 @@
 ```text
 gfx/FX/                                          # 核心 Track A（100% 零原版覆写，抗游戏更新）
 ├── maliang.shader                               # 113 套 PBR / 动力学 / GPU 特效 Effect
-├── maliang_map.shader                           # 6 套 CK3 大地图 Fast-PBR Effect（仅 CK3）
+├── maliang_map.shader                           # 6 套跨引擎大地图 Fast-PBR Effect（CK3 默认，Vic3/EU5 见 docs/maliang_map_*.shader）
 ├── maliang_noise_lut.dds                        # 256×256 RGBA8 预烘焙 Curl+FBM 噪波图（9 Mips）
 ├── maliang_optics_lut.dds                       # 256×256 RGBA16F 八波段光学 LUT（9 Mips）
 └── maliang/                                     # 15 个正交零注释核心模块（见第 4 节）
@@ -103,7 +103,7 @@ reloadfx all
 | Form & 黑洞 | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | 分形粒沙丝绸、万花筒曼陀罗、多普勒透镜黑洞与潮汐流 |
 | PopcornFX 火焰 | `maliang_vfx_flame_tongue_{torch,hand,body}` + `maliang_vfx_torch_flame` / `maliang_vfx_spirit3d_hand_flame` / `maliang_vfx_phoenix_flame_body` | 单 Pass 预乘湍流 3D 火舌 + 旋度焦烟/火星（推荐叠用） |
 | 漩涡 / 闪电 / 水墨 | `maliang_vfx_vortex_{taiji,cyclone}_batch` / `maliang_vfx_lightning_{body,hand}` / `maliang_vfx_ink_wash` | 对数螺线漩涡、分段生长修剪雷电、飞白青绿水墨云 |
-| 大地图（仅 CK3） | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` | 轻量大地图建筑/单位 PBR |
+| 大地图（三游通用） | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` | 跨 CK3 / Vic3 / EU5 轻量大地图建筑/单位 PBR |
 
 ---
 
@@ -219,8 +219,8 @@ Effect my_custom_getcolor_emblem
 | --- | --- | --- | --- | --- |
 | **Crusader Kings III** | DX11 | 原生支持（默认配置，含 `maliang_map.shader`） | `B1`–`B5`（8 个文件） | FXC `/O3` 248/248 Track A + 24/24 Track B 全过 |
 | **Crusader Kings III** | Vulkan (`PDX_GLSL`) | 原生支持（0 反向 smoothstep / 0 `rsqrt` / 0 `atan2(0,0)`） | `B1`–`B5`（8 个文件） | 静态全量 GLSL 4.50 门禁清零 |
-| **Victoria 3** | DX11 / Vulkan | `install --engine vic3`（`maliang_platform_vic3.fxh`） | `B1` / `B3` / `B4` / `B5`（6 个文件） | FXC `/O3` Track A 桥接 + 13/13 Track B 全过 |
-| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5`（自动装入 `loading_screen/gfx/FX/` + `DepthBias = 500`） | `B1` / `B3` / `B4` / `B5`（6 个文件，自动分放 `loading_screen/` 与 `main_menu/`） | 微软 DXC `vs_6_0`/`ps_6_0` 42/42 Track A + 12/12 Track B 全过 |
+| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]`（`maliang_platform_vic3.fxh` + `maliang_map_vic3.shader`） | `B1` / `B3` / `B4` / `B5`（6 个文件） | FXC `/O3` Track A + 4/4 Map + 13/13 Track B 全过 |
+| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]`（自动装入 `loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `DepthBias = 500`） | `B1` / `B3` / `B4` / `B5`（6 个文件，自动分放 `loading_screen/` 与 `main_menu/`） | 微软 DXC `vs_6_0`/`ps_6_0` 42/42 Track A + 3/3 Map + 12/12 Track B 全过 |
 
 ### EU5（DX12 与 Vulkan）一行命令接入
 
@@ -231,7 +231,7 @@ python tools/maliang.py patches install --engine eu5 --modules B1,B3,B4 --mod "�
 ```
 
 `install --engine eu5` 自动完成以下 3 步（手动安装请对照执行）：
-1. 将 Track A 文件（`maliang.shader`、两张 LUT、`maliang/*.fxh`，自动跳过仅限 CK3 的 `maliang_map.shader`）安装至 `<mod>/loading_screen/gfx/FX/`，确保 EU5 全部生命周期根目录（`loading_screen/`、`main_menu/`、`in_game/`）均可解析 `maliang/*.fxh`。
+1. 将 Track A 文件（`maliang.shader`、两张 LUT、`maliang/*.fxh`）安装至 `<mod>/loading_screen/gfx/FX/`，确保 EU5 全部生命周期根目录（`loading_screen/`、`main_menu/`、`in_game/`）均可解析 `maliang/*.fxh`；若附加 `--with-map`，自动将 `docs/maliang_map_eu5.shader` 装至 `<mod>/main_menu/gfx/FX/maliang_map.shader`。
 2. 用 `docs/maliang_platform_eu5.fxh` 替换 `maliang/maliang_platform.fxh`，自动对齐实测的 5 项 EU5 引擎差异：
    - 引入 `"standardfuncsgfx.fxh"` 并用 `_GCGlobalTime` 驱动 `MaliangTime()`（不再包含 CK3 独有的 `portrait_coa.fxh` / `shader_utility.fxh`）。
    - `ConstantBuffer(5)` 使用 EU5 的 `LightDirT` 结构体、`PatternColorOverrides[16]` 与 `vCoaOffsetAndScale`。
@@ -253,7 +253,7 @@ python tools/maliang.py install --mod "你的Vic3 Mod" --engine vic3
 python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4 --mod "你的Vic3 Mod"
 ```
 
-手动等效步骤：复制 Track A 文件（不复制 `maliang_map.shader`）到 `<mod>/gfx/FX/`，并用 `docs/maliang_platform_vic3.fxh` 覆盖 `maliang/maliang_platform.fxh`（引入 `"sharedconstants.fxh"`、`GlobalTime`、`LightDirT`、`PatternColorOverrides[16]` 与 Vulkan 16 槽安全的 `Index = 13 / 14`）。
+手动等效步骤：复制 Track A 文件到 `<mod>/gfx/FX/`，用 `docs/maliang_platform_vic3.fxh` 覆盖 `maliang/maliang_platform.fxh`（引入 `"sharedconstants.fxh"`、`GlobalTime`、`LightDirT`、`PatternColorOverrides[16]` 与 Vulkan 16 槽安全的 `Index = 13 / 14`）；如需大地图着色器，将 `docs/maliang_map_vic3.shader` 复制为 `<mod>/gfx/FX/maliang_map.shader`（或直接加 `--with-map`）。
 
 ---
 

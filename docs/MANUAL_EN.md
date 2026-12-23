@@ -11,7 +11,7 @@ This manual covers two workflows:
 ```text
 gfx/FX/                                          # Core Track A (100% ZERO vanilla overrides)
 ├── maliang.shader                               # 113 PBR / Dynamics / GPU VFX Effects
-├── maliang_map.shader                           # 6 CK3 Map Fast-PBR Effects (CK3 only)
+├── maliang_map.shader                           # 6 Cross-Engine Map Fast-PBR Effects (CK3 default; Vic3/EU5 in docs/maliang_map_*.shader)
 ├── maliang_noise_lut.dds                        # Prebaked 256×256 RGBA8 Curl+FBM LUT (9 mips)
 ├── maliang_optics_lut.dds                       # Prebaked 256×256 RGBA16F 8-Band Atlas (9 mips)
 └── maliang/                                     # 15 orthogonal zero-comment modules (Section 4)
@@ -103,7 +103,7 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 | Form & Black Hole | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | Fractal sand silk, 3D Kaleidospace mandala, Doppler-lensed Black Hole |
 | PopcornFX Fire | `maliang_vfx_flame_tongue_{torch,hand,body}` + `maliang_vfx_torch_flame` / `maliang_vfx_spirit3d_hand_flame` / `maliang_vfx_phoenix_flame_body` | Single-pass premultiplied 3D turbulent tongues + fire/smoke/ember plumes |
 | Vortices / Arcs / Ink | `maliang_vfx_vortex_{taiji,cyclone}_batch` / `maliang_vfx_lightning_{body,hand}` / `maliang_vfx_ink_wash` | Log-spiral vortices, strike-and-prune lightning, sumi-e ink clouds |
-| Map (CK3 only) | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` | Lightweight custom map asset PBR |
+| Map (CK3 / Vic3 / EU5) | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` | Cross-engine lightweight custom map asset PBR |
 
 ---
 
@@ -216,8 +216,8 @@ Effect my_custom_getcolor_emblem
 | --- | --- | --- | --- | --- |
 | **Crusader Kings III** | DX11 | Native (default, incl. `maliang_map.shader`) | `B1`–`B5` (8 shaders) | FXC `/O3` 248/248 Track A + 24/24 Track B PASS |
 | **Crusader Kings III** | Vulkan (`PDX_GLSL`) | Native (0 inverted `smoothstep`, 0 `rsqrt`, 0 `atan2(0,0)`) | `B1`–`B5` (8 shaders) | Full GLSL 4.50 static gate clean |
-| **Victoria 3** | DX11 / Vulkan | `install --engine vic3` (`maliang_platform_vic3.fxh`) | `B1`, `B3`, `B4`, `B5` (6 shaders) | FXC `/O3` Track A bridge + 13/13 Track B PASS |
-| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5` (`loading_screen/gfx/FX/` + `DepthBias = 500`) | `B1`, `B3`, `B4`, `B5` (6 shaders across `loading_screen/` & `main_menu/`) | DXC `vs_6_0`/`ps_6_0` 42/42 Track A + 12/12 Track B PASS |
+| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]` (`maliang_platform_vic3.fxh` + `maliang_map_vic3.shader`) | `B1`, `B3`, `B4`, `B5` (6 shaders) | FXC `/O3` Track A + 4/4 Map + 13/13 Track B PASS |
+| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]` (`loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `DepthBias = 500`) | `B1`, `B3`, `B4`, `B5` (6 shaders across `loading_screen/` & `main_menu/`) | DXC `vs_6_0`/`ps_6_0` 42/42 Track A + 3/3 Map + 12/12 Track B PASS |
 
 ### Europa Universalis V (DX12 & Vulkan) — 1-Command Setup
 
@@ -229,7 +229,7 @@ python tools/maliang.py patches install --engine eu5 --modules B1,B3,B4 --mod "p
 ```
 
 What `install --engine eu5` handles automatically (if installing manually, replicate these steps):
-1. Installs Track A (`maliang.shader`, both LUTs, and `maliang/*.fxh`, omitting CK3-only `maliang_map.shader`) into `<mod>/loading_screen/gfx/FX/` so every lifecycle VFS stage (`loading_screen/`, `main_menu/`, `in_game/`) can resolve `maliang/*.fxh`.
+1. Installs Track A (`maliang.shader`, both LUTs, and `maliang/*.fxh`) into `<mod>/loading_screen/gfx/FX/` so every lifecycle VFS stage (`loading_screen/`, `main_menu/`, `in_game/`) can resolve `maliang/*.fxh`; passing `--with-map` also installs `docs/maliang_map_eu5.shader` into `<mod>/main_menu/gfx/FX/maliang_map.shader`.
 2. Replaces `maliang/maliang_platform.fxh` with `docs/maliang_platform_eu5.fxh`, aligning all 5 verified EU5 engine differences:
    - Includes `"standardfuncsgfx.fxh"` and reads `_GCGlobalTime` in `MaliangTime()` (removes CK3-only `portrait_coa.fxh` & `shader_utility.fxh`).
    - Matches EU5 `ConstantBuffer(5)` (`LightDirT`, `PatternColorOverrides[16]`, `vCoaOffsetAndScale`) and `VS_OUTPUT_PDXMESHPORTRAIT` (`InstanceIndex : TEXCOORD7`, no `ShadowProj`).
@@ -247,7 +247,7 @@ python tools/maliang.py install --mod "path/to/vic3_mod" --engine vic3
 python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4 --mod "path/to/vic3_mod"
 ```
 
-Manual equivalent: copy Track A (skip `maliang_map.shader`) to `<mod>/gfx/FX/` and replace `maliang/maliang_platform.fxh` with `docs/maliang_platform_vic3.fxh` (`"sharedconstants.fxh"`, `GlobalTime`, `LightDirT`, `PatternColorOverrides[16]`, `Index = 13 / 14`).
+Manual equivalent: copy Track A to `<mod>/gfx/FX/` and replace `maliang/maliang_platform.fxh` with `docs/maliang_platform_vic3.fxh` (`"sharedconstants.fxh"`, `GlobalTime`, `LightDirT`, `PatternColorOverrides[16]`, `Index = 13 / 14`); for custom map models, also copy `docs/maliang_map_vic3.shader` to `<mod>/gfx/FX/maliang_map.shader` (or pass `--with-map`).
 
 ---
 

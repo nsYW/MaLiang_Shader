@@ -71,7 +71,7 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 - **Analytic Portrait Body+Head SDF**: Soft-fades mist and ribbons against a procedural torso capsule + head sphere so VFX wrap around characters without hard clipping planes.
 
 ### 4. Dual-Track Zero-Conflict Architecture & Cross-Engine Live Patcher
-- **Track A (`gfx/FX/`, Zero Vanilla Conflict)**: `maliang.shader` (113 Effects) + `maliang_map.shader` (6 CK3 map Effects) + `maliang/*.fxh`. Ships with **zero vanilla shader overrides** so it stays safe across Paradox DLC updates and total conversions.
+- **Track A (`gfx/FX/`, Zero Vanilla Conflict)**: `maliang.shader` (113 Effects) + cross-engine `maliang_map.shader` (6 unified map Fast-PBR Effects for **CK3 / Vic3 / EU5** via `--with-map`) + `maliang/*.fxh`. Ships with **zero vanilla shader overrides** so it stays safe across Paradox DLC updates and total conversions.
 - **Track B (`tools/maliang_patcher.py`, Zero-Copy Cross-Engine Live Vanilla Patcher)**: Instead of bundling stale static vanilla `.shader` copies, `python tools/maliang.py patches` reads your local Steam installation (CK3, Victoria 3, or EU5), strips comments, and injects zero-comment MaLiang hooks on the fly with strict anchor verification into any target mod or optional submod:
   - **CK3 (`B1`–`B5`, 8 shaders)**: Portrait & Royal Court (`B1`, with physical black-fabric floor & HDR relight), Map Fast-PBR (`B2`), Water/River Optics (`B3`), Chromatic Bloom (`B4`), and 3D-Only Global Color Grading (`B5` — grades 3D world/court/portraits while leaving 2D UI menus/text 100% untouched).
   - **Victoria 3 (`B1`, `B3`, `B4`, `B5`, 6 shaders)**: Portrait (`B1`), Water/River Optics (`B3`), Chromatic Bloom (`B4`), and 3D-Only Global Color Grading (`B5`).
@@ -100,7 +100,7 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 | `PS_maliang_vol_puff` (Fire) | **201** | 4 | 3 | 0 | Curl-advected fire/smoke/spark plume |
 | `pdxmesh::snap_to_terrain` (Vanilla) | 1,759 | 23 | 53 | 85 | Baseline CK3 map mesh |
 | `pdxmesh::snap_to_terrain` (**Fast-PBR**) | **887** | **13** | **38** | **27** | **-49.6% PS slots, -43% temps, -68% `sincos`** |
-| `maliang_map_pbr` | **328** | 11 | 15 | 7 | Ultra-lightweight custom map models |
+| `maliang_map_pbr` (CK3 / Vic3 / EU5) | **328** (CK3) / **585** (Vic3) | 11 / 15 | 15 | 7 | Cross-engine custom map models (DXC SM60 PASS on EU5) |
 
 ---
 

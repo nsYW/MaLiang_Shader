@@ -411,9 +411,6 @@ def cmd_install(args: argparse.Namespace) -> int:
     root = repo_root()
     src_fx = resolve_fx_dir(args.fx_dir)
     engine = args.engine.lower()
-    if args.with_map and engine != "ck3":
-        raise SystemExit("Error: --with-map (maliang_map.shader) is CK3-only.")
-
     plat_src = (src_fx / "maliang" / "maliang_platform.fxh") if engine == "ck3" else (
         root / "docs" / f"maliang_platform_{engine}.fxh"
     )
@@ -428,8 +425,12 @@ def cmd_install(args: argparse.Namespace) -> int:
         (src_fx / fname, dst_fx / fname)
         for fname in ("maliang.shader", "maliang_noise_lut.dds", "maliang_optics_lut.dds")
     ]
-    if args.with_map and (src_fx / "maliang_map.shader").exists():
-        plan.append((src_fx / "maliang_map.shader", dst_fx / "maliang_map.shader"))
+    if args.with_map:
+        map_src = (src_fx / "maliang_map.shader") if engine == "ck3" else (root / "docs" / f"maliang_map_{engine}.shader")
+        if not map_src.exists():
+            raise SystemExit(f"Error: map shader template missing: {map_src}")
+        map_dst = (dst_mod / "main_menu" / "gfx" / "FX" / "maliang_map.shader") if engine == "eu5" else (dst_fx / "maliang_map.shader")
+        plan.append((map_src, map_dst))
 
     for fxh in sorted((src_fx / "maliang").glob("*.fxh")):
         plan.append((plat_src if fxh.name == "maliang_platform.fxh" else fxh, dst_ml / fxh.name))
@@ -553,7 +554,10 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
     shader_files = [fx_dir / "maliang.shader"] + ([fx_dir / "maliang_map.shader"] if (fx_dir / "maliang_map.shader").exists() else [])
     fxh_files = sorted(ml_dir.glob("*.fxh"))
-    tpl_files = sorted((root / "docs").glob("maliang_platform_*.fxh")) if (root / "docs").exists() else []
+    tpl_files = (
+        sorted((root / "docs").glob("maliang_platform_*.fxh"))
+        + sorted((root / "docs").glob("maliang_map_*.shader"))
+    ) if (root / "docs").exists() else []
     pdir = Path(args.presets_dir) if args.presets_dir else (root / "presets")
     preset_files = sorted(pdir.glob("*.shader")) if pdir.exists() else []
 
@@ -651,7 +655,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_inst = sub.add_parser("install", help="Install MaLiang Track A + engine platform bridge into a mod.")
     p_inst.add_argument("--mod", required=True, help="Target Paradox mod root directory")
     p_inst.add_argument("--engine", default="ck3", choices=["ck3", "vic3", "eu5"], help="Target Clausewitz/Jomini engine")
-    p_inst.add_argument("--with-map", action="store_true", help="Also copy maliang_map.shader (CK3 only)")
+    p_inst.add_argument("--with-map", action="store_true", help="Also install cross-engine maliang_map.shader (CK3 / Vic3 / EU5)")
     p_inst.add_argument("--effects", help="Comma-separated effect presets from presets/ (or 'all')")
     p_inst.add_argument("--dry-run", action="store_true", help="Preview copied files without modifying disk")
     p_inst.set_defaults(func=cmd_install)
