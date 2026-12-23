@@ -1,4 +1,4 @@
-# 马良着色器 · MaLiang Shader v8.5 操作与开发者手册
+# 马良着色器 · MaLiang Shader v1.0 操作与开发者手册
 
 本文档面向两类读者：
 1. **玩家与美术调参者**：通过特效配方库（`presets/effects/`）与零依赖 CLI（`tools/maliang.py`）安装、微调参数、启停 Track B 原版覆写，并在游戏内实时热重载。
@@ -223,7 +223,7 @@ python tools/maliang.py patches install --engine eu5 --modules B1,B3,B4 --mod "�
 3. 自动将目标 `maliang_states.fxh` 中 `maliang_shadow_rs` 的 `DepthBias` 从 `40000` 调整为 `500`（EU5 引擎明确警告 `DepthBias > 10000` 会导致阴影穿透模型）。
 
 > **EU5 Vulkan 与 Track B 技术说明**：
-> EU5 在 Windows/Linux 上通过内置 **DXC (`dxcompiler.dll`, SM 6.x)** 直接把 HLSL 编译为 DXIL（DX12）或 **SPIR-V（Vulkan）**。马良 v8.5 已彻底清零 SPIR-V 与 GLSL 4.50 的所有未定义行为：全部 ~88 处反向 `smoothstep(hi, lo, x)` 改为 `1.0f - smoothstep(lo, hi, x)`，全部负数底 `pow(x, 2.0f)` 改为 `x * x`，全部 11 处 `atan2` 加零点保护，零 `rsqrt`，零 `PdxCalculateLod`，阴影 VS/PS 阶段接口严格对齐 `VS_OUTPUT_PDXMESHSHADOWSTANDARD`。
+> EU5 在 Windows/Linux 上通过内置 **DXC (`dxcompiler.dll`, SM 6.x)** 直接把 HLSL 编译为 DXIL（DX12）或 **SPIR-V（Vulkan）**。马良 v1.0 已彻底清零 SPIR-V 与 GLSL 4.50 的所有未定义行为：全部 ~88 处反向 `smoothstep(hi, lo, x)` 改为 `1.0f - smoothstep(lo, hi, x)`，全部负数底 `pow(x, 2.0f)` 改为 `x * x`，全部 11 处 `atan2` 加零点保护，零 `rsqrt`，零 `PdxCalculateLod`，阴影 VS/PS 阶段接口严格对齐 `VS_OUTPUT_PDXMESHSHADOWSTANDARD`。
 >
 > EU5 Track B 的 `B3`（`main_menu/gfx/FX/pdxwater.shader` 与 `river_surface.shader`）在 `CalcWater` / `CalcRiverAdvanced` 之后、`ApplyIce` / `ApplySnow` / `FlatMapBlend` **之前**注入 `MaliangCoreWaterEnhance`，只强化 3D 液态水体光学深度，不污染冰面、积雪与平面羊皮纸地图。EU5 大地图单位/建筑已迁移至 Bindless `cw/mesh2/pdx_mesh2.fxh`，故不提供 `B2` 补丁。
 

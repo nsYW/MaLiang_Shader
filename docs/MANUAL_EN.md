@@ -1,4 +1,4 @@
-# MaLiang Shader v8.5 — Operation & Developer Manual
+# MaLiang Shader v1.0 — Operation & Developer Manual
 
 This manual covers two workflows:
 1. **Players & Artists**: Installation, per-effect recipes (`presets/effects/`), zero-dependency CLI (`tools/maliang.py`), Track B toggling, and in-game `reloadfx all` hot-reload.
@@ -219,7 +219,7 @@ What `install --engine eu5` handles automatically (if installing manually, repli
    - `maliang_materials.fxh` automatically switches to EU5's 4-argument `ApplyVariationPatterns` and `Overlay(Diffuse.rgb, CoaCol.rgb)` when `MALIANG_ENGINE_EU5` is active.
 3. Patches `maliang_shadow_rs` `DepthBias` from `40000` to `500` in the copied `maliang_states.fxh` (EU5 warns values above `10000` cause shadows to fall through meshes).
 
-> **EU5 Vulkan & Track B Technical Note**: EU5 compiles HLSL directly to DXIL (DX12) and **SPIR-V (Vulkan)** through bundled **DXC (`dxcompiler.dll`, SM 6.x)**. Every MaLiang v8.5 module is free of SPIR-V / GLSL 4.50 undefined behavior (~88 inverted `smoothstep` calls fixed, all `pow(neg, 2)` replaced with `x * x`, all `atan2` guarded, zero `rsqrt`, zero `PdxCalculateLod`, exact `VS_OUTPUT_PDXMESHSHADOWSTANDARD` stage matching). EU5 Track B `B3` (`main_menu/gfx/FX/pdxwater.shader` & `river_surface.shader`) injects `MaliangCoreWaterEnhance` right after `CalcWater`/`CalcRiverAdvanced` and **before** `ApplyIce`/`ApplySnow`/`FlatMapBlend` so 3D liquid water gains optical depth while ice, snow, and flatmap stay crisp. EU5 next-gen map units use bindless `cw/mesh2/pdx_mesh2.fxh` (hence no `B2` patch).
+> **EU5 Vulkan & Track B Technical Note**: EU5 compiles HLSL directly to DXIL (DX12) and **SPIR-V (Vulkan)** through bundled **DXC (`dxcompiler.dll`, SM 6.x)**. Every MaLiang v1.0 module is free of SPIR-V / GLSL 4.50 undefined behavior (~88 inverted `smoothstep` calls fixed, all `pow(neg, 2)` replaced with `x * x`, all `atan2` guarded, zero `rsqrt`, zero `PdxCalculateLod`, exact `VS_OUTPUT_PDXMESHSHADOWSTANDARD` stage matching). EU5 Track B `B3` (`main_menu/gfx/FX/pdxwater.shader` & `river_surface.shader`) injects `MaliangCoreWaterEnhance` right after `CalcWater`/`CalcRiverAdvanced` and **before** `ApplyIce`/`ApplySnow`/`FlatMapBlend` so 3D liquid water gains optical depth while ice, snow, and flatmap stay crisp. EU5 next-gen map units use bindless `cw/mesh2/pdx_mesh2.fxh` (hence no `B2` patch).
 
 ### Victoria 3 — 1-Command Setup
 

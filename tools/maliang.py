@@ -417,7 +417,7 @@ def cmd_patches(args: argparse.Namespace) -> int:
     dst_mod = Path(args.mod).resolve() if args.mod else root
 
     if args.action == "status":
-        print(f"=== MaLiang v8.5 Track B Patches Status [{engine.upper()}] ({dst_mod}) ===")
+        print(f"=== MaLiang v1.0 Track B Patches Status [{engine.upper()}] ({dst_mod}) ===")
         for key, (label, files) in avail.items():
             present = sum(1 for _, dst_rel, _ in files if (dst_mod / dst_rel).exists())
             state = "INSTALLED" if present == len(files) else ("NOT INSTALLED" if present == 0 else f"PARTIAL ({present}/{len(files)})")

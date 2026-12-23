@@ -2,7 +2,7 @@
   <img src="assets/thumbnail.png" width="256" height="256" alt="MaLiang Shader" />
 </p>
 
-<h1 align="center">MaLiang Shader · 马良着色器 v8.5</h1>
+<h1 align="center">MaLiang Shader · 马良着色器 v1.0</h1>
 
 <p align="center">
   <strong>Modular PBR, Analytic Dynamics &amp; Stateless GPU VFX Shader Suite for Paradox Clausewitz / Jomini Games</strong><br/>

@@ -2,7 +2,7 @@
   <img src="assets/thumbnail.png" width="256" height="256" alt="马良着色器 · MaLiang Shader" />
 </p>
 
-<h1 align="center">马良着色器 · MaLiang Shader v8.5</h1>
+<h1 align="center">马良着色器 · MaLiang Shader v1.0</h1>
 
 <p align="center">
   <strong>面向 Paradox Clausewitz / Jomini 引擎的模块化次时代 PBR、解析动力学与无状态 GPU 特效着色器套件</strong><br/>
