@@ -539,7 +539,9 @@ PixelShader =
 				float T = MaliangTime();
 				float3 N = normalize( Input.Normal );
 				float3 V = normalize( CameraPosition - Input.WorldSpacePos );
-				float ViewSoft = smoothstep( 0.05f, 0.32f, abs( dot( N, V ) ) );
+				float NoVAbs = abs( dot( N, V ) );
+				float ViewSoft = smoothstep( 0.18f, 0.56f, NoVAbs );
+				ViewSoft *= ViewSoft;
 
 				#ifdef MALIANG_RADIAL_QI
 					float2 C = ( Input.UV0 - float2( 0.5f, 0.5f ) ) * 2.0f;
@@ -591,16 +593,16 @@ PixelShader =
 					#else
 						float2 uv1 = float2( Input.UV0.x * 0.85f - T * ( 0.115f * SpdMul ) + LayerId * 0.29f, Input.UV0.y * 1.35f + sin( Input.UV0.x * 5.0f - T * 0.55f ) * 0.08f );
 						float2 c2 = MaliangSampleVolume3D( MaliangNoiseLUT, float3( uv1, T * 0.30f + LayerId * 4.0f ), 0.16f );
-						float Dens = smoothstep( 0.22f, 0.80f, c2.x * 0.64f + c2.y * 0.36f );
+						float Dens = smoothstep( 0.26f, 0.82f, c2.x * 0.64f + c2.y * 0.36f );
 						float3 NB = PdxTex2D( DiffuseMap, float2( Input.UV0.x * 1.05f - T * 0.06f + c2.x * 0.16f, Input.UV0.y * 0.9f + c2.y * 0.14f ) ).rgb;
-						float3 Col = lerp( float3( 0.72f, 0.88f, 0.90f ), float3( 0.98f, 1.00f, 1.00f ), saturate( c2.y * 0.85f + 0.18f ) ) * ( 0.46f + 0.64f * NB );
-						float AlphaMult = 0.58f; float Boost = 1.36f;
+						float3 Col = lerp( float3( 0.78f, 0.90f, 0.93f ), float3( 0.98f, 1.00f, 1.00f ), saturate( c2.y * 0.85f + 0.18f ) ) * ( 0.58f + 0.50f * NB );
+						float AlphaMult = 0.42f; float Boost = 1.22f;
 					#endif
 
-					float HgPhase = 0.72f + 2.40f * MaliangAtomHGPhase( abs( dot( N, V ) ), ML_CFG_VOLUME_HG_G, -0.22f, 0.75f );
+					float HgPhase = lerp( 0.86f, 1.24f, saturate( MaliangAtomHGPhase( NoVAbs, ML_CFG_VOLUME_HG_G, -0.22f, 0.75f ) * 1.35f ) );
 					float Alpha = MaliangApplyOpacity( saturate( Dens * VeilMask * ViewSoft * SoftBody * AlphaMult ), Input.Position.xy, Input.InstanceIndex );
 					clip( Alpha - 0.008f );
-					return MaliangPackOutput( float4( MaliangToneGuard( Col * ( Boost * HgPhase ), 0.84f, 1.90f, 0.08f ), Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+					return MaliangPackOutput( float4( MaliangToneGuard( Col * ( Boost * HgPhase ), 0.82f, 1.55f, 0.06f ), Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
 				#endif
 			}
 		]]

@@ -59,7 +59,8 @@ Code
 		float3 P = LocalP - float3( 0.0f, YOff, 0.0f );
 		float dHead = length( P - float3( 0.0f, 156.0f * bs, -2.0f * bs ) ) - 11.5f * bs;
 		float dTorso = MaliangCapsuleSDF( P, float3( 0.0f, 74.0f * bs, 0.0f ), float3( 0.0f, 136.0f * bs, 0.0f ), 14.5f * bs );
-		return min( dHead, dTorso );
+		float dLegs = MaliangCapsuleSDF( P, float3( 0.0f, 18.0f * bs, 2.0f * bs ), float3( 0.0f, 74.0f * bs, 0.0f ), 16.5f * bs );
+		return min( min( dHead, dTorso ), dLegs );
 	}
 
 	float MaliangSoftBodyFade( float3 LocalP, float IsHeadSpace, float Softness )
@@ -148,7 +149,7 @@ Code
 
 	float3 MaliangToneGuard( float3 RGB, float Knee, float Ceiling, float DesatK )
 	{
-		float3 c = max( RGB, vec3( 0.0f ) );
+		float3 c = clamp( RGB, vec3( 0.0f ), vec3( 65504.0f ) );
 		float peak = max( c.r, max( c.g, c.b ) );
 		if ( peak <= Knee )
 		{

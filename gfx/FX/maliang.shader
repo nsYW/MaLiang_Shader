@@ -134,7 +134,7 @@ Effect maliang_mythic_scale_dynShadow
 	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
-	Defines = { "MALIANG_CLOTH_DYN" "MALIANG_UV1_EMBED" "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+	Defines = { "MALIANG_MYTHIC_SCALE" "MALIANG_CLOTH_DYN" "MALIANG_UV1_EMBED" "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
 }
 
 Effect maliang_hair

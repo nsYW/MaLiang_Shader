@@ -332,6 +332,13 @@ VertexShader =
 					float3 Forward, Right, Up;
 					MaliangBillboardBasis( ParticleWorld, Forward, Right, Up );
 
+					#if defined( MALIANG_MIST_EXPAND ) && !defined( MALIANG_RADIAL_EXPAND )
+						float3 MeshAxisX = MaliangSafeNormalize( float3( GetMatrixData( WorldMatrix, 0, 0 ), GetMatrixData( WorldMatrix, 1, 0 ), GetMatrixData( WorldMatrix, 2, 0 ) ), float3( 1.0f, 0.0f, 0.0f ) );
+						float SideStack = smoothstep( 0.42f, 0.90f, abs( dot( MeshAxisX, Forward ) ) );
+						OpacityAnim *= lerp( 1.0f, 0.42f, SideStack );
+						SizeAnim *= lerp( 1.0f, 0.78f, SideStack );
+					#endif
+
 					#ifdef MALIANG_FIREFLY_MOTION
 						float Ang = 0.0f;
 					#else
@@ -344,9 +351,15 @@ VertexShader =
 						RotC.y *= 1.08f;
 					#endif
 
-					float3 FinalWorld = ParticleWorld + Right * RotC.x + Up * RotC.y;
+					float3 BillOffW = Right * RotC.x + Up * RotC.y;
+					float3 FinalWorld = ParticleWorld + BillOffW;
+					float3 WCol0 = float3( GetMatrixData( WorldMatrix, 0, 0 ), GetMatrixData( WorldMatrix, 1, 0 ), GetMatrixData( WorldMatrix, 2, 0 ) );
+					float3 WCol1 = float3( GetMatrixData( WorldMatrix, 0, 1 ), GetMatrixData( WorldMatrix, 1, 1 ), GetMatrixData( WorldMatrix, 2, 1 ) );
+					float3 WCol2 = float3( GetMatrixData( WorldMatrix, 0, 2 ), GetMatrixData( WorldMatrix, 1, 2 ), GetMatrixData( WorldMatrix, 2, 2 ) );
+					float InvScale2 = 1.0f / max( AvgScale * AvgScale, 1e-4f );
+					float3 BillOffL = float3( dot( WCol0, BillOffW ), dot( WCol1, BillOffW ), dot( WCol2, BillOffW ) ) * InvScale2;
 					Out.WorldSpacePos = FinalWorld;
-					Out.Tangent = LocalP + float3( RotC.x, RotC.y, 0.0f ) / max( AvgScale, 0.01f );
+					Out.Tangent = LocalP + BillOffL;
 					Out.Bitangent = float3( Corner.x, Corner.y, 0.0f );
 					#ifdef MALIANG_FIREFLY_MOTION
 						Out.UV2 = float2( saturate( OpacityAnim ), Blink );
@@ -883,7 +896,8 @@ PixelShader =
 					float2 cFine = PdxTex2D( MaliangNoiseLUT, Centered * 1.45f + float2( SeedV, SeedZ ) + c2 * 0.22f ).rg;
 
 					float Feibai = smoothstep( 0.18f, 0.82f, c2.x * 0.52f + c2.y * 0.30f + cFine.x * 0.18f );
-					float InkRad = exp( -R2 * 2.15f ) * ( 1.0f - smoothstep( 0.26f, 0.96f, R ) );
+					float RwInk = saturate( R + ( c2.x - 0.5f ) * 0.28f + ( c2.y - 0.5f ) * 0.18f );
+					float InkRad = exp( -RwInk * RwInk * 2.55f ) * ( 1.0f - smoothstep( 0.16f, 0.90f, R ) );
 					float ErodeLo = 0.14f + ( 1.0f - OpacityAnim ) * 0.34f + Life * 0.14f;
 					float InkDens = smoothstep( ErodeLo, ErodeLo + 0.42f, Feibai * ( 0.72f + 0.45f * InkRad ) );
 					float CapRim = smoothstep( 0.10f, 0.42f, InkDens ) * ( 1.0f - smoothstep( 0.42f, 0.85f, InkDens ) );
@@ -906,17 +920,8 @@ PixelShader =
 				#else
 					float2 Centered = Input.UV0 - float2( 0.5f, 0.5f );
 					float R2 = dot( Centered, Centered ) * 4.0f;
-					#ifdef MALIANG_MIST_RADIAL_BOOST
-						clip( 0.98f - R2 );
-						float R = sqrt( R2 );
-						float PuffMask = exp( -R2 * 2.85f ) * ( 1.0f - smoothstep( 0.32f, 0.98f, R ) );
-						float SoftBody = MaliangHeadAvoidFade( Input.Tangent, 1.0f, ML_CFG_SDF_SOFTNESS );
-					#else
-						clip( 0.88f - R2 );
-						float R = sqrt( R2 );
-						float PuffMask = exp( -R2 * 2.85f ) * ( 1.0f - smoothstep( 0.22f, 0.92f, R ) );
-						float SoftBody = MaliangSoftBodyFade( Input.Tangent, 1.0f, ML_CFG_SDF_SOFTNESS );
-					#endif
+					clip( 0.94f - R2 );
+					float R = sqrt( R2 );
 
 					float SeedU = Input.Normal.x;
 					float SeedV = Input.Normal.y;
@@ -925,32 +930,41 @@ PixelShader =
 					float2 uv1 = Input.UV0 * 0.55f + float2( SeedU, SeedV ) + T * float2( 0.075f, 0.055f );
 					float2 c2 = MaliangSampleVolume3D( MaliangNoiseLUT, float3( uv1, T * 0.38f + SeedU * 6.0f ), 0.18f );
 
-					float4 C1 = PdxTex2D( DiffuseMap, uv1 + ( c2 - 0.5f ) * 0.14f );
-					float CloudDens = saturate( C1.a * 0.46f + c2.x * 0.34f + c2.y * 0.32f );
-					float ErodeLow = 0.14f + ( 1.0f - OpacityAnim ) * 0.38f;
-					float ErodedDens = smoothstep( ErodeLow, ErodeLow + 0.46f, CloudDens );
+					float Rw = saturate( R + ( c2.x - 0.5f ) * 0.34f + ( c2.y - 0.5f ) * 0.22f );
+					#ifdef MALIANG_MIST_RADIAL_BOOST
+						float PuffMask = exp( -Rw * Rw * 3.10f ) * ( 1.0f - smoothstep( 0.16f, 0.94f, R ) );
+						float SoftBody = MaliangHeadAvoidFade( Input.Tangent, 1.0f, ML_CFG_SDF_SOFTNESS );
+					#else
+						float PuffMask = exp( -Rw * Rw * 3.55f ) * ( 1.0f - smoothstep( 0.10f, 0.88f, R ) );
+						float SoftBody = MaliangSoftBodyFade( Input.Tangent, 1.0f, ML_CFG_SDF_SOFTNESS );
+					#endif
 
-					float3 PuffN = normalize( float3( Centered.x * 1.45f, -Centered.y * 1.65f, sqrt( saturate( 1.0f - R2 * 0.85f ) ) ) );
-					float SunWrap = saturate( dot( PuffN, float3( 0.351f, 0.863f, 0.361f ) ) * 0.55f + 0.45f );
-					float OptDepth = ErodedDens * ( 1.45f - 0.55f * SunWrap );
+					float4 C1 = PdxTex2D( DiffuseMap, uv1 + ( c2 - 0.5f ) * 0.14f );
+					float CloudDens = saturate( C1.a * 0.44f + c2.x * 0.34f + c2.y * 0.32f );
+					float ErodeLow = 0.18f + ( 1.0f - OpacityAnim ) * 0.38f;
+					float ErodedDens = smoothstep( ErodeLow, ErodeLow + 0.48f, CloudDens );
+
+					float3 PuffN = normalize( float3( Centered.x * 1.10f, -Centered.y * 1.25f, sqrt( saturate( 1.0f - R2 * 0.65f ) ) ) );
+					float SunWrap = saturate( dot( PuffN, float3( 0.351f, 0.863f, 0.361f ) ) * 0.45f + 0.55f );
+					float OptDepth = ErodedDens * ( 1.35f - 0.45f * SunWrap );
 					float BeerPowder = 2.0f * exp( -OptDepth * 1.35f ) * ( 1.0f - exp( -OptDepth * 2.85f ) );
 					float InvDens = saturate( 1.0f - ErodedDens );
-					float SilverEdge = ( InvDens * sqrt( InvDens ) * 0.34f + BeerPowder * 0.42f ) * SunWrap;
-					float3 LitCloud = C1.rgb * lerp( float3( 0.62f, 0.60f, 0.74f ), float3( 1.24f, 1.20f, 1.12f ), saturate( SunWrap * 0.72f + BeerPowder * 0.48f ) ) + float3( 1.00f, 0.96f, 0.86f ) * SilverEdge;
+					float SilverEdge = ( InvDens * sqrt( InvDens ) * 0.28f + BeerPowder * 0.34f ) * SunWrap;
+					float3 LitCloud = C1.rgb * lerp( float3( 0.86f, 0.88f, 0.94f ), float3( 1.14f, 1.12f, 1.08f ), saturate( SunWrap * 0.55f + BeerPowder * 0.45f ) ) + float3( 1.00f, 0.98f, 0.92f ) * SilverEdge;
 
 					#ifdef MALIANG_MIST_RADIAL_BOOST
-						float AlphaMult = 0.19f * ML_CFG_GLOBAL_OPACITY;
+						float AlphaMult = 0.18f * ML_CFG_GLOBAL_OPACITY;
 						float Alpha = saturate( ErodedDens * PuffMask * OpacityAnim * SoftBody * AlphaMult );
 						Alpha = MaliangApplyOpacity( Alpha, Input.Position.xy, Input.InstanceIndex );
 						clip( Alpha - 0.008f );
-						float3 FinalCloud = MaliangToneGuard( LitCloud * 1.14f * ML_CFG_GLOBAL_GLOW, 0.85f, 1.75f, 0.08f );
+						float3 FinalCloud = MaliangToneGuard( LitCloud * 1.12f * ML_CFG_GLOBAL_GLOW, 0.82f, 1.55f, 0.06f );
 						return MaliangPackOutput( float4( FinalCloud, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
 					#else
-						float AlphaMult = ML_CFG_MIST_OPACITY * ML_CFG_GLOBAL_OPACITY;
+						float AlphaMult = ML_CFG_MIST_OPACITY * 0.54f * ML_CFG_GLOBAL_OPACITY;
 						float Alpha = saturate( ErodedDens * PuffMask * OpacityAnim * SoftBody * AlphaMult );
 						Alpha = MaliangApplyOpacity( Alpha, Input.Position.xy, Input.InstanceIndex );
 						clip( Alpha - 0.008f );
-						float3 FinalCloud = MaliangToneGuard( LitCloud * 1.48f * ML_CFG_GLOBAL_GLOW, 0.85f, 1.95f, 0.08f );
+						float3 FinalCloud = MaliangToneGuard( LitCloud * 1.20f * ML_CFG_GLOBAL_GLOW, 0.82f, 1.50f, 0.06f );
 						return MaliangPackOutput( float4( FinalCloud, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
 					#endif
 				#endif

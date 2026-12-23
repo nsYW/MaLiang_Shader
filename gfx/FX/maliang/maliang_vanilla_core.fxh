@@ -15,7 +15,7 @@ PixelShader =
 			{
 				return RGB;
 			}
-			float3 c = max( RGB, vec3( 0.0f ) );
+			float3 c = clamp( RGB, vec3( 0.0f ), vec3( 65504.0f ) );
 			float peak = max( c.r, max( c.g, c.b ) );
 			if ( peak <= Knee )
 			{
@@ -54,7 +54,7 @@ PixelShader =
 		{
 			float3 dNdxS = ddx( N );
 			float3 dNdyS = ddy( N );
-			float PennerCurv = saturate( ( sqrt( dot( dNdxS, dNdxS ) ) + sqrt( dot( dNdyS, dNdyS ) ) ) * 4.2f );
+			float PennerCurv = saturate( ( sqrt( dot( dNdxS, dNdxS ) ) + sqrt( dot( dNdyS, dNdyS ) ) ) * 2.2f );
 			float sw = saturate( SssWeight );
 			float sp = saturate( SpecWeight );
 			if ( sw <= 0.005f && sp <= 0.005f )
@@ -68,25 +68,25 @@ PixelShader =
 
 			if ( sw > 0.005f )
 			{
-				float sm = saturate( 0.45f + 0.55f * ScatterMask ) * ( 0.72f + 0.58f * PennerCurv );
-				float3 Wrap = float3( 0.44f, 0.20f, 0.08f ) * sm;
+				float sm = saturate( 0.40f + 0.50f * ScatterMask ) * ( 0.78f + 0.28f * PennerCurv );
+				float3 Wrap = float3( 0.26f, 0.16f, 0.10f ) * sm;
 				float3 InvDen = 1.0f / ( ( vec3( 1.0f ) + Wrap ) * ( vec3( 1.0f ) + Wrap ) );
 				float3 WrapDiff = saturate( ( vec3( NdotL ) + Wrap ) * InvDen );
 				float3 BaseDiff = vec3( saturate( NdotL ) );
 				float3 SssDelta = max( WrapDiff - BaseDiff, vec3( 0.0f ) );
 
 				float TermBand = exp( -( NdotL - 0.04f ) * ( NdotL - 0.04f ) * 16.0f ) * PennerCurv;
-				float3 PennerHemoglobin = float3( 1.15f, 0.36f, 0.18f ) * ( TermBand * 0.24f * saturate( 0.45f + 0.55f * ScatterMask ) );
+				float3 PennerHemoglobin = float3( 1.00f, 0.62f, 0.44f ) * ( TermBand * 0.065f * saturate( 0.40f + 0.50f * ScatterMask ) );
 
 				float3 BackH = MaliangCoreSafeNorm( KeyDir + N * 0.35f, N );
 				float VdB = saturate( dot( V, -BackH ) );
 				float BackTrans = VdB * VdB * VdB * saturate( ScatterMask );
 
-				float3 BloodProfile = float3( 1.10f, 0.58f, 0.36f );
-				float3 CartilageCol = float3( 1.00f, 0.34f, 0.20f );
+				float3 BloodProfile = float3( 1.02f, 0.78f, 0.64f );
+				float3 CartilageCol = float3( 1.00f, 0.54f, 0.36f );
 				float3 LightFeed = EffKeyCol * lerp( 0.42f, 1.0f, ShadowTerm ) + DiffIBL * 0.14f;
-				float3 SssAdd = ( SssDelta * BloodProfile + PennerHemoglobin + CartilageCol * ( BackTrans * 0.22f ) ) * DiffuseRGB * LightFeed;
-				Color += SssAdd * ( 0.48f * sw );
+				float3 SssAdd = ( SssDelta * BloodProfile + PennerHemoglobin + CartilageCol * ( BackTrans * 0.16f ) ) * DiffuseRGB * LightFeed;
+				Color += SssAdd * ( 0.22f * sw );
 			}
 
 			if ( sp > 0.005f )

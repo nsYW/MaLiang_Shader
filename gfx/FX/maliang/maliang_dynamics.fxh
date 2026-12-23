@@ -110,6 +110,32 @@ VertexShader =
 				{
 					float ChestM = smoothstep( 98.0f, 122.0f, Pos.y ) * ( 1.0f - smoothstep( 128.0f, 144.0f, Pos.y ) ) * saturate( -Pos.z * 0.055f );
 					Pos += Nrm * ( 0.22f * ML_CFG_DYN_WIND_AMP * ChestM * sin( T * 1.256637f + InstPhase ) );
+					#ifdef MALIANG_MYTHIC_SCALE
+						if ( Pos.y < 86.0f )
+						{
+							float TailMask = smoothstep( 86.0f, 38.0f, Pos.y );
+							float HorizR = length( Pos.xz );
+							float TailArc = ( 86.0f - Pos.y ) * 0.042f + HorizR * 0.032f;
+							float TipGain = saturate( TailMask * ( 0.48f + 0.72f * smoothstep( 12.0f, 95.0f, HorizR ) ) );
+							float SwPh1 = TailArc * 1.45f - T * 2.15f + InstPhase;
+							float SwPh2 = TailArc * 2.75f - T * 3.45f + InstPhase * 1.6f;
+							float sS1, cS1, sS2, cS2;
+							sincos( SwPh1, sS1, cS1 );
+							sincos( SwPh2, sS2, cS2 );
+							float Amp = ML_CFG_DYN_WIND_AMP * TipGain;
+							float dX = ( 5.2f * sS1 + 1.6f * sS2 ) * Amp;
+							float dZ = ( 4.4f * cS1 + 1.3f * cS2 ) * Amp;
+							float FloorClear = smoothstep( 0.5f, 18.0f, Pos.y );
+							float dY = ( 1.4f * sS1 * FloorClear + 0.85f * ( 0.5f + 0.5f * cS1 ) * ( 1.0f - FloorClear ) ) * Amp;
+							Pos += float3( dX, dY, dZ );
+							Pos.y = max( Pos.y, 0.15f );
+							float YawTilt = ( 0.14f * cS1 + 0.05f * cS2 ) * Amp;
+							float sYt, cYt;
+							sincos( YawTilt, sYt, cYt );
+							Nrm = MaliangSafeNormalize( MaliangRotY( Nrm, cYt, sYt ), Nrm );
+							Tan = MaliangSafeNormalize( MaliangRotY( Tan, cYt, sYt ), Tan );
+						}
+					#endif
 				}
 				else if ( ModeId < 3.5f )
 				{
@@ -265,7 +291,8 @@ VertexShader =
 					float2 UV1In = vec2( 0.0f );
 				#endif
 
-				MaliangApplyMicroMotion( UV1In, Input.UV0, WorldMatrix, Input.Tangent.w, Pos, Nrm, Tan );
+				float HandSign = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
+				MaliangApplyMicroMotion( UV1In, Input.UV0, WorldMatrix, HandSign, Pos, Nrm, Tan );
 
 				float4 WorldPos = mul( WorldMatrix, float4( Pos, 1.0f ) );
 				float3x3 W3 = CastTo3x3( WorldMatrix );
@@ -273,7 +300,7 @@ VertexShader =
 				float3 WT = MaliangSafeNormalize( mul( W3, Tan ), float3( 1.0f, 0.0f, 0.0f ) );
 				float3 WTFb = ( abs( WN.y ) < 0.99f ) ? float3( 0.0f, 1.0f, 0.0f ) : float3( 1.0f, 0.0f, 0.0f );
 				WT = MaliangSafeNormalize( WT - WN * dot( WT, WN ), MaliangSafeNormalize( cross( WTFb, WN ), float3( 1.0f, 0.0f, 0.0f ) ) );
-				float3 WB = cross( WN, WT ) * Input.Tangent.w;
+				float3 WB = cross( WN, WT ) * HandSign;
 
 				VS_OUTPUT_MALIANG Out;
 				Out.WorldSpacePos = WorldPos.xyz / WorldMatrix[3][3];
@@ -325,7 +352,8 @@ VertexShader =
 				#else
 					float2 UV1In = vec2( 0.0f );
 				#endif
-				MaliangApplyMicroMotion( UV1In, Input.UV0, WorldMatrix, Input.Tangent.w, Pos, Nrm, Tan );
+				float HandSignS = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
+				MaliangApplyMicroMotion( UV1In, Input.UV0, WorldMatrix, HandSignS, Pos, Nrm, Tan );
 
 				VS_OUTPUT_PDXMESHSHADOWSTANDARD Out;
 				Out.Position = FixProjectionAndMul( ViewProjectionMatrix, mul( WorldMatrix, float4( Pos, 1.0f ) ) );
@@ -524,7 +552,8 @@ VertexShader =
 				#endif
 				float3 WTFbA = ( abs( WN.y ) < 0.99f ) ? float3( 0.0f, 1.0f, 0.0f ) : float3( 1.0f, 0.0f, 0.0f );
 				WT = MaliangSafeNormalize( WT - WN * dot( WT, WN ), MaliangSafeNormalize( cross( WTFbA, WN ), float3( 1.0f, 0.0f, 0.0f ) ) );
-				float3 WB = cross( WN, WT ) * Input.Tangent.w;
+				float HandSignA = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
+				float3 WB = cross( WN, WT ) * HandSignA;
 
 				Out.WorldSpacePos = WorldPos.xyz;
 				Out.Normal = WN;
@@ -609,9 +638,10 @@ VertexShader =
 					LP += LN * dN;
 					LP.y += sin( Ph1 * 0.85f + Input.UV0.y * 3.14159f ) * ( WaveAmp * 0.45f * Env );
 
-					float3 LB = MaliangSafeNormalize( cross( LN, LT ) * Input.Tangent.w, float3( 0.0f, 0.0f, 1.0f ) );
+					float HandSignR = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
+					float3 LB = MaliangSafeNormalize( cross( LN, LT ) * HandSignR, float3( 0.0f, 0.0f, 1.0f ) );
 					LT = MaliangSafeNormalize( LT + LN * ( dNdU * 0.015f ), LT );
-					LN = MaliangSafeNormalize( cross( LT, LB ) * Input.Tangent.w, LN );
+					LN = MaliangSafeNormalize( cross( LT, LB ) * HandSignR, LN );
 					if ( dot( LN, Input.Normal.xyz ) < 0.0f ) { LN = -LN; }
 
 					float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
@@ -620,7 +650,7 @@ VertexShader =
 					Out.WorldSpacePos = WorldPos.xyz;
 					Out.Normal = normalize( mul( W3, LN ) );
 					Out.Tangent = LP;
-					Out.Bitangent = cross( Out.Normal, normalize( mul( W3, LT ) ) ) * Input.Tangent.w;
+					Out.Bitangent = cross( Out.Normal, normalize( mul( W3, LT ) ) ) * HandSignR;
 					Out.Position = FixProjectionAndMul( ViewProjectionMatrix, WorldPos );
 				#endif
 				return Out;

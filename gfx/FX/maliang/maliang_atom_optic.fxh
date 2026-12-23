@@ -56,18 +56,22 @@ Code
 		float3 N, float3 T, float3 B, float3 V, float3 L, float3 H,
 		float NdotV, float NdotL, float Alpha, float Aniso )
 	{
-		float at = max( Alpha * ( 1.0f + Aniso ), 0.002f );
-		float ab = max( Alpha * ( 1.0f - Aniso ), 0.002f );
+		float3 upFb = ( abs( N.y ) < 0.99f ) ? float3( 0.0f, 1.0f, 0.0f ) : float3( 1.0f, 0.0f, 0.0f );
+		float3 Tn = MaliangSafeNormalize( T - N * dot( T, N ), MaliangSafeNormalize( cross( upFb, N ), float3( 1.0f, 0.0f, 0.0f ) ) );
+		float3 Bn = cross( N, Tn );
+		if ( dot( Bn, B ) < 0.0f ) { Bn = -Bn; }
+		float at = max( Alpha * ( 1.0f + Aniso ), 0.02f );
+		float ab = max( Alpha * ( 1.0f - Aniso ), 0.02f );
 		float NdotH = saturate( dot( N, H ) );
-		float TdotH = dot( T, H );
-		float BdotH = dot( B, H );
+		float TdotH = dot( Tn, H );
+		float BdotH = dot( Bn, H );
 		float a2 = at * ab;
 		float3 v = float3( ab * TdotH, at * BdotH, a2 * NdotH );
-		float w2 = a2 / max( dot( v, v ), 1e-7f );
-		float D = a2 * w2 * w2 * 0.31830989f;
-		float lambdaV = NdotL * length( float3( at * dot( T, V ), ab * dot( B, V ), NdotV ) );
-		float lambdaL = NdotV * length( float3( at * dot( T, L ), ab * dot( B, L ), NdotL ) );
-		float Vis = 0.5f / max( lambdaV + lambdaL, 1e-5f );
+		float w2 = a2 / max( dot( v, v ), 1e-6f );
+		float D = min( a2 * w2 * w2 * 0.31830989f, 256.0f );
+		float lambdaV = NdotL * length( float3( at * dot( Tn, V ), ab * dot( Bn, V ), NdotV ) );
+		float lambdaL = NdotV * length( float3( at * dot( Tn, L ), ab * dot( Bn, L ), NdotL ) );
+		float Vis = 0.5f / max( lambdaV + lambdaL, 1e-4f );
 		return D * Vis;
 	}
 

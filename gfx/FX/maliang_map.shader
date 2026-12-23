@@ -246,6 +246,11 @@ RasterizerState ShadowRasterizerState
 	SlopeScaleDepthBias = 2
 }
 
+RasterizerState rasterizer_no_culling
+{
+	CullMode = "none"
+}
+
 Effect maliang_map_pbr
 {
 	VertexShader = "VS_maliang_map"

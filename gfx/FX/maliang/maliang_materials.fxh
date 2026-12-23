@@ -121,21 +121,21 @@ PixelShader =
 				float SheenRough = lerp( 0.54f, 0.34f, FineSilk );
 				float DirAlb;
 				float SheenLTC = MaliangAtomSheenLTC( S.N, S.V, KeyDir, SheenRough, DirAlb );
-				float SheenWeight = ( 0.34f + 0.28f * FineSilk ) * ClothMask * ML_CFG_SILK_SHEEN;
+				float SheenWeight = ( 0.28f + 0.22f * FineSilk ) * ClothMask * ML_CFG_SILK_SHEEN;
 
 				Color *= ( 1.0f - saturate( SheenWeight * DirAlb ) );
 
-				float3 T1 = normalize( S.T + S.N * ( 0.16f + WeaveShift.x ) + S.B * WeaveShift.y );
-				float3 T2 = normalize( S.B - S.N * ( 0.12f - WeaveShift.y ) );
-				float WarpLobe = MaliangAtomSGGXMicroflake( T1, S.V, KeyDir, lerp( 0.36f, 0.20f, FineSilk ), 1.0f );
-				float WeftLobe = MaliangAtomSGGXMicroflake( T2, S.V, KeyDir, lerp( 0.44f, 0.26f, FineSilk ), 1.0f );
+				float3 T1 = MaliangSafeNormalize( S.T + S.N * ( 0.16f + WeaveShift.x ) + S.B * WeaveShift.y, S.T );
+				float3 T2 = MaliangSafeNormalize( S.B - S.N * ( 0.12f - WeaveShift.y ), S.B );
+				float WarpLobe = MaliangAtomSGGXMicroflake( T1, S.V, KeyDir, lerp( 0.38f, 0.24f, FineSilk ), 1.0f );
+				float WeftLobe = MaliangAtomSGGXMicroflake( T2, S.V, KeyDir, lerp( 0.46f, 0.30f, FineSilk ), 1.0f );
 
 				float3 SilkLUT = MaliangSampleSilkTint( S.NdotV );
-				float3 WarpCol = lerp( DiffuseRGB, DiffuseRGB * SilkLUT * 1.18f + vec3( 0.036f ), 0.34f );
-				float3 WeftCol = lerp( DiffuseRGB, DiffuseRGB * float3( 1.06f, 0.99f, 0.92f ) + vec3( 0.028f ), 0.30f );
-				float3 DirectSheen = WarpCol * KeyCol * ( SheenLTC * ( 0.46f + 0.32f * FineSilk ) * ShadowTerm );
-				float3 DirectAniso = ( WarpCol * WarpLobe * 0.66f + WeftCol * WeftLobe * 0.34f ) * WeaveThread * KeyCol * ( NoL * 0.32f * FineSilk * ShadowTerm );
-				float3 IblSheen = ( DiffuseIBL + DiffuseLight * 0.28f ) * ( DirAlb * ( 0.34f + 0.22f * FineSilk ) * WeaveThread * S.MicroAO );
+				float3 WarpCol = lerp( DiffuseRGB, DiffuseRGB * SilkLUT * 1.14f + vec3( 0.024f ), 0.30f );
+				float3 WeftCol = lerp( DiffuseRGB, DiffuseRGB * float3( 1.05f, 0.99f, 0.93f ) + vec3( 0.018f ), 0.26f );
+				float3 DirectSheen = WarpCol * KeyCol * ( SheenLTC * ( 0.32f + 0.22f * FineSilk ) * ShadowTerm );
+				float3 DirectAniso = ( WarpCol * WarpLobe * 0.66f + WeftCol * WeftLobe * 0.34f ) * WeaveThread * KeyCol * ( NoL * 0.22f * FineSilk * ShadowTerm );
+				float3 IblSheen = ( DiffuseIBL + DiffuseLight * 0.24f ) * ( DirAlb * ( 0.26f + 0.18f * FineSilk ) * WeaveThread * S.MicroAO );
 
 				Color += ( DirectSheen + DirectAniso + IblSheen ) * ( ClothMask * ML_CFG_SILK_SHEEN );
 			}
@@ -284,9 +284,9 @@ PixelShader =
 				float2 dUVdx = ddx( UV0 );
 				float2 dUVdy = ddy( UV0 );
 				float uvFoot = max( length( dUVdx ), length( dUVdy ) );
-				float3 MaliangT = normalize( Input.Tangent );
-				float3 MaliangB = normalize( Input.Bitangent );
-				float3 MaliangN0 = normalize( Input.Normal );
+				float3 MaliangT = MaliangSafeNormalize( Input.Tangent, float3( 1.0f, 0.0f, 0.0f ) );
+				float3 MaliangB = MaliangSafeNormalize( Input.Bitangent, float3( 0.0f, 1.0f, 0.0f ) );
+				float3 MaliangN0 = MaliangSafeNormalize( Input.Normal, float3( 0.0f, 0.0f, 1.0f ) );
 
 				#ifdef MALIANG_EYE
 					float3 EyeV0 = MaliangSafeNormalize( CameraPosition - Input.WorldSpacePos, float3( 0.0f, 0.0f, -1.0f ) );
@@ -505,7 +505,7 @@ PixelShader =
 				#endif
 				#ifdef MALIANG_SILK
 					float SilkBaseMask = saturate( 1.0f - Metalness * 3.2f );
-					SpecRaw = lerp( SpecRaw, max( SpecRaw, 0.09f ), SilkBaseMask );
+					SpecRaw = lerp( SpecRaw, max( SpecRaw, 0.06f ), SilkBaseMask );
 				#endif
 				#ifdef MALIANG_JADE
 					float JadeMask = saturate( 1.0f - Metalness * 3.0f );
@@ -603,12 +603,17 @@ PixelShader =
 
 				SMaterialProperties Mat = GetMaterialProperties( AlbedoAdj, Normal, Roughness, SpecRaw, Metalness );
 
+				float3 SurfTFb = ( abs( Normal.y ) < 0.99f ) ? float3( 0.0f, 1.0f, 0.0f ) : float3( 1.0f, 0.0f, 0.0f );
+				float3 SurfT = MaliangSafeNormalize( MaliangT - Normal * dot( MaliangT, Normal ), MaliangSafeNormalize( cross( SurfTFb, Normal ), float3( 1.0f, 0.0f, 0.0f ) ) );
+				float3 SurfB = cross( Normal, SurfT );
+				if ( dot( SurfB, MaliangB ) < 0.0f ) { SurfB = -SurfB; }
+
 				SMaliangSurface S;
 				S.WorldPos = Input.WorldSpacePos;
 				S.N = Normal;
 				S.GeoN = MaliangN0 * FaceSign;
-				S.T = MaliangT;
-				S.B = MaliangB;
+				S.T = SurfT;
+				S.B = SurfB;
 				S.V = V;
 				S.NdotV = NdotV;
 				S.Roughness = Roughness;

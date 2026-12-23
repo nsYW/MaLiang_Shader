@@ -3,6 +3,11 @@ RasterizerState maliang_no_cull
 	CullMode = "none"
 }
 
+RasterizerState rasterizer_no_culling
+{
+	CullMode = "none"
+}
+
 RasterizerState maliang_back_cull
 {
 	CullMode = "back"
