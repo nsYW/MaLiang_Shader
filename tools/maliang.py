@@ -70,6 +70,10 @@ ALIASES = {
     "scroll": "maliang_vfx_scroll_unroll",
     "shatter": "maliang_vfx_shatter",
     "reassemble": "maliang_vfx_shatter_reassemble",
+    "wet_bronze": "maliang_wet_bronze",
+    "wet_silk": "maliang_wet_silk",
+    "masonry_aa": "maliang_court_masonry_aa",
+    "ray_banner": "maliang_vfx_ray_banner",
 }
 
 TRACK_B_PREFIXES = ("ML_CFG_BLOOM_", "ML_CFG_VANILLA_", "ML_CFG_WATER_", "ML_CFG_GRADE_")
@@ -132,7 +136,7 @@ GRADE_PRESETS: dict[str, tuple[str, dict[str, str]]] = {
 }
 EFFECT_FIELDS = ("VertexShader", "PixelShader", "BlendState", "RasterizerState", "DepthStencilState")
 HELPER_SIG_RE = re.compile(
-    r"\b(?:void|bool|int|uint|float[234]?|float3x3|float4x4|PS_MALIANG_OUT|VS_OUTPUT_PDXMESHPORTRAIT)\s+(Maliang\w+)\s*\([^)]*\)\s*\{",
+    r"\b(?:void|bool|int|uint|float[234]?|float3x3|float4x4|SMaliangSlab|PS_MALIANG_OUT|VS_OUTPUT_PDXMESHPORTRAIT)\s+(Maliang\w+)\s*\([^)]*\)\s*\{",
     re.S,
 )
 
@@ -655,12 +659,16 @@ DEFAULT_BENCH_EFFECTS = [
     "maliang_court_pbr",
     "maliang_relief_pom",
     "maliang_court_hex_pbr",
+    "maliang_court_masonry_aa",
     "maliang_silk_dqs",
+    "maliang_wet_bronze",
+    "maliang_wet_silk",
     "maliang_ink_outline",
     "maliang_neural_brocade",
     "maliang_vfx_saber_blade",
     "maliang_vfx_mir_surface",
     "maliang_vfx_shine_rays",
+    "maliang_vfx_ray_banner",
     "maliang_vfx_scroll_unroll",
     "maliang_vfx_shatter",
 ]
@@ -1162,6 +1170,182 @@ def cmd_check_mod(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------- Declarative Atomic Recipe Composer (`compose`) ----------------
+
+COMPOSE_DOMAINS: dict[str, dict] = {
+    "lbs":             {"desc": "Exact cofactor LBS skinning + Frobenius volume preservation", "defs": [], "shadow_defs": [], "custom_shadow_vs": False},
+    "dqs":             {"desc": "Kavan (TOG 2008) Dual-Quaternion Skinning (zero candy-wrapper)", "defs": ["MALIANG_DQS_SKIN"], "shadow_defs": ["MALIANG_DQS_SKIN"], "custom_shadow_vs": True},
+    "cloth_dyn":       {"desc": "Analytic C1 cloth-wave TBN + shadow sync (needs UV1)", "defs": ["MALIANG_CLOTH_DYN", "MALIANG_UV1_EMBED"], "shadow_defs": ["MALIANG_CLOTH_DYN", "MALIANG_UV1_EMBED"], "custom_shadow_vs": True},
+    "vat":             {"desc": "Taichi / offline physics VAT playback (needs UV1 + VAT DDS)", "defs": ["MALIANG_VAT_DEFORM", "MALIANG_VAT_PBR", "MALIANG_UV1_EMBED"], "shadow_defs": ["MALIANG_VAT_DEFORM", "MALIANG_UV1_EMBED"], "custom_shadow_vs": True, "no_cull": True},
+    "scroll":          {"desc": "AviUtl inextensible 3D cylinder scroll unroll", "defs": ["MALIANG_SCROLL_UNROLL"], "shadow_defs": ["MALIANG_SCROLL_UNROLL"], "custom_shadow_vs": True, "no_cull": True},
+    "shatter":         {"desc": "AviUtl per-shard ballistic shatter explosion", "defs": ["MALIANG_SHATTER_FX", "MALIANG_UV1_EMBED"], "shadow_defs": ["MALIANG_SHATTER_FX", "MALIANG_UV1_EMBED"], "custom_shadow_vs": True, "no_cull": True},
+    "shatter_reverse": {"desc": "AviUtl reverse spring-overshoot shard reassembly", "defs": ["MALIANG_SHATTER_FX", "MALIANG_SHATTER_REVERSE", "MALIANG_UV1_EMBED"], "shadow_defs": ["MALIANG_SHATTER_FX", "MALIANG_SHATTER_REVERSE", "MALIANG_UV1_EMBED"], "custom_shadow_vs": True, "no_cull": True},
+    "pom":             {"desc": "Tatarchuk 5-step relief POM + 2-step soft self-shadow", "defs": ["MALIANG_RELIEF_POM"], "shadow_defs": [], "custom_shadow_vs": False},
+    "hex_tile":        {"desc": "Heitz & Neyret (HPG 2018) 3-tap Hexagonal Stochastic De-Tiling", "defs": ["MALIANG_HEX_TILE"], "shadow_defs": [], "custom_shadow_vs": False},
+    "seam_aa":         {"desc": "TNO analytical box-filtered masonry/engraving seam AA", "defs": ["MALIANG_SEAM_AA"], "shadow_defs": [], "custom_shadow_vs": False},
+}
+
+COMPOSE_BASES: dict[str, dict] = {
+    "silk":           {"desc": "EON diffuse + Charlie fuzz + Deliot-Belcour glints + aniso IBL", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_SILK", "MALIANG_SKIP_CURVATURE", "PDX_MESH_BLENDSHAPES"], "shadow": True},
+    "jade":           {"desc": "Beer-Lambert translucent jade + Snell parallax + Belcour polish slab", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_JADE", "PDX_MESH_BLENDSHAPES"], "shadow": True},
+    "bronze":         {"desc": "ILM Gulbrandsen metallic Fresnel + Airy patina + lacquer clearcoat slab", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_BRONZE_LACQUER", "PDX_MESH_BLENDSHAPES"], "shadow": True},
+    "scale":          {"desc": "Airy dielectric thin-film iridescence + keratin coat slab", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_MYTHIC_SCALE", "PDX_MESH_BLENDSHAPES"], "shadow": True},
+    "neural_brocade": {"desc": "NVIDIA Tiny-MLP 2-layer 8-neuron neural BTF brocade + coat slab", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_NEURAL_BROCADE", "MALIANG_SILK", "MALIANG_SKIP_CURVATURE", "PDX_MESH_BLENDSHAPES"], "shadow": True},
+    "court":          {"desc": "Multi-light Royal Court PBR + black-fabric floor + HDR relight", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_COURT_PBR"], "shadow": True},
+    "skin":           {"desc": "Eric Penner curvature skin SSS + pore specular", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_SKIN", "MALIANG_SKIP_CURVATURE", "PDX_MESH_BLENDSHAPES"], "shadow": True},
+    "eye":            {"desc": "Cornea clearcoat dome + iris caustics + limbal ring", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_EYE", "MALIANG_SKIP_CURVATURE"], "shadow": False},
+    "hair":           {"desc": "Weta Chiang R+TT+TRT dual-scattering hair + mip A2C", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_HAIR", "MALIANG_SKIP_CURVATURE", "PDX_MESH_BLENDSHAPES"], "blend": "maliang_alpha_to_coverage", "rs": "maliang_no_cull", "shadow": True},
+    "fur":            {"desc": "Weta Chiang R+TT+TRT dual-scattering feathers & fur + mip A2C", "vs": "VS_maliang_standard", "ps": "PS_maliang_pbr", "defs": ["MALIANG_FEATHER_FUR", "MALIANG_SKIP_CURVATURE", "PDX_MESH_BLENDSHAPES"], "blend": "maliang_alpha_to_coverage", "rs": "maliang_no_cull", "shadow": True},
+    "saber":          {"desc": "Video Copilot Saber SDF crimson-gold plasma blade (92 PS slots)", "vs": "VS_maliang_standard", "ps": "PS_maliang_saber_blade", "defs": [], "blend": "maliang_rt_additive", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "saber_thunder":  {"desc": "Video Copilot Saber SDF cyan-violet electric thunder blade", "vs": "VS_maliang_standard", "ps": "PS_maliang_saber_blade", "defs": ["MALIANG_SABER_THUNDER"], "blend": "maliang_rt_additive", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "mir":            {"desc": "Trapcode Mir faceted low-poly fractal terrain + contour glow", "vs": "VS_maliang_mir_surface", "ps": "PS_maliang_mir_surface", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "shine":          {"desc": "Trapcode Shine 6-step radial volumetric god-ray halo", "vs": "VS_maliang_standard", "ps": "PS_maliang_shine_rays", "defs": [], "blend": "maliang_rt_additive", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "tao":            {"desc": "Trapcode Tao (3,5) torus-knot RMF extruded spirit PBR tube", "vs": "VS_maliang_tao_knot", "ps": "PS_maliang_vfx_3d", "defs": ["MALIANG_SPIRIT_PBR", "MALIANG_UV1_EMBED"], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_rw", "shadow": False},
+    "ray_banner":     {"desc": "TNO 4-step Newton-Raphson 3D ray-traced waving banner on a single quad", "vs": "VS_maliang_standard", "ps": "PS_maliang_ray_banner", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_rw", "shadow": False},
+}
+
+COMPOSE_LAYERS: dict[str, dict] = {
+    "wet_coat":         {"desc": "Weta porous wetness darkening + Belcour water-film clearcoat slab", "defs": ["MALIANG_WET_SURFACE", "ML_OV_WETNESS 0.85f"]},
+    "gauze":            {"desc": "NVIDIA IGN blue-noise zero-grid sheer silk transparency", "defs": ["MALIANG_IGN_GAUZE"], "no_cull": True},
+    "ink_outline":      {"desc": "AviUtl sigma-axis curvature-adaptive dry-brush sumi-e ink outline", "defs": ["MALIANG_INK_OUTLINE"]},
+    "dissolve_burn":    {"desc": "Animated blackbody burn-edge dissolve", "defs": ["MALIANG_BURN_DISSOLVE", "MALIANG_DISSOLVE_ANIM"], "no_cull": True},
+    "dissolve_jade":    {"desc": "Animated celadon jade-edge dissolve", "defs": ["MALIANG_BURN_DISSOLVE", "MALIANG_DISSOLVE_ANIM", "MALIANG_DISSOLVE_JADE"], "no_cull": True},
+    "morph_gold":       {"desc": "Boundary-eroded gilded gold statue morph", "defs": ["ML_OV_MORPH_MODE 1"]},
+    "morph_jade":       {"desc": "Boundary-eroded imperial jade statue morph", "defs": ["ML_OV_MORPH_MODE 2"]},
+    "morph_terracotta": {"desc": "Boundary-eroded terracotta clay statue morph", "defs": ["ML_OV_MORPH_MODE 3"]},
+    "morph_frost":      {"desc": "Boundary-eroded frozen ice crystal morph", "defs": ["ML_OV_MORPH_MODE 4"]},
+    "morph_ember":      {"desc": "Boundary-eroded charred volcanic ember morph", "defs": ["ML_OV_MORPH_MODE 5"]},
+    "varied":           {"desc": "Paradox portrait pattern variation mask support", "defs": ["VARIATIONS_ENABLED"]},
+    "coa":              {"desc": "Paradox Coat-of-Arms projection support", "defs": ["COA_ENABLED"]},
+    "a2c":              {"desc": "Mip-sharpened Alpha-to-Coverage cutout", "defs": ["MALIANG_A2C_SHARPEN"], "blend": "maliang_alpha_to_coverage", "no_cull": True},
+}
+
+
+def cmd_compose(args: argparse.Namespace) -> int:
+    if args.list_atoms or not args.name:
+        print(f"MaLiang v1.0 Atomic Composable Primitives ({len(COMPOSE_DOMAINS)} domains x {len(COMPOSE_BASES)} bases x {len(COMPOSE_LAYERS)} layers):")
+        print("\n[Domains --domain a,b]")
+        for k, v in COMPOSE_DOMAINS.items():
+            print(f"  {k:18s} {v['desc']}")
+        print("\n[Bases --base a[,b]]")
+        for k, v in COMPOSE_BASES.items():
+            print(f"  {k:18s} {v['desc']}")
+        print("\n[Layers --layer a,b]")
+        for k, v in COMPOSE_LAYERS.items():
+            print(f"  {k:18s} {v['desc']}")
+        return 0
+
+    if not re.match(r"^[A-Za-z_]\w*$", args.name):
+        raise SystemExit(f"Error: invalid Effect identifier '{args.name}'")
+
+    fx_dir = resolve_fx_dir(args.fx_dir)
+    knobs = parse_knobs(fx_dir / "maliang" / "maliang_user_config.fxh")
+    knob_map = {k["name"]: k for k in knobs}
+    _, _, _, bodies = collect_shader_symbols(sorted((fx_dir / "maliang").glob("*.fxh")))
+
+    base_keys = [x.strip().lower() for x in (args.base or "silk").split(",") if x.strip()]
+    dom_keys = [x.strip().lower() for x in (args.domain or "").split(",") if x.strip()]
+    lay_keys = [x.strip().lower() for x in (args.layer or "").split(",") if x.strip()]
+
+    for k in base_keys:
+        if k not in COMPOSE_BASES:
+            raise SystemExit(f"Error: unknown base atom '{k}'. Run 'maliang.py compose --list-atoms'.")
+    for k in dom_keys:
+        if k not in COMPOSE_DOMAINS:
+            raise SystemExit(f"Error: unknown domain atom '{k}'. Run 'maliang.py compose --list-atoms'.")
+    for k in lay_keys:
+        if k not in COMPOSE_LAYERS:
+            raise SystemExit(f"Error: unknown layer atom '{k}'. Run 'maliang.py compose --list-atoms'.")
+
+    primary = COMPOSE_BASES[base_keys[0]]
+    eff: dict = {"VertexShader": primary["vs"], "PixelShader": primary["ps"]}
+    for k in ("blend", "rs", "ds"):
+        field = {"blend": "BlendState", "rs": "RasterizerState", "ds": "DepthStencilState"}[k]
+        if k in primary:
+            eff[field] = primary[k]
+
+    defines: list[str] = []
+
+    def add_def(d: str) -> None:
+        tok = d.split()[0]
+        for idx, existing in enumerate(defines):
+            if existing.split()[0] == tok:
+                defines[idx] = d
+                return
+        defines.append(d)
+
+    for bk in base_keys:
+        for d in COMPOSE_BASES[bk]["defs"]:
+            add_def(d)
+
+    custom_sh_vs = False
+    shadow_defs: list[str] = ["PDXMESH_DISABLE_DITHERED_OPACITY"]
+    if "PDX_MESH_BLENDSHAPES" in defines:
+        shadow_defs.append("PDX_MESH_BLENDSHAPES")
+
+    for dk in dom_keys:
+        dm = COMPOSE_DOMAINS[dk]
+        for d in dm["defs"]:
+            add_def(d)
+        for sd in dm["shadow_defs"]:
+            if sd not in shadow_defs:
+                shadow_defs.append(sd)
+        if dm["custom_shadow_vs"]:
+            custom_sh_vs = True
+        if dm.get("no_cull"):
+            eff["RasterizerState"] = "maliang_no_cull"
+
+    for lk in lay_keys:
+        lm = COMPOSE_LAYERS[lk]
+        for d in lm["defs"]:
+            add_def(d)
+        if lm.get("no_cull"):
+            eff["RasterizerState"] = "maliang_no_cull"
+        if "blend" in lm:
+            eff["BlendState"] = lm["blend"]
+
+    if "MALIANG_BRONZE_LACQUER" in defines or "MALIANG_JADE" in defines or "MALIANG_MYTHIC_SCALE" in defines or "MALIANG_COURT_PBR" in defines:
+        defines = [d for d in defines if d != "MALIANG_SKIP_CURVATURE"]
+
+    reach = reachable_knobs(eff, bodies)
+    for k, v in parse_kv_pairs(args.set):
+        kb = resolve_knob(k, knob_map)
+        if not kb["ov"]:
+            raise SystemExit(f"Error: '{kb['name']}' is a global #define; use 'maliang.py config --set {kb['short']}={v}'.")
+        if kb["name"] not in reach:
+            raise SystemExit(f"Error: composed shader ({eff['VertexShader']}/{eff['PixelShader']}) does not read {kb['name']}.")
+        add_def(f"{kb['ov']} {format_hlsl_val(v, kb['type'], kb['default'])}")
+
+    blocks = [render_effect_block(args.name, eff, defines)]
+    want_shadow = args.with_shadow if args.with_shadow is not None else primary.get("shadow", False)
+    if want_shadow:
+        sh_eff = {
+            "VertexShader": "VS_maliang_shadow" if custom_sh_vs else "VertexPdxMeshStandardShadow",
+            "PixelShader": "PixelPdxMeshStandardShadow",
+            "RasterizerState": "maliang_shadow_rs",
+        }
+        sh_reach = reachable_knobs(sh_eff, bodies)
+        for d in defines:
+            tok = d.split()[0]
+            if tok.startswith("ML_OV_") and ("ML_CFG_" + tok[6:]) in sh_reach:
+                shadow_defs = [x for x in shadow_defs if x.split()[0] != tok]
+                shadow_defs.append(d)
+        blocks.append(render_effect_block(args.name + "Shadow", sh_eff, shadow_defs))
+
+    includes = parse_shader_includes(fx_dir / "maliang.shader")
+    inc_str = "\n".join(f'\t"{inc}"' for inc in includes)
+    shader_src = f"Includes = {{\n{inc_str}\n}}\n\n" + "\n\n".join(blocks) + "\n"
+
+    if args.output:
+        out_p = Path(args.output)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(shader_src, encoding="utf-8", newline="\n")
+        print(f"Composed {out_p} (domains={dom_keys or ['lbs']}, base={base_keys}, layers={lay_keys or ['none']}, shadow={'yes' if len(blocks) > 1 else 'no'})")
+    else:
+        sys.stdout.write(shader_src)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="maliang.py",
@@ -1231,6 +1415,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_cm.add_argument("mod", help="Path to target Paradox mod root directory")
     p_cm.add_argument("--engine", default="ck3", choices=["ck3", "vic3", "eu5"], help="Target engine (default: ck3)")
     p_cm.set_defaults(func=cmd_check_mod)
+
+    p_co = sub.add_parser("compose", help="Declaratively compose a custom zero-comment .shader from MaLiang atomic primitives.")
+    p_co.add_argument("name", nargs="?", help="New Effect name (e.g. my_wet_jade_armor)")
+    p_co.add_argument("--list-atoms", action="store_true", help="List all composable Domain, Base, and Layer atoms")
+    p_co.add_argument("--domain", help="Comma-separated domain atoms (e.g. dqs,pom,hex_tile,seam_aa,scroll,shatter)")
+    p_co.add_argument("--base", default="silk", help="Base optical atom(s) (e.g. silk,jade,bronze,court,saber,ray_banner)")
+    p_co.add_argument("--layer", help="Comma-separated stackable layer atoms (e.g. wet_coat,ink_outline,dissolve_burn)")
+    p_co.add_argument("--set", action="append", default=[], help="Local override KEY=VALUE (e.g. WETNESS=0.90)")
+    p_co.add_argument("--with-shadow", dest="with_shadow", action="store_true", default=None, help="Force companion *Shadow effect")
+    p_co.add_argument("--no-shadow", dest="with_shadow", action="store_false", help="Omit companion *Shadow effect")
+    p_co.add_argument("-o", "--output", help="Write .shader to file instead of stdout")
+    p_co.set_defaults(func=cmd_compose)
 
     return p
 

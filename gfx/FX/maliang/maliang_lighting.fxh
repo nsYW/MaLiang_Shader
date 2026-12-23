@@ -271,6 +271,25 @@ PixelShader =
 			return ( CoatIBL + CoatDir ) * CoatWeight;
 		}
 
+		SMaliangSlab MaliangSlabEvalClearcoat(
+			SMaliangSurface S,
+			float3 CoatN,
+			float3 KeyDir,
+			float3 KeyCol,
+			SLightingProperties LP,
+			float CoatRough,
+			float CoatWeight )
+		{
+			float BaseAtten;
+			float3 CoatRad = MaliangEvalClearcoat( S, CoatN, KeyDir, KeyCol, LP, CoatRough, CoatWeight, BaseAtten );
+			SMaliangSlab top;
+			top.Radiance = CoatRad;
+			top.Transmittance = vec3( BaseAtten );
+			top.Roughness = saturate( CoatRough );
+			top.Energy = saturate( CoatWeight * ( 1.0f - BaseAtten ) );
+			return top;
+		}
+
 		void MaliangEvalUnifiedIBL(
 			inout SMaliangSurface S,
 			SLightingProperties LP,
@@ -337,6 +356,13 @@ PixelShader =
 				float t = 1.0f - LdotH;
 				float t2 = t * t;
 				float3 F = S.F0 + ( vec3( 1.0f ) - S.F0 ) * ( t2 * t2 * t );
+				float EdgeW = saturate( ML_CFG_METAL_EDGE_TINT ) * S.Metalness;
+				if ( EdgeW > 0.01f )
+				{
+					float3 EdgeTint = saturate( S.F0 * 0.90f + vec3( 0.08f ) );
+					float3 FGulb = MaliangAtomMetalFresnel( S.F0, EdgeTint, LdotH );
+					F = lerp( F, FGulb, EdgeW );
+				}
 				float D = MaliangDGGX( NdotH, Alpha2 );
 				float V = MaliangVSmithGGXFast( S.NdotV, NdotL, Alpha );
 				float EonMix = saturate( ML_CFG_DIFFUSE_EON );

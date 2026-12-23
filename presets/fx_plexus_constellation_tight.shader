@@ -4,6 +4,7 @@ Includes = {
 	"maliang/maliang_platform.fxh"
 	"maliang/maliang_states.fxh"
 	"maliang/maliang_math.fxh"
+	"maliang/maliang_atoms.fxh"
 	"maliang/maliang_physics.fxh"
 	"maliang/maliang_skinning.fxh"
 	"maliang/maliang_dynamics.fxh"

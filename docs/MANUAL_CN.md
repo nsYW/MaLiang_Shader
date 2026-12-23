@@ -10,14 +10,14 @@
 
 ```text
 gfx/FX/                                          # 核心 Track A（100% 零原版覆写，抗游戏更新）
-├── maliang.shader                               # 152 套 PBR / 神经织锦 / POM / 六边形去重复 / DQS / AE&AviUtl 特效 Effect
+├── maliang.shader                               # 159 套 PBR / 原子薄片组合 / POM / 六边形去重复 / DQS / AE&AviUtl&TNO 特效 Effect
 ├── maliang_map.shader                           # 6 套跨引擎大地图 Fast-PBR Effect（CK3 默认，Vic3/EU5 见 docs/maliang_map_*.shader）
 ├── maliang_noise_lut.dds                        # 256×256 RGBA8 预烘焙 Curl+FBM 噪波图（9 Mips）
 ├── maliang_optics_lut.dds                       # 256×256 RGBA16F 八波段光学 LUT（9 Mips）
-└── maliang/                                     # 15 个正交零注释核心模块（见第 4 节）
+└── maliang/                                     # 16 个正交零注释核心模块（含 maliang_atoms.fxh，见第 4 节）
 
 tools/                                           # 零依赖 Python 3 工具链
-├── maliang.py                                   # 统一 CLI：list / new / config / install / patches / grade / audit / bench / check-mod
+├── maliang.py                                   # 统一 CLI：list / new / compose / config / install / patches / grade / audit / bench / check-mod
 ├── maliang_patcher.py                           # 跨引擎 Track B 实时原版补丁器（CK3 / Vic3 / EU5）
 ├── maliang_mesh_packer.py                       # 通用 .mesh (@@b@) / .glb (glTF 2.0) / .obj 顶点打包与检验器
 ├── maliang_vat_packer.py                        # Taichi / 离线物理序列 VAT (.dds) 烘焙与 QuantTaichi 8+8 位打包器
@@ -71,7 +71,10 @@ python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.2
 python tools/maliang.py grade --list
 python tools/maliang.py grade ancient_scroll
 
-# 4) 生成零注释单特效局部覆写 .shader（ML_OV_* 编译期覆写，零运行时开销，自动附带 Shadow Pass）
+# 4) 用声明式基元组合器把 10×16×13 个原子自由拼装成零注释专用 .shader（自动带同步 Shadow Pass）
+python tools/maliang.py compose --list-atoms
+python tools/maliang.py compose my_wet_jade_armor --domain dqs,pom --base jade,bronze --layer wet_coat,ink_outline -o gfx/FX/my_wet_jade_armor.shader
+#    或基于已有 Effect 生成局部覆写 .shader（ML_OV_* 编译期覆写，零运行时开销）
 python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
 
 # 5) 一键全量审计、FXC/DXC 硬件指令槽跑分与目标 Mod `.asset`/`.mesh` 体检
@@ -117,10 +120,11 @@ reloadfx all
 
 | 文件 | 阶段 | 核心公开函数 / 入口 |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | 共用 | 138 项 `ML_CFG_*` 参数（137 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | 共用 | 142 项 `ML_CFG_*` 参数（141 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | 共用 | `MaliangTime`、`MaliangGetPortraitLightDir/Type`、`MaliangPackOutput`、`MaliangApplyOpacity`、`MaliangColorMaskBlend`、全部 `TextureSampler` 与 `ConstantBuffer(5)` |
 | `maliang_states.fxh` | 状态 | `maliang_no_cull`、`maliang_back_cull`、`maliang_shadow_rs`、`maliang_rt_opaque/alpha/additive/premul`、`maliang_alpha_to_coverage`、`maliang_depth_rw/ro` |
-| `maliang_math.fxh` | 共用 | `MaliangSafeNormalize`、`MaliangSafeAtan2`、`MaliangRotX/Y/Z`、`MaliangHash3`、`MaliangBeltramiCurl3D`、`MaliangCapsuleSDF`、`MaliangPortraitBodySDF`、`MaliangSoftBodyFade`、`MaliangHeadAvoidFade`、`MaliangDecodeQuad`、`MaliangBillboardBasis`、`MaliangHandFrame`、`MaliangToneGuard`、`MaliangPrismRimFast`、`MaliangBoxSDF`、`MaliangSegSDF`、`MaliangColorOverLife`、`MaliangSampleCurlCloud`、`MaliangSampleVolume3D`、`MaliangSharpenA2C` |
+| `maliang_math.fxh` | 共用 | `MaliangSafeNormalize`、`MaliangSafeAtan2`、`MaliangRotX/Y/Z`、`MaliangHash3`、`MaliangBeltramiCurl3D`、`MaliangCapsuleSDF`、`MaliangPortraitBodySDF`、`MaliangSoftBodyFade`、`MaliangHeadAvoidFade`、`MaliangDecodeQuad`、`MaliangBillboardBasis`、`MaliangHandFrame`、`MaliangToneGuard`、`MaliangPrismRimFast`、`MaliangBoxSDF`、`MaliangSegSDF`、`MaliangColorOverLife`、`MaliangEaseOutBack`、`MaliangSpringOsc`、`MaliangSampleCurlCloud`、`MaliangSampleVolume3D`、`MaliangSharpenA2C` |
+| `maliang_atoms.fxh` | 共用+PS | ILM/Wētā/Belcour/TNO 原子库：`SMaliangSlab`、`MaliangSlabBase/Layer/Mix`、`MaliangAtomMetalFresnel`、`MaliangAtomWetness`、`MaliangAtomFiberChiang`、`MaliangAtomHGPhase`、`MaliangAtomCoronaGlow`、`MaliangAtomBoxFilterPulse`、`MaliangAtomSeamGridAA`、`MaliangAtomBoundaryErode`、`MaliangAtomRayPlaneDiff`、`MaliangAtomRayWaveNewton` |
 | `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`、`MaliangSkinExactLBS`（精确余子式+Frobenius 补体积）、`MaliangSkinPosOnly` |
 | `maliang_dynamics.fxh` | VS | `MaliangRodriguesRMF`、`MaliangInwardRectify`、`MaliangApplyClothWaveTBN`、`MaliangApplyMicroMotion`、`MaliangCometEmitterWithVel`、`VS_maliang_standard/shadow/mesh_anim/ribbon` |
 | `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`、`MaliangSampleBrdfLut`、`MaliangSampleJadeBeer`、`MaliangSampleBlackbody`、`MaliangSampleSilkTint/JadeRim/Prism`、`MaliangComputeMicroGeoAndSpecAA`、`MaliangEvalClearcoat`、`MaliangEvalUnifiedIBL`、`MaliangEvalDirectLights` |

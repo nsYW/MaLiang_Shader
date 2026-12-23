@@ -92,6 +92,26 @@ Code
 	#else
 		static const float ML_CFG_INK_OUTLINE           = 0.78f;
 	#endif
+	#ifdef ML_OV_METAL_EDGE_TINT
+		static const float ML_CFG_METAL_EDGE_TINT       = ML_OV_METAL_EDGE_TINT;
+	#else
+		static const float ML_CFG_METAL_EDGE_TINT       = 0.82f;
+	#endif
+	#ifdef ML_OV_WETNESS
+		static const float ML_CFG_WETNESS               = ML_OV_WETNESS;
+	#else
+		static const float ML_CFG_WETNESS               = 0.00f;
+	#endif
+	#ifdef ML_OV_HAIR_TT_SCATTER
+		static const float ML_CFG_HAIR_TT_SCATTER       = ML_OV_HAIR_TT_SCATTER;
+	#else
+		static const float ML_CFG_HAIR_TT_SCATTER       = 0.65f;
+	#endif
+	#ifdef ML_OV_VOLUME_HG_G
+		static const float ML_CFG_VOLUME_HG_G           = ML_OV_VOLUME_HG_G;
+	#else
+		static const float ML_CFG_VOLUME_HG_G           = 0.62f;
+	#endif
 	#ifdef ML_OV_JADE_SSS
 		static const float ML_CFG_JADE_SSS              = ML_OV_JADE_SSS;
 	#else

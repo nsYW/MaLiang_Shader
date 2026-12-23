@@ -4,6 +4,7 @@ Includes = {
 	"maliang/maliang_platform.fxh"
 	"maliang/maliang_states.fxh"
 	"maliang/maliang_math.fxh"
+	"maliang/maliang_atoms.fxh"
 	"maliang/maliang_physics.fxh"
 	"maliang/maliang_skinning.fxh"
 	"maliang/maliang_dynamics.fxh"
@@ -1353,4 +1354,58 @@ Effect maliang_vfx_shatter_reassembleShadow
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "MALIANG_SHATTER_FX" "MALIANG_SHATTER_REVERSE" "MALIANG_UV1_EMBED" "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_wet_bronze
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "MALIANG_BRONZE_LACQUER" "MALIANG_WET_SURFACE" "ML_OV_WETNESS 0.85f" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_wet_bronzeShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_wet_silk
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "MALIANG_SILK" "MALIANG_WET_SURFACE" "ML_OV_WETNESS 0.78f" "MALIANG_SKIP_CURVATURE" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_wet_silkShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_court_masonry_aa
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "MALIANG_COURT_PBR" "MALIANG_HEX_TILE" "MALIANG_SEAM_AA" }
+}
+
+Effect maliang_court_masonry_aaShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
+}
+
+Effect maliang_vfx_ray_banner
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_ray_banner"
+	BlendState = "maliang_rt_alpha"
+	RasterizerState = "maliang_no_cull"
+	DepthStencilState = "maliang_depth_rw"
 }
