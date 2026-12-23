@@ -10,7 +10,7 @@ This manual covers two workflows:
 
 ```text
 gfx/FX/                                          # Core Track A (100% ZERO vanilla overrides)
-├── maliang.shader                               # 200 PBR / 5-Domain Atom / Porcelain / Ink / Cel / Black-Tech & Geometry VFX Effects
+├── maliang.shader                               # 200 PBR / 5-Domain Atom / Porcelain / Ink / Cel / Procedural & Geometry VFX Effects
 ├── maliang_map.shader                           # 6 Cross-Engine Map Fast-PBR Effects (CK3 default; Vic3/EU5 in docs/maliang_map_*.shader)
 ├── maliang_noise_lut.dds                        # Prebaked 256×256 RGBA8 Curl+FBM LUT (9 mips)
 ├── maliang_optics_lut.dds                       # Prebaked 256×256 RGBA16F 8-Band Atlas (9 mips)
@@ -20,7 +20,7 @@ tools/                                           # Zero-dependency Python 3 tool
 ├── maliang.py                                   # Unified CLI: list / new / compose / config / install / patches / grade / audit / bench / check-mod
 ├── maliang_patcher.py                           # Cross-engine Track B live vanilla patcher (CK3 / Vic3 / EU5)
 ├── maliang_mesh_packer.py                       # Universal .mesh (@@b@) / .glb (glTF 2.0) / .obj vertex packer
-├── maliang_vat_packer.py                        # Offline Taichi / Cloth / Shatter VAT (.dds) & QuantTaichi 8+8-bit packer
+├── maliang_vat_packer.py                        # Offline Cloth / Shatter VAT (.dds) & 8+8-bit UV1 packer
 ├── maliang_blender_addon.py                     # Installable Blender 3.6/4.x N-panel one-click vertex packer
 ├── maliang_maya_packer.py                       # Native Autodesk Maya 2020-2025 UI window (PdxExporter ready)
 └── bake_luts.py                                 # Reproducible DDS LUT baker & verifier (optics + curl/FBM noise)
@@ -103,12 +103,12 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 | Variations / CoA | `maliang_silk_varied` / `maliang_silk_coa` / `maliang_silk_coa_varied` | Full pattern variation & Coat-of-Arms support (preserves `UV2`) |
 | Jade / Bronze / Scales | `maliang_jade` / `maliang_bronze_lacquer` / `maliang_mythic_scale` | Each ships with `_dyn` and `Shadow` variants |
 | Character Core | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_feather_fur` | Subsurface skin SSS, corneal optics, Marschner hair & feathers |
-| Royal Court & Adv. PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | Court PBR, Heitz Hex-Tiling, 5-step Relief POM, Kavan DQS skinning, σ-axis dry-brush ink outline |
-| AE / AviUtl VFX | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | Analytic SDF Saber blades, Tao torus-knot, Mir faceted fractal terrain, Shine radial rays, scroll unroll & shatter |
-| AE Plexus | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 3D ray-traced node primitives, distance-gated filaments, Fresnel triangles |
+| Royal Court & Adv. PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | Court PBR, Hex-Tiling, 5-step Relief POM, DQS skinning, dry-brush ink outline |
+| Procedural VFX | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | Analytic SDF plasma blades, torus-knot tube, faceted fractal terrain, radial rays, scroll unroll & shatter |
+| 3D Plexus Web | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 3D ray-traced node primitives, distance-gated filaments, Fresnel triangles |
 | Aux Splash & Trails | `maliang_vfx_aux_bounce_sparks` / `maliang_vfx_trail_bounce` / `maliang_vfx_trail_firefly` | Exact floor-impact Aux burst sparks & time-lag analytic trails |
-| Form & Black Hole | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | Fractal sand silk, 3D Kaleidospace mandala, Doppler-lensed Black Hole |
-| PopcornFX Fire | `maliang_vfx_flame_tongue_{torch,hand,body}` + `maliang_vfx_torch_flame` / `maliang_vfx_spirit3d_hand_flame` / `maliang_vfx_phoenix_flame_body` | Single-pass premultiplied 3D turbulent tongues + fire/smoke/ember plumes |
+| Fractal Fields & Black Hole | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | Fractal sand silk, 3D Kaleidospace mandala, Doppler-lensed Black Hole |
+| Premultiplied Fire | `maliang_vfx_flame_tongue_{torch,hand,body}` + `maliang_vfx_torch_flame` / `maliang_vfx_spirit3d_hand_flame` / `maliang_vfx_phoenix_flame_body` | Single-pass premultiplied 3D turbulent tongues + fire/smoke/ember plumes |
 | Vortices / Arcs / Ink | `maliang_vfx_vortex_{taiji,cyclone}_batch` / `maliang_vfx_lightning_{body,hand}` / `maliang_vfx_ink_wash` | Log-spiral vortices, strike-and-prune lightning, sumi-e ink clouds |
 | Map (CK3 / Vic3 / EU5) | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` | Cross-engine lightweight custom map asset PBR |
 
@@ -130,10 +130,10 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 | `maliang_atom_optic.fxh` | Shared+PS | Optical/BRDF/NPR atoms: `MaliangAtomHGPhase`, `MaliangAtomMetalFresnel`, `MaliangAtomShadowTerminator`, `MaliangAtomAnisoGGX`, `MaliangAtomSheenLTC`, `MaliangAtomSGGXMicroflake`, `MaliangAtomDiffractionGrating`, `MaliangAtomCauchyDispersion`, `MaliangAtomAiryThinFilmRGB`, `MaliangAtomCelTerminator`, `MaliangAtomCMYKHalftone`, `MaliangAtomFiberChiang`, `MaliangAtomWeingartenTensor`, `MaliangAtomConvexGemTrace` |
 | `maliang_atom_slab.fxh` | PS | Layered slab & medium atoms: `SMaliangSlab`, `MaliangSlabBase/Mix/Layer`, `MaliangAtomCoatDarkening`, `MaliangAtomWetness`, `MaliangAtomTopCoatAccum`, `MaliangAtomBurleySSS`, `MaliangSlabDualSpecular`, `MaliangSlabThinWalled`, `MaliangAtomGuofengInkSlab`, `MaliangAtomLiquidVessel`, `MaliangAtomGoursatCrystal` |
 | `maliang_atom_radiance.fxh` | Shared+PS | Radiance/Area-Light/CAS/Volumetric atoms: `MaliangAtomCoronaGlow`, `MaliangAtomCosinePalette`, `MaliangAtomOpticalFlare`, `MaliangAtomAreaLightMRP`, `MaliangAtomBodyAnalyticAOShadow`, `MaliangAtomFfxCAS5`, `MaliangAtomPeakGlow`, `MaliangAtomPocketUniverse` |
-| `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`, `MaliangSkinExactLBS` (cofactor normal + Frobenius volume push + Kavan DQS), `MaliangSkinPosOnly` |
+| `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`, `MaliangSkinExactLBS` (cofactor normal + Frobenius volume push + DQS), `MaliangSkinPosOnly` |
 | `maliang_dynamics.fxh` | VS | `MaliangRodriguesRMF`, `MaliangInwardRectify`, `MaliangApplyClothWaveTBN`, `MaliangApplyMicroMotion` (Barr/PageCurl/PGA/Scroll/Shatter/VAT), `MaliangCometEmitterWithVel`, `VS_maliang_standard/shadow/mesh_anim/ribbon/tao_knot/mir_surface` |
-| `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`, `MaliangSampleBrdfLut`, `MaliangSampleJadeBeer`, `MaliangSampleBlackbody`, `MaliangSampleSilkTint/JadeRim/Prism`, `MaliangComputeMicroGeoAndSpecAA`, `MaliangEvalClearcoat`, `MaliangEvalUnifiedIBL`, `MaliangEvalDirectLights` (Disney terminator + AnisoGGX + Karis MRP) |
-| `maliang_materials.fxh` | PS | `MaliangHexTileWeights`, `MaliangEvalPOM`, `MaliangApplySilkBrocade` (Zeltner LTC + SGGX), `MaliangApplyHairFeather`, `MaliangApplyMaterialMorph`, `MaliangJadeInteriorParallax`, `PS_maliang_pbr` (zero-cost opt-in atom hooks), `PS_maliang_court_selection` |
+| `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`, `MaliangSampleBrdfLut`, `MaliangSampleJadeBeer`, `MaliangSampleBlackbody`, `MaliangSampleSilkTint/JadeRim/Prism`, `MaliangComputeMicroGeoAndSpecAA`, `MaliangEvalClearcoat`, `MaliangEvalUnifiedIBL`, `MaliangEvalDirectLights` (terminator softening + AnisoGGX + MRP area lights) |
+| `maliang_materials.fxh` | PS | `MaliangHexTileWeights`, `MaliangEvalPOM`, `MaliangApplySilkBrocade` (LTC sheen + SGGX), `MaliangApplyHairFeather`, `MaliangApplyMaterialMorph`, `MaliangJadeInteriorParallax`, `PS_maliang_pbr` (zero-cost opt-in atom hooks), `PS_maliang_court_selection` |
 | `maliang_physics.fxh` | Shared | `MaliangAnalyticBounceY`, `MaliangErraticDart`, `MaliangApplyShieldDeflect`, `MaliangPlexusTrajectoryEx`, `MaliangPlexusTrajectory` |
 | `maliang_primitives.fxh` | PS | `MaliangEvalRaySphere`, `MaliangEvalRayCube`, `MaliangRenderPrimitive` |
 | `maliang_plexus.fxh` | VS+PS | `VS/PS_maliang_plexus_{nodes,edges,facets}`, `VS/PS_maliang_aux_burst`, `VS/PS_maliang_trail` |
@@ -170,8 +170,8 @@ return MaliangPackOutput( float4( PremulRGB, OutAlpha ), float4( 1.0f, 1.0f, 1.0
 ```
 Under `ONE / INV_SRC_ALPHA`, pixels with `OutAlpha → 0` add pure emissive light (fire), while pixels with `OutAlpha > 0` and dark `PremulRGB` smoothly occlude the background (charcoal smoke) in one draw call.
 
-**Recipe D — Per-Effect Local Overrides (`ML_OV_*`) & AviUtl 93 Math Primitives (Zero Runtime Cost)**
-- All 120 numeric parameters in `maliang_user_config.fxh` support compile-time per-effect overrides via `ML_CFG_* ↔ ML_OV_*`. Unspecified parameters inherit the global config; overridden ones affect ONLY that `Effect`:
+**Recipe D — Per-Effect Local Overrides (`ML_OV_*`) & Spatial Motion Primitives (Zero Runtime Cost)**
+- All 149 numeric parameters in `maliang_user_config.fxh` support compile-time per-effect overrides via `ML_CFG_* ↔ ML_OV_*`. Unspecified parameters inherit the global config; overridden ones affect ONLY that `Effect`:
 ```hlsl
 Effect my_custom_getcolor_emblem
 {
@@ -184,7 +184,7 @@ Effect my_custom_getcolor_emblem
 }
 ```
 - Generate standalone zero-comment override `.shader` files from any built-in Effect or alias with validated parameter names and automatic companion `Shadow` passes: `python tools/maliang.py new my_fx --from getcolor --set GETCOLOR_DEPTH=24.0 --set DELAY_STEP=0.24 -o gfx/FX/my_fx.shader`.
-- Three ready-to-use AviUtl 93-inspired Effects ship out of the box: `maliang_vfx_getcolor_3d` (VS `PdxTex2DLod0` image-driven 3D solid particle relief + staggered Bezier wave), `maliang_vfx_pbr3d_bezier` (cubic-Bezier 3D spline trajectories with analytic tangent banking), and `maliang_vfx_pbr3d_slicer` (`MultiSlicer_P` staggered slice pop + axial `Twist` deformation).
+- Three ready-to-use spatial motion Effects ship out of the box: `maliang_vfx_getcolor_3d` (VS `PdxTex2DLod0` image-driven 3D solid particle relief + staggered Bezier wave), `maliang_vfx_pbr3d_bezier` (cubic-Bezier 3D spline trajectories with analytic tangent banking), and `maliang_vfx_pbr3d_slicer` (staggered slice pop + axial `Twist` deformation).
 
 ---
 
@@ -205,7 +205,7 @@ Effect my_custom_getcolor_emblem
    - Emit each particle as a tiny micro-quad (radius `0.08 cm`), storing `Normal.xy = Corner / sqrt(2)` (`Corner ∈ {(±1, ±1)}`).
    - Store `UV1 = BaseUV1 + Corner * 0.0004`: `BaseUV1.x` encodes phase or `floor(Layer/Orbit/ChildIdx) + Phase * 0.98`, and `BaseUV1.y` encodes half-size in cm.
 
-3. **AE Plexus Candidate Edges & Facets**
+3. **3D Plexus Candidate Edges & Facets**
    - **Edges**: 4-vertex quad per candidate pair; `Position = A0`, `Normal = normalize(B0 - A0)`, `UV1.x = length(B0 - A0)`, `UV1.y = EdgeSeed`, `UV0.x ∈ {0, 1}` (endpoint), `UV0.y ∈ {0, 1}` (ribbon side).
    - **Facets**: 3-vertex triangle; each corner stores its own anchor in `Position`, unit vectors to the other two anchors in `Normal` and `Tangent`, distances in `UV1.xy`, and barycentric coordinates `(0,0)` / `(1,0)` / `(0,1)` in `UV0.xy`.
 
@@ -214,7 +214,7 @@ Effect my_custom_getcolor_emblem
    - **DCC-Agnostic Packing Tools (Blender / Maya / 3ds Max / C4D / Direct `.mesh`)**:
      - **Blender 3.6 / 4.x**: Install `tools/maliang_blender_addon.py` (`View3D > Sidebar > MaLiang`).
      - **Autodesk Maya 2020–2025 (`PdxExporter`)**: Run `tools/maliang_maya_packer.py` in Maya Script Editor (packs `uvSet1` + locks custom normals while keeping `skinCluster` weights).
-     - **3ds Max / C4D / Houdini / Direct Paradox `.mesh` (Zero DCC Required)**: Run `python tools/maliang_mesh_packer.py`:
+     - **Direct Paradox `.mesh` / `.glb` / `.obj` CLI (Zero DCC Required)**: Run `python tools/maliang_mesh_packer.py`:
        - Export standard `.glb` (with `POSITION`, `NORMAL`, `TANGENT`, `TEXCOORD_0`, `TEXCOORD_1`) or ready-to-drop Paradox binary `.mesh`: `python tools/maliang_mesh_packer.py plexus -o my_web.mesh --style astral`
        - Patch any existing skinned CK3/Vic3/EU5 `.mesh` in-place with `UV1_EMBED` (preserves `[skin]` & `[skeleton]`): `python tools/maliang_mesh_packer.py cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
        - Inspect any `.mesh`: `python tools/maliang_mesh_packer.py inspect my_robe.mesh`
@@ -225,7 +225,7 @@ Effect my_custom_getcolor_emblem
 
 ### Backend Compatibility Matrix
 
-| Title | Graphics Backend | Track A (`maliang.shader` + 15 modules) | Track B (Live Vanilla Patcher) | Verification |
+| Title | Graphics Backend | Track A (`maliang.shader` + 21 modules) | Track B (Live Vanilla Patcher) | Verification |
 | --- | --- | --- | --- | --- |
 | **Crusader Kings III** | DX11 | Native (default, incl. `maliang_map.shader`) | `B1`–`B5` (8 shaders) | FXC `/O3` 248/248 Track A + 24/24 Track B PASS |
 | **Crusader Kings III** | Vulkan (`PDX_GLSL`) | Native (0 inverted `smoothstep`, 0 `rsqrt`, 0 `atan2(0,0)`) | `B1`–`B5` (8 shaders) | Full GLSL 4.50 static gate clean |

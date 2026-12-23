@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """
-MaLiang Offline Vertex Animation Texture (VAT) & QuantTaichi Packer
-Bridges offline GPU/CPU physics simulations (Yuanming Hu's Taichi MLS-MPM / XPBD,
-Blender Cloth/Fracture, Maya nCloth, Houdini) into 120 FPS Clausewitz Vertex Shaders
+MaLiang Offline Vertex Animation Texture (VAT) & 8+8-Bit UV Packer
+Bridges offline cloth/fracture vertex simulations into 120 FPS Clausewitz Vertex Shaders
 (`MALIANG_VAT_DEFORM` / `maliang_vfx_vat_cloth`) with ZERO Compute Shaders at runtime.
 
 Outputs:
   - Uncompressed RGBA8 (BGRA8) or RGBA16F (.dds) VAT texture (width = vertex count, height = frame count)
   - Matching .glb (glTF 2.0) or .obj mesh with UV1.x = vertex VAT lookup coordinate and
-    UV1.y = QuantTaichi 8+8-bit packed (tint_weight, phase/stiffness) compatible with `MaliangUnpackQuant8x2`.
+    UV1.y = 8+8-bit quantized (tint_weight, phase/stiffness) compatible with `MaliangUnpackQuant8x2`.
 """
 
 from __future__ import annotations
@@ -38,7 +37,7 @@ D3DFMT_A16B16G16R16F = 113
 
 
 def pack_quant_8x2(hi: float, lo: float) -> float:
-    """QuantTaichi 8+8-bit sub-float packer matching HLSL `MaliangUnpackQuant8x2`."""
+    """8+8-bit sub-float packer matching HLSL `MaliangUnpackQuant8x2`."""
     h = max(0, min(255, int(round(hi * 255.0))))
     l = max(0, min(255, int(round(lo * 255.0))))
     return (h * 256 + l) / 65535.0
@@ -146,7 +145,7 @@ def bake_obj_sequence(
     out_mesh: Path | None = None,
     hdr16f: bool = False,
 ) -> tuple[float, int, int]:
-    """Bake a sequence of matching-topology OBJ frames (from Taichi/Blender/Maya/Houdini) into VAT DDS + UV1-packed mesh."""
+    """Bake a sequence of matching-topology OBJ frames into VAT DDS + UV1-packed mesh."""
     if len(obj_paths) < 2:
         raise ValueError("Need at least 2 OBJ frames to bake a VAT sequence.")
     rest_v, tris = read_obj_positions(obj_paths[0])
@@ -243,7 +242,7 @@ def generate_demo_cloth_vat(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="MaLiang Offline VAT (Taichi / Blender / Houdini) & QuantTaichi Packer")
+    ap = argparse.ArgumentParser(description="MaLiang Offline VAT & 8+8-Bit UV Packer")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_seq = sub.add_parser("bake-seq", help="Bake an OBJ frame sequence (e.g. frames/cloth_*.obj) into VAT .dds + mesh")
@@ -257,7 +256,7 @@ def main() -> int:
     p_demo.add_argument("--out-glb", required=True, help="Output UV1-packed .glb mesh path")
     p_demo.add_argument("--hdr16f", action="store_true", help="Write RGBA16F HDR VAT")
 
-    sub.add_parser("self-test", help="Verify QuantTaichi 8+8-bit packing, RGBA8/RGBA16F DDS VAT baking, and GLB export")
+    sub.add_parser("self-test", help="Verify 8+8-bit packing, RGBA8/RGBA16F DDS VAT baking, and GLB export")
 
     ns = ap.parse_args()
     if ns.cmd == "bake-seq":
@@ -273,7 +272,7 @@ def main() -> int:
     import tempfile
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
-        # 1. Verify QuantTaichi 8+8-bit round-trip
+        # 1. Verify 8+8-bit round-trip
         q = pack_quant_8x2(0.73, 0.29)
         qv = math.floor(q * 65535.0 + 0.5)
         hi = math.floor(qv / 256.0) / 255.0
@@ -295,7 +294,7 @@ def main() -> int:
         obj1.write_text("v 0 2 0\nv 1 3 0\nv 0 1 4\nf 1 2 3\n", encoding="utf-8")
         amp_s, ws, hs = bake_obj_sequence([obj0, obj1], tmp / "seq.dds", tmp / "seq.glb")
         assert ws == 3 and hs == 2 and abs(amp_s - 4.0) < 1e-5
-    print("maliang_vat_packer.py SELF-TEST PASS: QuantTaichi 8+8-bit, RGBA8/RGBA16F VAT DDS, OBJ sequence & GLB verified.")
+    print("maliang_vat_packer.py SELF-TEST PASS: 8+8-bit packing, RGBA8/RGBA16F VAT DDS, OBJ sequence & GLB verified.")
     return 0
 
 

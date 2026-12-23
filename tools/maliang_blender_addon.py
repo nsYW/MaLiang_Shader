@@ -4,7 +4,7 @@ bl_info = {
     "version": (1, 0, 0),
     "blender": (3, 6, 0),
     "location": "View3D > Sidebar > MaLiang",
-    "description": "One-click Cloth UV1_EMBED packing, GPU Billboard cloud generation, and AE Plexus (Nodes/Edges/Facets) builder for Paradox MaLiang Shader v1.0",
+    "description": "One-click Cloth UV1_EMBED packing, GPU Billboard cloud generation, and 3D Plexus (Nodes/Edges/Facets) builder for Paradox MaLiang Shader v1.0",
     "category": "Mesh",
 }
 
@@ -131,7 +131,7 @@ class MALIANG_OT_GenBillboards(bpy.types.Operator):
 
 class MALIANG_OT_GenPlexus(bpy.types.Operator):
     bl_idname = "maliang.gen_plexus"
-    bl_label = "Generate AE Plexus Web"
+    bl_label = "Generate 3D Plexus Web"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -236,7 +236,7 @@ class MALIANG_PT_Panel(bpy.types.Panel):
         b2.operator("maliang.gen_billboards")
 
         b3 = layout.box()
-        b3.label(text="AE Plexus Web (Nodes + Edges)")
+        b3.label(text="3D Plexus Web (Nodes + Edges)")
         b3.prop(s, "px_max_dist")
         b3.prop(s, "px_max_nbrs")
         b3.prop(s, "px_node_size")

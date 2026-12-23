@@ -6,12 +6,12 @@ DCC-agnostic mesh toolchain supporting ALL three output formats by file extensio
   - .mesh : Native Paradox Clausewitz/Jomini binary @@b@ format (CK3 / Victoria 3 / EU5)
             Drop straight into <mod>/gfx/models/ OR patch existing skinned .mesh in-place!
   - .glb  : Standard glTF 2.0 binary with POSITION + NORMAL + TANGENT + TEXCOORD_0 + TEXCOORD_1
-            Imports natively with full UV1 & Tangent into Maya, 3ds Max, C4D, Houdini, Blender.
+            Imports natively with full UV1 & Tangent into Blender, Maya, 3ds Max, and C4D.
   - .obj  : Wavefront OBJ + .mlmeta.json sidecar.
 
 Subcommands:
   billboard : Generate GPU micro-quad particle clouds (.mesh / .glb / .obj)
-  plexus    : Generate AE Plexus 3-pass web: Nodes + Edges + Facets (.mesh / .glb / .obj)
+  plexus    : Generate 3D Plexus 3-pass web: Nodes + Edges + Facets (.mesh / .glb / .obj)
   cloth     : Pack MALIANG_CLOTH_DYN + MALIANG_UV1_EMBED onto existing .mesh or .obj (preserves skinning!)
   inspect   : Inspect submeshes, UV channels, bone counts, and shaders of any Paradox .mesh
 """
@@ -666,7 +666,7 @@ def main() -> int:
     p_bb.add_argument("--shader", default="maliang_vfx_particles_calm", help="Shader name for .mesh output")
     p_bb.add_argument("--seed", type=int, default=42)
 
-    p_px = sub.add_parser("plexus", help="Generate AE Plexus 3-pass web (.mesh / .glb / .obj prefix)")
+    p_px = sub.add_parser("plexus", help="Generate 3D Plexus 3-pass web (.mesh / .glb / .obj prefix)")
     p_px.add_argument("-o", "--out", required=True, help="Output .mesh, .glb, or .obj prefix")
     p_px.add_argument("--count", type=int, default=28)
     p_px.add_argument("--radius", type=float, default=42.0)

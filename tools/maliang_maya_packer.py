@@ -6,7 +6,7 @@ How to use in Autodesk Maya (with Paradox PdxExporter):
      or put it in your Maya scripts folder and run:
        import maliang_maya_packer; maliang_maya_packer.show_ui()
   2) Select your character cloth/prop mesh (skinCluster weights are preserved untouched)
-     and click "Pack Cloth UV1_EMBED", or generate GPU Billboard / AE Plexus meshes directly.
+     and click "Pack Cloth UV1_EMBED", or generate GPU Billboard / 3D Plexus meshes directly.
 
 Coordinate space: Maya Y-up centimeters (matches Paradox Clausewitz/Jomini natively).
 UV sets: UV0 = active primary UV set ("map1"), UV1 = second UV set ("uvSet1").
@@ -165,7 +165,7 @@ def generate_billboard_cloud(count: int = 64, radius_cm: float = 38.0, half_size
 
 
 def generate_plexus_web(max_dist: float = 48.0, max_neighbors: int = 4, node_size: float = 2.6) -> tuple[str, str | None]:
-    """Create AE Plexus Nodes & Edges Maya meshes from selected mesh vertices (or procedural constellation)."""
+    """Create 3D Plexus Nodes & Edges Maya meshes from selected mesh vertices (or procedural constellation)."""
     _require_maya()
     sel = cmds.ls(selection=True, long=True) or []
     anchors: list[tuple[float, float, float]] = []
@@ -287,7 +287,7 @@ def show_ui() -> None:
     cmds.setParent("..")
     cmds.setParent("..")
 
-    cmds.frameLayout(label="AE Plexus Web (Nodes + Edges)", collapsable=False, marginHeight=6, marginWidth=6)
+    cmds.frameLayout(label="3D Plexus Web (Nodes + Edges)", collapsable=False, marginHeight=6, marginWidth=6)
     cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
     px_dist = cmds.floatFieldGrp(label="Max Dist (cm)", value1=48.0, columnWidth2=(90, 80))
     px_nbr = cmds.intFieldGrp(label="Max Neighbors", value1=4, columnWidth2=(90, 80))

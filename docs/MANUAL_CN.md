@@ -10,7 +10,7 @@
 
 ```text
 gfx/FX/                                          # 核心 Track A（100% 零原版覆写，抗游戏更新）
-├── maliang.shader                               # 200 套 PBR / 五域原子基元 / 哥窑天目 / 水墨赛璐璐 / 单Pass黑科技与高等几何 Effect
+├── maliang.shader                               # 200 套 PBR / 五域原子基元 / 哥窑天目 / 水墨赛璐璐 / 程序化与几何特效 Effect
 ├── maliang_map.shader                           # 6 套跨引擎大地图 Fast-PBR Effect（CK3 默认，Vic3/EU5 见 docs/maliang_map_*.shader）
 ├── maliang_noise_lut.dds                        # 256×256 RGBA8 预烘焙 Curl+FBM 噪波图（9 Mips）
 ├── maliang_optics_lut.dds                       # 256×256 RGBA16F 八波段光学 LUT（9 Mips）
@@ -20,7 +20,7 @@ tools/                                           # 零依赖 Python 3 工具链
 ├── maliang.py                                   # 统一 CLI：list / new / compose / config / install / patches / grade / audit / bench / check-mod
 ├── maliang_patcher.py                           # 跨引擎 Track B 实时原版补丁器（CK3 / Vic3 / EU5）
 ├── maliang_mesh_packer.py                       # 通用 .mesh (@@b@) / .glb (glTF 2.0) / .obj 顶点打包与检验器
-├── maliang_vat_packer.py                        # Taichi / 离线物理序列 VAT (.dds) 烘焙与 QuantTaichi 8+8 位打包器
+├── maliang_vat_packer.py                        # 离线物理序列 VAT (.dds) 烘焙与 8+8 位打包器
 ├── maliang_blender_addon.py                     # 可直接安装的 Blender 3.6/4.x 侧边栏一键打包插件
 ├── maliang_maya_packer.py                       # 原生 Autodesk Maya 2020-2025 打包窗口（适配 PdxExporter）
 └── bake_luts.py                                 # 可复现 DDS LUT 离线烘焙与完整性校验工具
@@ -103,12 +103,12 @@ reloadfx all
 | 服装变体 / 纹章 | `maliang_silk_varied` / `maliang_silk_coa` / `maliang_silk_coa_varied` | 完整兼容原版图案变体与纹章投影（保留 `UV2`） |
 | 玉石 / 青铜 / 鳞甲 | `maliang_jade` / `maliang_bronze_lacquer` / `maliang_mythic_scale` | 各自提供 `_dyn` 与 `Shadow` 变体 |
 | 人物本体 | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_feather_fur` | 皮肤血色 SSS、角膜清漆焦散、Marschner 发丝与羽绒 |
-| 皇家朝堂 & 高级 PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | 朝堂器物 PBR、Heitz 六边形去重复、5 步浮雕 POM、双四元数 DQS 蒙皮、σ轴枯笔水墨描边 |
-| AE / AviUtl 特效 | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | SDF 光剑/雷刃、Tao 环面纽结、Mir 低模分形山脉、Shine 径向丁达尔光、卷轴展开与弹道破碎重聚 |
-| AE Plexus 星网 | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 节点（3D 球/立方/晶石/星核）、距离连线、菲涅尔三角面 |
+| 皇家朝堂 & 高级 PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | 朝堂器物 PBR、六边形去重复、5 步浮雕 POM、双四元数 DQS 蒙皮、枯笔水墨描边 |
+| 风格化 & 几何特效 | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | SDF 光剑/雷刃、环面纽结光带、低模分形地形、径向丁达尔光、卷轴展开与弹道破碎重聚 |
+| 3D 粒子星网 | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 节点（3D 球/立方/晶石/星核）、距离连线、菲涅尔三角面 |
 | Aux 爆星 & 残影 | `maliang_vfx_aux_bounce_sparks` / `maliang_vfx_trail_bounce` / `maliang_vfx_trail_firefly` | 弹跳触地二次爆星、多段解析回溯残影 |
-| Form & 黑洞 | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | 分形粒沙丝绸、万花筒曼陀罗、多普勒透镜黑洞与潮汐流 |
-| PopcornFX 火焰 | `maliang_vfx_flame_tongue_{torch,hand,body}` + `maliang_vfx_torch_flame` / `maliang_vfx_spirit3d_hand_flame` / `maliang_vfx_phoenix_flame_body` | 单 Pass 预乘湍流 3D 火舌 + 旋度焦烟/火星（推荐叠用） |
+| 分形场 & 黑洞 | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | 分形粒沙丝绸、万花筒曼陀罗、多普勒透镜黑洞与潮汐流 |
+| 单 Pass 预乘火焰 | `maliang_vfx_flame_tongue_{torch,hand,body}` + `maliang_vfx_torch_flame` / `maliang_vfx_spirit3d_hand_flame` / `maliang_vfx_phoenix_flame_body` | 单 Pass 预乘湍流 3D 火舌 + 旋度焦烟/火星（推荐叠用） |
 | 漩涡 / 闪电 / 水墨 | `maliang_vfx_vortex_{taiji,cyclone}_batch` / `maliang_vfx_lightning_{body,hand}` / `maliang_vfx_ink_wash` | 对数螺线漩涡、分段生长修剪雷电、飞白青绿水墨云 |
 | 大地图（三游通用） | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` | 跨 CK3 / Vic3 / EU5 轻量大地图建筑/单位 PBR |
 
@@ -130,10 +130,10 @@ reloadfx all
 | `maliang_atom_optic.fxh` | 共用+PS | 表面光学/微面/NPR 原子：`MaliangAtomHGPhase`、`MaliangAtomMetalFresnel`、`MaliangAtomShadowTerminator`、`MaliangAtomAnisoGGX`、`MaliangAtomSheenLTC`、`MaliangAtomSGGXMicroflake`、`MaliangAtomDiffractionGrating`、`MaliangAtomCauchyDispersion`、`MaliangAtomAiryThinFilmRGB`、`MaliangAtomCelTerminator`、`MaliangAtomCMYKHalftone`、`MaliangAtomFiberChiang`、`MaliangAtomWeingartenTensor`、`MaliangAtomConvexGemTrace` |
 | `maliang_atom_slab.fxh` | PS | 层叠薄片与介质原子：`SMaliangSlab`、`MaliangSlabBase/Mix/Layer`、`MaliangAtomCoatDarkening`、`MaliangAtomWetness`、`MaliangAtomTopCoatAccum`、`MaliangAtomBurleySSS`、`MaliangSlabDualSpecular`、`MaliangSlabThinWalled`、`MaliangAtomGuofengInkSlab`、`MaliangAtomLiquidVessel`、`MaliangAtomGoursatCrystal` |
 | `maliang_atom_radiance.fxh` | 共用+PS | 辐射/面光源/锐化/体积原子：`MaliangAtomCoronaGlow`、`MaliangAtomCosinePalette`、`MaliangAtomOpticalFlare`、`MaliangAtomAreaLightMRP`、`MaliangAtomBodyAnalyticAOShadow`、`MaliangAtomFfxCAS5`、`MaliangAtomPeakGlow`、`MaliangAtomPocketUniverse` |
-| `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`、`MaliangSkinExactLBS`（精确余子式+Frobenius 补体积+Kavan DQS）、`MaliangSkinPosOnly` |
-| `maliang_dynamics.fxh` | VS | `MaliangRodriguesRMF`、`MaliangInwardRectify`、`MaliangApplyClothWaveTBN`、`MaliangApplyMicroMotion`（含 Barr/翻页/PGA/卷轴/破碎/VAT）、`MaliangCometEmitterWithVel`、`VS_maliang_standard/shadow/mesh_anim/ribbon/tao_knot/mir_surface` |
-| `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`、`MaliangSampleBrdfLut`、`MaliangSampleJadeBeer`、`MaliangSampleBlackbody`、`MaliangSampleSilkTint/JadeRim/Prism`、`MaliangComputeMicroGeoAndSpecAA`、`MaliangEvalClearcoat`、`MaliangEvalUnifiedIBL`、`MaliangEvalDirectLights`（含 Disney 明暗柔化 + AnisoGGX + Karis MRP） |
-| `maliang_materials.fxh` | PS | `MaliangHexTileWeights`、`MaliangEvalPOM`、`MaliangApplySilkBrocade`（Zeltner LTC + SGGX）、`MaliangApplyHairFeather`、`MaliangApplyMaterialMorph`、`MaliangJadeInteriorParallax`、`PS_maliang_pbr`（全套零开销按需原子挂钩）、`PS_maliang_court_selection` |
+| `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`、`MaliangSkinExactLBS`（精确余子式+Frobenius 补体积+DQS 双四元数）、`MaliangSkinPosOnly` |
+| `maliang_dynamics.fxh` | VS | `MaliangRodriguesRMF`、`MaliangInwardRectify`、`MaliangApplyClothWaveTBN`、`MaliangApplyMicroMotion`（含弯曲扭转/圆锥翻页/螺旋运动/卷轴/破碎/VAT）、`MaliangCometEmitterWithVel`、`VS_maliang_standard/shadow/mesh_anim/ribbon/tao_knot/mir_surface` |
+| `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`、`MaliangSampleBrdfLut`、`MaliangSampleJadeBeer`、`MaliangSampleBlackbody`、`MaliangSampleSilkTint/JadeRim/Prism`、`MaliangComputeMicroGeoAndSpecAA`、`MaliangEvalClearcoat`、`MaliangEvalUnifiedIBL`、`MaliangEvalDirectLights`（含明暗交界柔化 + AnisoGGX + 代表点面积高光） |
+| `maliang_materials.fxh` | PS | `MaliangHexTileWeights`、`MaliangEvalPOM`、`MaliangApplySilkBrocade`（LTC 绒光 + SGGX 经纬）、`MaliangApplyHairFeather`、`MaliangApplyMaterialMorph`、`MaliangJadeInteriorParallax`、`PS_maliang_pbr`（全套零开销按需原子挂钩）、`PS_maliang_court_selection` |
 | `maliang_physics.fxh` | 共用 | `MaliangAnalyticBounceY`、`MaliangErraticDart`、`MaliangApplyShieldDeflect`、`MaliangPlexusTrajectoryEx`、`MaliangPlexusTrajectory` |
 | `maliang_primitives.fxh` | PS | `MaliangEvalRaySphere`、`MaliangEvalRayCube`、`MaliangRenderPrimitive` |
 | `maliang_plexus.fxh` | VS+PS | `VS/PS_maliang_plexus_{nodes,edges,facets}`、`VS/PS_maliang_aux_burst`、`VS/PS_maliang_trail` |
@@ -170,8 +170,8 @@ return MaliangPackOutput( float4( PremulRGB, OutAlpha ), float4( 1.0f, 1.0f, 1.0
 ```
 原理：在 `ONE / INV_SRC_ALPHA` 混合下，`OutAlpha → 0` 时退化为纯加法发光（火焰），`OutAlpha > 0` 且 `PremulRGB` 偏暗时退化为标准遮蔽 Alpha 混合（炭黑浓烟）。
 
-**配方 D：单特效局部参数覆写 (`ML_OV_*`) 与 AviUtl 93 基元组合（零运行时开销）**
-- `maliang_user_config.fxh` 中全部 120 项数值参数均按 `ML_CFG_* ↔ ML_OV_*` 规则支持单特效编译期覆写。未声明时继承全局，声明后仅影响当前 `Effect`：
+**配方 D：单特效局部参数覆写 (`ML_OV_*`) 与空间动效基元组合（零运行时开销）**
+- `maliang_user_config.fxh` 中全部 149 项数值参数均按 `ML_CFG_* ↔ ML_OV_*` 规则支持单特效编译期覆写。未声明时继承全局，声明后仅影响当前 `Effect`：
 ```hlsl
 Effect my_custom_getcolor_emblem
 {
@@ -184,7 +184,7 @@ Effect my_custom_getcolor_emblem
 }
 ```
 - 也可直接用命令行一键生成零注释的局部覆写 `.shader`（自动校验参数名与类型，并同步带出基础 `Defines` 与可选 `Shadow` Pass）：`python tools/maliang.py new my_fx --from getcolor --set GETCOLOR_DEPTH=24.0 --set DELAY_STEP=0.24 -o gfx/FX/my_fx.shader`。
-- 内置 3 个 AviUtl 93 风格开箱即用基元 Effect：`maliang_vfx_getcolor_3d`（VS `PdxTex2DLod0` 图色采样驱动 3D 实体粒子浮雕与聚散）、`maliang_vfx_pbr3d_bezier`（3 次贝塞尔缓动 + 3D 空间贝塞尔巡航轨迹）、`maliang_vfx_pbr3d_slicer`（`MultiSlicer_P` 级联切片弹出 + 轴向 `Twist` 扭转）。
+- 内置 3 个开箱即用空间动效 Effect：`maliang_vfx_getcolor_3d`（VS `PdxTex2DLod0` 图色采样驱动 3D 实体粒子浮雕与聚散）、`maliang_vfx_pbr3d_bezier`（3 次贝塞尔缓动 + 3D 空间贝塞尔巡航轨迹）、`maliang_vfx_pbr3d_slicer`（级联切片弹出 + 轴向 `Twist` 扭转）。
 
 ---
 
@@ -207,7 +207,7 @@ Effect my_custom_getcolor_emblem
    - 每个粒子是一个退化微四边形（半径 `0.08 cm`），4 个顶点的 `Normal.xy = Corner / sqrt(2)`（`Corner ∈ {(±1, ±1)}`）。
    - `UV1 = BaseUV1 + Corner * 0.0004`（防顶点合并）：`BaseUV1.x` 存相位或 `floor(Layer/Orbit/ChildIdx) + Phase * 0.98`，`BaseUV1.y` 存粒子半尺寸（cm）。
 
-3. **AE Plexus 动态连线与成面（`VS_maliang_plexus_edges` / `facets`）**
+3. **3D 粒子星网动态连线与成面（`VS_maliang_plexus_edges` / `facets`）**
    - **连线（Edges）**：每条候选邻边是一个 4 顶点四边形，`Position` 存端点 `A0`，`Normal` 存单位方向 `normalize(B0 - A0)`，`UV1.x = length(B0 - A0)`，`UV1.y = EdgeSeed`，`UV0.x ∈ {0, 1}` 区分端点，`UV0.y ∈ {0, 1}` 区分丝带两侧。
    - **三角面（Facets）**：每个候选三角形的 3 个顶点各自把自身锚点放 `Position`，另外两个顶点的相对方向分别放 `Normal` / `Tangent`，相对距离分别放 `UV1.x` / `UV1.y`，重心坐标放 `UV0.xy`（`(0,0)` / `(1,0)` / `(0,1)`）。
 
@@ -217,7 +217,7 @@ Effect my_custom_getcolor_emblem
    - **全 DCC 通吃一键打包工具（Blender / Maya / 3ds Max / C4D / 免 DCC 直改 `.mesh`）**：
      - **Blender 3.6 / 4.x**：安装 `tools/maliang_blender_addon.py`（右侧 `MaLiang` 面板）。
      - **Autodesk Maya 2020–2025（适配 P 社官方 `PdxExporter`）**：在 Script Editor 运行 `tools/maliang_maya_packer.py`（自动写 `uvSet1` 并锁定自定义法线，保留 `skinCluster` 蒙皮权重）。
-     - **3ds Max / C4D / Houdini / 直接原地改 P 社 `.mesh`（无需装任何 3D 软件）**：运行 `python tools/maliang_mesh_packer.py`：
+     - **直接原地改 P 社 `.mesh` 或导出标准 `.glb`/`.obj`（无需装任何 3D 软件）**：运行 `python tools/maliang_mesh_packer.py`：
        - 直接生成进游戏即可挂接的 3 通道 Plexus `.mesh`（或含完整 `UV1`+`TANGENT` 的 `.glb`）：`python tools/maliang_mesh_packer.py plexus -o my_web.mesh --style astral`
        - 直接给现有已蒙皮 CK3/Vic3/EU5 `.mesh` 原地注入 `UV1_EMBED` 布料波纹（完整保留骨骼与蒙皮）：`python tools/maliang_mesh_packer.py cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
        - 一键查看任意 `.mesh` 的子网格、UV 通道、骨骼数与着色器：`python tools/maliang_mesh_packer.py inspect my_robe.mesh`
@@ -228,7 +228,7 @@ Effect my_custom_getcolor_emblem
 
 ### 后端兼容性矩阵（实测）
 
-| 游戏 | 渲染后端 | Track A (`maliang.shader` + 15 模块) | Track B 实时原版补丁 | 验证状态 |
+| 游戏 | 渲染后端 | Track A (`maliang.shader` + 21 模块) | Track B 实时原版补丁 | 验证状态 |
 | --- | --- | --- | --- | --- |
 | **Crusader Kings III** | DX11 | 原生支持（默认配置，含 `maliang_map.shader`） | `B1`–`B5`（8 个文件） | FXC `/O3` 248/248 Track A + 24/24 Track B 全过 |
 | **Crusader Kings III** | Vulkan (`PDX_GLSL`) | 原生支持（0 反向 smoothstep / 0 `rsqrt` / 0 `atan2(0,0)`） | `B1`–`B5`（8 个文件） | 静态全量 GLSL 4.50 门禁清零 |
