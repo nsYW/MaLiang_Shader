@@ -28,4 +28,4 @@ jobs:
         run: python tools/maliang_mesh_packer.py --self-test
 
       - name: Bytecode-compile all Python tools
-        run: python -m py_compile tools/maliang.py tools/maliang_patcher.py tools/bake_luts.py tools/maliang_mesh_packer.py tools/maliang_blender_addon.py
+        run: python -m py_compile tools/maliang.py tools/maliang_patcher.py tools/bake_luts.py tools/maliang_mesh_packer.py tools/maliang_blender_addon.py tools/maliang_maya_packer.py

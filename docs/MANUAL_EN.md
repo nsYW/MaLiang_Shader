@@ -19,8 +19,9 @@ gfx/FX/                                          # Core Track A (100% ZERO vanil
 tools/                                           # Zero-dependency Python 3 toolchain
 ├── maliang.py                                   # Unified CLI: list / new / config / install / patches / audit
 ├── maliang_patcher.py                           # Cross-engine Track B live vanilla patcher (CK3 / Vic3 / EU5)
-├── maliang_mesh_packer.py                       # Standalone vertex packer (billboard / plexus / cloth UV1_EMBED)
+├── maliang_mesh_packer.py                       # Universal .mesh (@@b@) / .glb (glTF 2.0) / .obj vertex packer
 ├── maliang_blender_addon.py                     # Installable Blender 3.6/4.x N-panel one-click vertex packer
+├── maliang_maya_packer.py                       # Native Autodesk Maya 2020-2025 UI window (PdxExporter ready)
 └── bake_luts.py                                 # Reproducible DDS LUT baker & verifier (optics + curl/FBM noise)
 
 examples/                                        # Ready-to-drop starter assets & mod descriptors
@@ -195,7 +196,13 @@ Effect my_custom_getcolor_emblem
 
 4. **Portrait Coordinate Space Notes & `ML_CFG_BODY_SCALE`**
    - Default SDF and hand-anchor constants assume CK3 adult portrait scale in centimeters (`FloorY = 7 cm`, torso `Y ≈ 74–136 cm`, head `(0, 156, -2)`). Bind hand/fingertip VFX to `bn_r_fi_index3`; `MaliangHandFrame` projects `(-2.50, 0.20, 0)` along the live finger tip vector with pose-adaptive `DownDrop`. For non-standard rigs (dwarves, children, giants, mythic creatures), tune `BODY_SCALE` (`ML_CFG_BODY_SCALE` / `ML_OV_BODY_SCALE`, default `1.00`) without editing `.fxh` files.
-   - **Automated Packing Tools**: Use `tools/maliang_blender_addon.py` (installable Blender 3.6/4.x add-on in `View3D > Sidebar > MaLiang`) or standalone `python tools/maliang_mesh_packer.py <billboard|plexus|cloth>` to pack all contracts automatically; see `examples/ck3_portrait_vfx.asset` for starter material bindings.
+   - **DCC-Agnostic Packing Tools (Blender / Maya / 3ds Max / C4D / Direct `.mesh`)**:
+     - **Blender 3.6 / 4.x**: Install `tools/maliang_blender_addon.py` (`View3D > Sidebar > MaLiang`).
+     - **Autodesk Maya 2020–2025 (`PdxExporter`)**: Run `tools/maliang_maya_packer.py` in Maya Script Editor (packs `uvSet1` + locks custom normals while keeping `skinCluster` weights).
+     - **3ds Max / C4D / Houdini / Direct Paradox `.mesh` (Zero DCC Required)**: Run `python tools/maliang_mesh_packer.py`:
+       - Export standard `.glb` (with `POSITION`, `NORMAL`, `TANGENT`, `TEXCOORD_0`, `TEXCOORD_1`) or ready-to-drop Paradox binary `.mesh`: `python tools/maliang_mesh_packer.py plexus -o my_web.mesh --style astral`
+       - Patch any existing skinned CK3/Vic3/EU5 `.mesh` in-place with `UV1_EMBED` (preserves `[skin]` & `[skeleton]`): `python tools/maliang_mesh_packer.py cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
+       - Inspect any `.mesh`: `python tools/maliang_mesh_packer.py inspect my_robe.mesh`
 
 ---
 

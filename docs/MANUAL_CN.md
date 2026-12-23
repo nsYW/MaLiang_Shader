@@ -19,8 +19,9 @@ gfx/FX/                                          # 核心 Track A（100% 零原�
 tools/                                           # 零依赖 Python 3 工具链
 ├── maliang.py                                   # 统一 CLI：list / new / config / install / patches / audit
 ├── maliang_patcher.py                           # 跨引擎 Track B 实时原版补丁器（CK3 / Vic3 / EU5）
-├── maliang_mesh_packer.py                       # 独立命令行顶点打包器（Billboard / Plexus / 布料 UV1_EMBED）
+├── maliang_mesh_packer.py                       # 通用 .mesh (@@b@) / .glb (glTF 2.0) / .obj 顶点打包与检验器
 ├── maliang_blender_addon.py                     # 可直接安装的 Blender 3.6/4.x 侧边栏一键打包插件
+├── maliang_maya_packer.py                       # 原生 Autodesk Maya 2020-2025 打包窗口（适配 PdxExporter）
 └── bake_luts.py                                 # 可复现 DDS LUT 离线烘焙与完整性校验工具
 
 examples/                                        # 开箱即用资产样例与三游 Mod 描述符模板
@@ -198,7 +199,13 @@ Effect my_custom_getcolor_emblem
 4. **CK3 肖像坐标系与 `ML_CFG_BODY_SCALE` 体型缩放（非人形模型必读）**
    - CK3 成年人形肖像单位为厘米（cm），地面碰撞默认 `FloorY = 7 cm`，躯干中心约 `Y ≈ 105–126 cm`，头部中心约 `(0, 156, -2)`；手部/指尖特效推荐绑在远节指尖骨骼 `bn_r_fi_index3`。
    - 若用于矮人、幼童、巨人或神话/非人形骨骼，无需修改 `.fxh` 源码，直接通过 `BODY_SCALE`（`ML_CFG_BODY_SCALE` / `ML_OV_BODY_SCALE`，默认 `1.00`）即可同步缩放全部躯干/头部 SDF、护体球罩与地面高度。
-   - **一键打包工具**：直接安装 `tools/maliang_blender_addon.py`（Blender 3.6/4.x 右侧 `MaLiang` 面板）或运行 `python tools/maliang_mesh_packer.py <billboard|plexus|cloth>` 即可自动完成全部顶点属性编码；挂接示例见 `examples/ck3_portrait_vfx.asset`。
+   - **全 DCC 通吃一键打包工具（Blender / Maya / 3ds Max / C4D / 免 DCC 直改 `.mesh`）**：
+     - **Blender 3.6 / 4.x**：安装 `tools/maliang_blender_addon.py`（右侧 `MaLiang` 面板）。
+     - **Autodesk Maya 2020–2025（适配 P 社官方 `PdxExporter`）**：在 Script Editor 运行 `tools/maliang_maya_packer.py`（自动写 `uvSet1` 并锁定自定义法线，保留 `skinCluster` 蒙皮权重）。
+     - **3ds Max / C4D / Houdini / 直接原地改 P 社 `.mesh`（无需装任何 3D 软件）**：运行 `python tools/maliang_mesh_packer.py`：
+       - 直接生成进游戏即可挂接的 3 通道 Plexus `.mesh`（或含完整 `UV1`+`TANGENT` 的 `.glb`）：`python tools/maliang_mesh_packer.py plexus -o my_web.mesh --style astral`
+       - 直接给现有已蒙皮 CK3/Vic3/EU5 `.mesh` 原地注入 `UV1_EMBED` 布料波纹（完整保留骨骼与蒙皮）：`python tools/maliang_mesh_packer.py cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
+       - 一键查看任意 `.mesh` 的子网格、UV 通道、骨骼数与着色器：`python tools/maliang_mesh_packer.py inspect my_robe.mesh`
 
 ---
 

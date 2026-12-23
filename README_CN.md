@@ -84,7 +84,7 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 - **双层参数体系（全局 `ML_CFG_*` + 单特效局部覆写 `ML_OV_*`）**：110 项活跃参数（其中 109 项数值参数由 `#ifdef ML_OV_*` 包裹，含 `COURT_AMBIENT_LIFT` 朝堂补光与 `BODY_SCALE` 体型比例缩放），可在独立 `.shader` 的 `Defines` 中针对单个特效覆写任意参数，编译期折叠、**零运行时分支开销**，互不干扰全局默认值。
 - **AviUtl 93 风格空间动效基元**：内置 `GetColor-V2R`（VS `PdxTex2DLod0` 图色驱动 3D 立体粒子浮雕）、3 次贝塞尔 3D 样条轨迹与级联延迟（`DelayMove`），以及 `MultiSlicer_P` 切片弹出 + 轴向 `Twist` 扭转。
 - **编译器双门禁实测**：DX11 `fxc.exe /O3` Track A **248 / 248** + CK3/Vic3 实时 Track B **33 / 33 全过**（0 报错、0 注释、110/110 参数全活）；微软 **DXC (`vs_6_0` / `ps_6_0`)** Track A EU5 **42 / 42** + EU5 实时 Track B **10 / 10 全过**；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
-- **完整零依赖工程工具链（`tools/` + `presets/` + `examples/`）**：10 套开箱即用 `ML_OV_*` 特效配方、统一 CLI（`tools/maliang.py`）、跨游实时补丁器（`tools/maliang_patcher.py`）、独立与 Blender 3.6/4.x 一键顶点打包器（`tools/maliang_mesh_packer.py`、`tools/maliang_blender_addon.py`）、可复现 DDS LUT 离线烘焙器（`tools/bake_luts.py`）与 `.asset` / EU5 `cw/mesh2` / 三游 Mod 描述符模板（`examples/`），配合 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
+- **全 DCC 通吃零依赖工程工具链（`tools/` + `presets/` + `examples/`）**：10 套开箱即用 `ML_OV_*` 特效配方、统一 CLI（`tools/maliang.py`）、跨游实时补丁器（`tools/maliang_patcher.py`）、原生 **Blender 3.6/4.x**（`tools/maliang_blender_addon.py`）与 **Autodesk Maya 2020–2025**（`tools/maliang_maya_packer.py`）一键打包工具、通用 **`.mesh` / `.glb` / `.obj`** 命令行打包器（`tools/maliang_mesh_packer.py` —— 可直接原地给已蒙皮 P 社 `.mesh` 注入 `UV1_EMBED` 或导出含完整 `UV1`+`TANGENT` 的 glTF 2.0 `.glb` 供 3ds Max / C4D / Houdini 导入）、可复现 DDS LUT 离线烘焙器（`tools/bake_luts.py`）与 `.asset` / EU5 `cw/mesh2` / 三游 Mod 描述符模板（`examples/`），配合 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
 
 ---
 
