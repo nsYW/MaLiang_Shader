@@ -353,13 +353,11 @@ VertexShader =
 					LN = normalize( MaliangRotZ( LN, Cf, Sf ) );
 					LT = normalize( MaliangRotZ( LT, Cf, Sf ) );
 					LP += float3(
-						( Life - 0.5f ) * -60.0f + sin( T * ( 1.6f * SpeedVar ) + Phase * 25.0f ) * 13.0f,
-						( 0.5f - Life ) * 126.0f + sin( T * 4.5f + Phase * 31.0f + LP.x * 0.25f ) * 1.15f,
-						cos( T * ( 1.3f * SpeedVar ) + Seed * 19.0f ) * 8.5f
+						( Life - 0.5f ) * -52.0f + sin( T * ( 1.6f * SpeedVar ) + Phase * 25.0f ) * 11.0f,
+						( 0.5f - Life ) * 118.0f + sin( T * 4.5f + Phase * 31.0f ) * 1.15f,
+						cos( T * ( 1.3f * SpeedVar ) + Seed * 19.0f ) * 4.5f
 					);
-					float ShieldGL;
-					LP = MaliangApplyShieldDeflect( LP, 0.0f, ShieldGL );
-					UV2Out = float2( saturate( Fade ), saturate( Life + ShieldGL * 0.25f ) );
+					UV2Out = float2( saturate( Fade ), saturate( Life ) );
 				#elif defined( MALIANG_SLICER_POP )
 					float SliceId = saturate( UV1In.x );
 					float Wave = MaliangStaggerEase( T, 0.34f, SliceId, ML_CFG_DELAY_STEP, ML_CFG_BEZIER_P1, ML_CFG_BEZIER_P2 );
