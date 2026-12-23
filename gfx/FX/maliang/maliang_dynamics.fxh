@@ -360,6 +360,40 @@ VertexShader =
 					float ShieldGL;
 					LP = MaliangApplyShieldDeflect( LP, 0.0f, ShieldGL );
 					UV2Out = float2( saturate( Fade ), saturate( Life + ShieldGL * 0.25f ) );
+				#elif defined( MALIANG_SLICER_POP )
+					float SliceId = saturate( UV1In.x );
+					float Wave = MaliangStaggerEase( T, 0.34f, SliceId, ML_CFG_DELAY_STEP, ML_CFG_BEZIER_P1, ML_CFG_BEZIER_P2 );
+					float SideS = ( frac( SliceId * 17.3f ) > 0.5f ) ? 1.0f : -1.0f;
+					LP += LN * ( ML_CFG_SLICER_SPREAD * 0.55f * Wave ) + float3( SideS * ML_CFG_SLICER_SPREAD * 0.65f * Wave, sin( SliceId * 12.566f + T * 1.8f ) * ( ML_CFG_SLICER_SPREAD * 0.25f * Wave ), 0.0f );
+					float SlAng = Wave * 0.42f * SideS;
+					float sSl, cSl;
+					sincos( SlAng, sSl, cSl );
+					LN = normalize( MaliangRotZ( LN, cSl, sSl ) );
+					LT = normalize( MaliangRotZ( LT, cSl, sSl ) );
+					UV2Out = float2( 0.85f + 0.15f * Wave, SliceId );
+				#elif defined( MALIANG_BEZIER_PATH )
+					float IdB = saturate( UV1In.x );
+					float Cycle = frac( T * 0.22f + IdB * ( 0.35f + ML_CFG_DELAY_STEP ) );
+					float HalfSeg = step( 0.5f, Cycle );
+					float SegU = MaliangCubicBezier1D( frac( Cycle * 2.0f ), ML_CFG_BEZIER_P1, ML_CFG_BEZIER_P2 );
+					float ROrb = 44.0f + 16.0f * UV1In.y;
+					float3 B0 = float3( -ROrb, 94.0f, -14.0f );
+					float3 B1 = float3( -ROrb * 0.35f, 148.0f, 34.0f );
+					float3 B2 = float3(  ROrb * 0.35f, 152.0f, 34.0f );
+					float3 B3 = float3(  ROrb, 96.0f, -14.0f );
+					float3 Q0 = ( HalfSeg < 0.5f ) ? B0 : B3;
+					float3 Q1 = ( HalfSeg < 0.5f ) ? B1 : float3(  ROrb * 0.45f, 66.0f, -26.0f );
+					float3 Q2 = ( HalfSeg < 0.5f ) ? B2 : float3( -ROrb * 0.45f, 68.0f, -26.0f );
+					float3 Q3 = ( HalfSeg < 0.5f ) ? B3 : B0;
+					float3 PathP = MaliangCubicBezier3D( SegU, Q0, Q1, Q2, Q3 );
+					float3 PathT = MaliangSafeNormalize( MaliangCubicBezier3DTangent( SegU, Q0, Q1, Q2, Q3 ), float3( 1.0f, 0.0f, 0.0f ) );
+					float YawB = MaliangSafeAtan2( PathT.x, PathT.z );
+					float sYb, cYb;
+					sincos( YawB, sYb, cYb );
+					LP = MaliangRotY( LP, cYb, sYb ) + PathP;
+					LN = MaliangRotY( LN, cYb, sYb );
+					LT = MaliangRotY( LT, cYb, sYb );
+					UV2Out = float2( 0.88f + 0.12f * sin( SegU * 3.14159265f ), IdB );
 				#else
 					#if defined( MALIANG_ORBIT_SPD )
 						float OrbitSpeed = MALIANG_ORBIT_SPD;
@@ -391,6 +425,13 @@ VertexShader =
 					LN = MaliangRotY( LN, Ca, Sa );
 					LT = MaliangRotY( LT, Ca, Sa );
 					UV2Out = float2( 0.88f + 0.12f * sin( T * 2.8f + Phase ), UV1In.x );
+				#endif
+
+				#ifdef MALIANG_TWIST_DEFORM
+					float OrigY = LP.y;
+					LP = MaliangTwistDeform( LP, 114.0f, ML_CFG_TWIST_RATE, T * 0.45f );
+					LN = MaliangTwistNormal( LN, OrigY, 114.0f, ML_CFG_TWIST_RATE, T * 0.45f );
+					LT = MaliangTwistNormal( LT, OrigY, 114.0f, ML_CFG_TWIST_RATE, T * 0.45f );
 				#endif
 
 				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );

@@ -11,6 +11,19 @@ Includes = {
 	"jomini/shader_utility.fxh"
 }
 
+VertexShader =
+{
+	TextureSampler DiffuseMap
+	{
+		Index = 0
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
+}
+
 PixelShader =
 {
 	TextureSampler DiffuseMap

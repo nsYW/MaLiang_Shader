@@ -57,7 +57,7 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 
 ### 5. 跨游平台隔离与可视化「马良工坊」
 - 全部引擎差异（时间变量 `GuiTime` / `GlobalTime` / `_GCGlobalTime`、CB5 对齐、`LightDirT`、采样器索引）集中收口在 `maliang_platform.fxh`，其余 14 个核心模块不动一行即可跨 CK3 / Vic3 / EU5 复用。
-- **编译器双门禁实测**：DX11 `fxc.exe /O3` **242 / 242 全过**（0 报错、0 注释、101 项参数全活）；微软 **DXC 1.9 (`vs_6_0` / `ps_6_0`)** Track A **42 / 42 全过**；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与缺失 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
+- **编译器双门禁实测**：DX11 `fxc.exe /O3` **242 / 242 全过**（0 报错、0 注释、108 项参数全活）；微软 **DXC 1.9 (`vs_6_0` / `ps_6_0`)** Track A **42 / 42 全过**；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与缺失 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
 - **`tools/maliang_studio.html`**：单文件离线双语可视化调参台，内置 11 种实时 3D Canvas 拓扑预览（含 Plexus / 弹跳爆星 / Form 丝绸万花筒 / 黑洞 / PopcornFX 圣火），支持导入导出 `.fxh` 与一键生成 CK3 / Vic3 / EU5 平台桥接文件；导出后控制台敲 `reloadfx all` 秒级热重载。
 
 ---

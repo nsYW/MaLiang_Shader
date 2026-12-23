@@ -277,6 +277,7 @@
               <option value="form_mandala" data-i18n="pmFormMandala">v8 · Form 3D 万花筒曼陀罗圣环</option>
               <option value="blackhole" data-i18n="pmBlackhole">v8 · Stardust 黑洞奇点吸积 + 护体球罩</option>
               <option value="fire_popcorn" data-i18n="pmFire">v8 · PopcornFX 湍流火焰 + 预乘焦烟火星</option>
+              <option value="getcolor_93" data-i18n="pmGetColor93">v8.5 · AviUtl 93 GetColor 图色 3D 粒子 + 贝塞尔扭转</option>
             </select>
           </div>
           <div class="ctrl">
@@ -369,6 +370,17 @@
           <div class="ctrl" data-key="ML_CFG_BH_PULL_SPEED" data-label="黑洞奇点吸积坍缩速率" data-label-en="Black Hole Accretion Pull Rate" data-min="0.08" data-max="1.0" data-step="0.02"></div>
           <div class="ctrl" data-key="ML_CFG_BH_TWIST" data-label="吸积盘开普勒扭曲圈数" data-label-en="Accretion Keplerian Twist" data-min="1.0" data-max="10.0" data-step="0.1"></div>
           <div class="ctrl" data-key="ML_CFG_BH_STRETCH" data-label="视界潮汐拉丝倍率" data-label-en="Event-Horizon Tidal Stretch" data-min="0" data-max="5.0" data-step="0.1"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span data-i18n="sec93">AviUtl 93 贝塞尔缓动 / GetColor / 切片扭转</span></div>
+          <div class="ctrl" data-key="ML_CFG_BEZIER_P1" data-label="3次贝塞尔起步控制点 (P1 蓄力)" data-label-en="Cubic-Bezier Ease Start (P1)" data-min="0" data-max="1.0" data-step="0.01"></div>
+          <div class="ctrl" data-key="ML_CFG_BEZIER_P2" data-label="3次贝塞尔收尾控制点 (P2 悬停)" data-label-en="Cubic-Bezier Ease End (P2)" data-min="0" data-max="1.0" data-step="0.01"></div>
+          <div class="ctrl" data-key="ML_CFG_DELAY_STEP" data-label="DelayMove 级联时间差步长" data-label-en="DelayMove Stagger Step" data-min="0" data-max="0.85" data-step="0.01"></div>
+          <div class="ctrl" data-key="ML_CFG_TWIST_RATE" data-label="GetColor 轴向螺旋扭转率 (rad/cm)" data-label-en="Axial Twist Deform Rate (rad/cm)" data-min="0" data-max="0.12" data-step="0.002"></div>
+          <div class="ctrl" data-key="ML_CFG_GETCOLOR_DEPTH" data-label="GetColor 亮度驱动 Z 轴浮雕深度 (cm)" data-label-en="GetColor Luma Z-Relief Depth (cm)" data-min="0" data-max="48" data-step="0.5"></div>
+          <div class="ctrl" data-key="ML_CFG_GETCOLOR_SCATTER" data-label="GetColor 贝塞尔聚散波散射幅度 (cm)" data-label-en="GetColor Bezier Scatter Amp (cm)" data-min="0" data-max="42" data-step="0.5"></div>
+          <div class="ctrl" data-key="ML_CFG_SLICER_SPREAD" data-label="MultiSlicer 3D 切片错位幅度 (cm)" data-label-en="MultiSlicer 3D Pop Spread (cm)" data-min="0" data-max="28" data-step="0.5"></div>
         </div>
       </div>
 
@@ -476,9 +488,40 @@
       </div>
 
       <div class="section">
-        <div class="section-title"><span data-i18n="secExport">导出预览（零注释 DX11/GLSL 安全）</span></div>
+        <div class="section-title"><span data-i18n="secExport">导出模式（全局配置 / 单特效局部覆写）</span><span id="overrideBadge" style="color:var(--gold);font-size:10px;"></span></div>
+        <div class="tab-bar" id="exportModeTabs" style="margin-bottom:8px;border-radius:6px;overflow:hidden;border:1px solid var(--border);">
+          <button class="tab-btn active" data-expmode="global" data-i18n="expTabGlobal">全局 user_config.fxh</button>
+          <button class="tab-btn" data-expmode="local" data-i18n="expTabLocal">单特效局部覆写 (ML_OV_*)</button>
+        </div>
+        <div id="localOverrideControls" style="display:none;margin-bottom:8px;">
+          <div class="ctrl">
+            <div class="ctrl-head"><label data-i18n="lblLocalName">自定义特效名 (Effect Name)</label></div>
+            <input type="text" id="localEffectName" value="my_custom_vfx" style="width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:11.5px;font-family:monospace;">
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-head"><label data-i18n="lblLocalBase">基元模板 (Base Primitive)</label></div>
+            <select id="localBaseTemplate">
+              <option value="getcolor_3d">93 GetColor 3D 图色实体粒子 (VS_maliang_getcolor)</option>
+              <option value="pbr3d_bezier">93 3D 贝塞尔轨道物件 (MALIANG_BEZIER_PATH)</option>
+              <option value="pbr3d_slicer">93 MultiSlicer 切片+扭转 (MALIANG_SLICER_POP)</option>
+              <option value="flame_body">PopcornFX 湍流火舌 (VS_maliang_flame_tongue)</option>
+              <option value="plexus_nodes">AE Plexus 3D 节点 (VS_maliang_plexus_nodes)</option>
+              <option value="plexus_edges">AE Plexus 动态连线 (VS_maliang_plexus_edges)</option>
+              <option value="form_mandala">Trapcode Form 3D 万花筒 (MALIANG_FORM_KALEIDO)</option>
+              <option value="blackhole_stream">Stardust 黑洞吸积星流 (VS_maliang_blackhole_stream)</option>
+              <option value="vortex_batch">3D 漩涡流体星粒 (VS_maliang_vortex_batch)</option>
+              <option value="particles_calm">通用上升灵光粒子 (VS_maliang_billboard)</option>
+              <option value="mist_radial">360° 径向扩散气雾 (MALIANG_MIST_RADIAL_BOOST)</option>
+              <option value="silk_pbr">丝绸 / 玉石 / 青铜 PBR (PS_maliang_pbr)</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:6px;">
+            <button id="btnCopyLocal" class="jade" style="flex:1" data-i18n="btnCopyLocal">复制局部 Effect 代码</button>
+            <button id="btnSaveLocal" class="primary" style="flex:1" data-i18n="btnSaveLocal">导出局部 .shader</button>
+          </div>
+        </div>
         <div class="code-preview" id="codePreview"></div>
-        <p class="hint" data-i18n="hintExport">保存覆盖 <code>gfx/FX/maliang/maliang_user_config.fxh</code> 后，在游戏控制台执行 <code>reloadfx all</code> 即刻生效。</p>
+        <p class="hint" id="exportHint" data-i18n="hintExport">保存覆盖 <code>gfx/FX/maliang/maliang_user_config.fxh</code> 后，在游戏控制台执行 <code>reloadfx all</code> 即刻生效。</p>
       </div>
     </aside>
   </div>
@@ -489,8 +532,8 @@
 <script>
 const I18N = {
   zh: {
-    brandTitle: '马良工坊 · MaLiang Studio v8.0',
-    brandSub: '101 项实时参数 · Plexus / Form 丝绸万花筒 / Aux 爆星残影 / 黑洞护体罩 / PopcornFX 圣火 / 流彩泛光 · CK3·Vic3·EU5',
+    brandTitle: '马良工坊 · MaLiang Studio v8.5',
+    brandSub: '108 项实时参数 · 全局/单特效局部覆写 · AviUtl 93 贝塞尔/GetColor/切片 · Plexus / Form / Aux / 黑洞 / PopcornFX · CK3·Vic3·EU5',
     btnImport: '导入 .fxh',
     btnReset: '恢复默认',
     btnCopy: '复制配置',
@@ -526,6 +569,7 @@ const I18N = {
     pmFormMandala: 'v8 · Form 3D 万花筒曼陀罗圣环',
     pmBlackhole: 'v8 · Stardust 黑洞奇点吸积 + 护体球罩',
     pmFire: 'v8 · PopcornFX 湍流火焰 + 预乘焦烟火星',
+    pmGetColor93: 'v8.5 · AviUtl 93 GetColor 图色 3D 粒子 + 贝塞尔扭转',
     lblPreviewPal: '预览色彩主题',
     palTaiji: '太极双旋（阳金 + 玄紫）',
     palAstral: '星渊银河（深蓝 + 冰青）',
@@ -552,37 +596,49 @@ const I18N = {
     secAux: 'Particular Aux 触地爆星 & 解析残影',
     secForm: 'Trapcode Form 粒沙丝绸场 & 3D 万花筒',
     secStardust: 'Stardust 护体球罩 & 黑洞奇点',
+    sec93: 'AviUtl 93 贝塞尔缓动 / GetColor / 切片扭转',
     secCrossGame: '跨 Clausewitz / Jomini 引擎桥接',
     lblTargetEng: '目标游戏引擎',
-    hintEngine: '马良 v8.0 将引擎绑定全部隔离在 <code>maliang_platform.fxh</code>。下方导出为对应游戏实测对齐的完整零注释头文件（含 CB5 布局、时间全局变量、采样器与接口结构），其余 14 个核心模块可直接复用。',
+    hintEngine: '马良 v8.5 将引擎绑定全部隔离在 <code>maliang_platform.fxh</code>（含 VS DiffuseMap 采样器供 93 GetColor 使用）。下方导出为对应游戏实测对齐的完整零注释头文件，其余核心模块可直接复用。',
     btnCopyPlat: '复制平台头文件',
     btnExpPlat: '导出 maliang_platform.fxh',
     hudDrag: '拖动旋转 3D 视角',
     chkFunnelLbl: '3D 体积湍流底盘',
     chkSdfLbl: 'SDF / 护体边界',
     chkPauseLbl: '暂停',
-    hudFooter: 'MaLiang Shader v8.0 · 15 模块 · 101 参数 · DX11 & Vulkan/GLSL 安全',
+    hudFooter: 'MaLiang Shader v8.5 · 15 模块 · 108 参数 · 全局/局部双模 · DX11 & Vulkan/GLSL 安全',
     hudReload: '热重载：<code>reloadfx all</code>',
-    secCurves: '缩放曲线与透明度包络',
+    secCurves: '缩放 / 透明度 / 93 贝塞尔缓动曲线',
     secFields: '3D 旋度场与漩涡动力学',
     secCloudFire: '3D 体积云雾 / 星尘 / 彗星 / 湍流火焰',
-    secExport: '导出预览（零注释 DX11/GLSL 安全）',
+    secExport: '导出模式（全局配置 / 单特效局部覆写）',
+    expTabGlobal: '全局 user_config.fxh',
+    expTabLocal: '单特效局部覆写 (ML_OV_*)',
+    lblLocalName: '自定义特效名 (Effect Name)',
+    lblLocalBase: '基元模板 (Base Primitive)',
+    btnCopyLocal: '复制局部 Effect 代码',
+    btnSaveLocal: '导出局部 .shader',
     hintExport: '保存覆盖 <code>gfx/FX/maliang/maliang_user_config.fxh</code> 后，在游戏控制台执行 <code>reloadfx all</code> 即刻生效。',
+    hintExportLocal: '仅将与全局默认值不同的参数生成为 <code>"ML_OV_*"</code> 编译期局部覆写宏（零运行时开销），粘贴进 <code>maliang.shader</code> 或自定义 <code>.shader</code> 即可与其它特效完全隔离！',
     yawPrefix: '偏航',
-    curveSize: '缩放曲线',
-    curveAlpha: '透明度包络',
-    toastReset: '已恢复 MaLiang v8.0 默认 101 项参数',
+    curveSize: '缩放',
+    curveAlpha: '透明',
+    curveBezier: '93贝塞尔',
+    toastReset: '已恢复 MaLiang v8.5 默认 108 项参数',
     toastCopyOk: '已复制 maliang_user_config.fxh 到剪贴板',
+    toastLocalCopyOk: '已复制单特效局部覆写代码（{n} 项覆写）',
+    toastLocalSaveOk: '已导出局部特效文件 {name}.shader',
     toastCopyFail: '复制失败，请使用导出按钮',
     toastPlatCopyOk: '已复制 {eng} 版完整 maliang_platform.fxh',
     toastSaveOk: '已导出 maliang_user_config.fxh！游戏内输入 reloadfx all 即可生效',
     toastPlatSaveOk: '已导出 {eng} 版完整 maliang_platform.fxh',
     toastImportOk: '已导入 {n} 项马良配置参数',
-    toastStyle: '已切换全局画风预设：{name}'
+    toastStyle: '已切换全局画风预设：{name}',
+    overrideCount: '{n} 项局部覆写'
   },
   en: {
-    brandTitle: 'MaLiang Studio v8.0 · Visual Configurator',
-    brandSub: '101 Live Parameters · Plexus / Form Silk & Mandala / Aux Splash & Trails / Black Hole / PopcornFX Fire / Chromatic Bloom · CK3·Vic3·EU5',
+    brandTitle: 'MaLiang Studio v8.5 · Visual Configurator',
+    brandSub: '108 Live Knobs · Global + Per-Effect ML_OV_* Generator · AviUtl 93 Bezier/GetColor/Slicer · Plexus / Form / Aux / Black Hole / Fire · CK3·Vic3·EU5',
     btnImport: 'Import .fxh',
     btnReset: 'Reset Defaults',
     btnCopy: 'Copy Config',
@@ -618,6 +674,7 @@ const I18N = {
     pmFormMandala: 'v8 · Form 3D Kaleidospace Mandala',
     pmBlackhole: 'v8 · Stardust Black Hole + Shield Deflector',
     pmFire: 'v8 · PopcornFX Turbulent Fire + Premul Smoke',
+    pmGetColor93: 'v8.5 · AviUtl 93 GetColor 3D Image Particles + Bezier Twist',
     lblPreviewPal: 'Preview Color Theme',
     palTaiji: 'Taiji Dual-Swirl (Gold + Violet)',
     palAstral: 'Astral Galaxy (Deep Blue + Ice Cyan)',
@@ -644,33 +701,45 @@ const I18N = {
     secAux: 'Particular Aux Splash & rikky Analytic Trails',
     secForm: 'Trapcode Form Sand Silk & 3D Kaleidospace',
     secStardust: 'Stardust Shield Deflector & Black Hole',
+    sec93: 'AviUtl 93 Bezier / GetColor / Slicer & Twist',
     secCrossGame: 'Cross-Engine Bridge (Clausewitz / Jomini)',
     lblTargetEng: 'Target Paradox Title',
-    hintEngine: 'MaLiang v8.0 isolates all engine bindings inside <code>maliang_platform.fxh</code>. Export a complete zero-comment header matched to the target CB5 layout, time uniform, and samplers; all 14 core modules stay untouched.',
+    hintEngine: 'MaLiang v8.5 isolates all engine bindings inside <code>maliang_platform.fxh</code> (including VS DiffuseMap for 93 GetColor). Export a complete zero-comment header matched to the target CB5 layout, time uniform, and samplers.',
     btnCopyPlat: 'Copy Platform Header',
     btnExpPlat: 'Export maliang_platform.fxh',
     hudDrag: 'Drag to orbit 3D view',
     chkFunnelLbl: '3D Volume Backdrop',
     chkSdfLbl: 'SDF / Shield Bounds',
     chkPauseLbl: 'Pause',
-    hudFooter: 'MaLiang Shader v8.0 · 15 Modules · 101 Knobs · DX11 & Vulkan/GLSL Safe',
+    hudFooter: 'MaLiang Shader v8.5 · 15 Modules · 108 Knobs · Global + Local Override · DX11 & Vulkan/GLSL Safe',
     hudReload: 'Hot-Reload: <code>reloadfx all</code>',
-    secCurves: 'Size Curve & Alpha Envelope',
+    secCurves: 'Size / Alpha / 93 Bezier Easing Curves',
     secFields: '3D Curl Field & Vortex Kinematics',
     secCloudFire: '3D Volume Mist / Sparks / Comets / Fire',
-    secExport: 'Export Preview (Zero-Comment DX11/GLSL Safe)',
+    secExport: 'Export Mode (Global / Per-Effect Override)',
+    expTabGlobal: 'Global user_config.fxh',
+    expTabLocal: 'Per-Effect Override (ML_OV_*)',
+    lblLocalName: 'Custom Effect Name',
+    lblLocalBase: 'Base Primitive Template',
+    btnCopyLocal: 'Copy Local Effect',
+    btnSaveLocal: 'Export Local .shader',
     hintExport: 'Overwrite <code>gfx/FX/maliang/maliang_user_config.fxh</code> and run <code>reloadfx all</code> in the in-game console.',
+    hintExportLocal: 'Emits ONLY parameters changed from defaults as compile-time <code>"ML_OV_*"</code> Defines (zero GPU overhead). Paste into <code>maliang.shader</code> or a custom <code>.shader</code> so each effect runs independently!',
     yawPrefix: 'Yaw',
-    curveSize: 'Size Curve',
-    curveAlpha: 'Alpha Env',
-    toastReset: 'Reset all 101 parameters to MaLiang v8.0 defaults',
+    curveSize: 'Size',
+    curveAlpha: 'Alpha',
+    curveBezier: '93 Bezier',
+    toastReset: 'Reset all 108 parameters to MaLiang v8.5 defaults',
     toastCopyOk: 'Copied maliang_user_config.fxh to clipboard',
+    toastLocalCopyOk: 'Copied per-effect override snippet ({n} overrides)',
+    toastLocalSaveOk: 'Exported {name}.shader local override',
     toastCopyFail: 'Copy failed — please use Export button',
     toastPlatCopyOk: 'Copied full {eng} maliang_platform.fxh to clipboard',
     toastSaveOk: 'Exported maliang_user_config.fxh! Run reloadfx all in console.',
     toastPlatSaveOk: 'Exported full {eng} maliang_platform.fxh',
     toastImportOk: 'Imported {n} MaLiang parameters',
-    toastStyle: 'Applied global look preset: {name}'
+    toastStyle: 'Applied global look preset: {name}',
+    overrideCount: '{n} local overrides'
   }
 };
 
@@ -782,7 +851,14 @@ const DEFAULTS = {
   ML_CFG_BH_PULL_SPEED: 0.34,
   ML_CFG_BH_TWIST: 5.40,
   ML_CFG_BH_STRETCH: 2.40,
-  ML_CFG_PRIMITIVE_MODE: 0
+  ML_CFG_PRIMITIVE_MODE: 0,
+  ML_CFG_BEZIER_P1: 0.14,
+  ML_CFG_BEZIER_P2: 0.92,
+  ML_CFG_DELAY_STEP: 0.18,
+  ML_CFG_TWIST_RATE: 0.028,
+  ML_CFG_GETCOLOR_DEPTH: 18.00,
+  ML_CFG_GETCOLOR_SCATTER: 14.00,
+  ML_CFG_SLICER_SPREAD: 8.50
 };
 
 const STYLE_PRESETS = [
@@ -830,7 +906,9 @@ const VFX_RESET_KEYS = [
   'ML_CFG_PHYS_BOUNCE_ENABLE', 'ML_CFG_PHYS_RESTITUTION', 'ML_CFG_AUX_BURST_SCALE', 'ML_CFG_TRAIL_LENGTH',
   'ML_CFG_FORM_DISPLACE', 'ML_CFG_FORM_TWIST', 'ML_CFG_FORM_KALEIDO_FOLDS',
   'ML_CFG_BH_PULL_SPEED', 'ML_CFG_BH_TWIST', 'ML_CFG_BH_STRETCH',
-  'ML_CFG_FLAME_SPEED', 'ML_CFG_FLAME_INTENSITY'
+  'ML_CFG_FLAME_SPEED', 'ML_CFG_FLAME_INTENSITY',
+  'ML_CFG_BEZIER_P1', 'ML_CFG_BEZIER_P2', 'ML_CFG_DELAY_STEP',
+  'ML_CFG_TWIST_RATE', 'ML_CFG_GETCOLOR_DEPTH', 'ML_CFG_GETCOLOR_SCATTER', 'ML_CFG_SLICER_SPREAD'
 ];
 
 const PRESETS = [
@@ -841,7 +919,7 @@ const PRESETS = [
   { name: 'Form 曼陀罗 · 万花筒', nameEn: 'Form 3D Mandala', mode: 'form_mandala', pal: 'taiji', cfg: { ML_CFG_FORM_KALEIDO_FOLDS: 8, ML_CFG_FORM_DISPLACE: 12, ML_CFG_FORM_TWIST: 1.4 } },
   { name: '归墟黑洞 · 奇点吸积', nameEn: 'Black Hole + Shield', mode: 'blackhole', pal: 'astral', cfg: { ML_CFG_BH_PULL_SPEED: 0.38, ML_CFG_BH_TWIST: 5.6, ML_CFG_BH_STRETCH: 2.6 } },
   { name: 'PopcornFX · 湍流圣火', nameEn: 'PopcornFX Fire', mode: 'fire_popcorn', pal: 'crimson', cfg: { ML_CFG_FLAME_SPEED: 1.05, ML_CFG_FLAME_INTENSITY: 1.15 } },
-  { name: '扶摇罡风 · 螺旋龙卷', nameEn: 'Spiral Cyclone', mode: 'tornado', pal: 'cyclone', cfg: { ML_CFG_VORTEX_SHAPE_MODE: 0, ML_CFG_VORTEX_TORNADO_SPEED: 0.34, ML_CFG_VORTEX_TURB_AMP: 6.4, ML_CFG_VORTEX_STRETCH: 0.32 } }
+  { name: '93 GetColor · 贝塞尔浮雕', nameEn: '93 GetColor 3D Relief', mode: 'getcolor_93', pal: 'wuxing', cfg: { ML_CFG_BEZIER_P1: 0.10, ML_CFG_BEZIER_P2: 0.94, ML_CFG_DELAY_STEP: 0.22, ML_CFG_TWIST_RATE: 0.032, ML_CFG_GETCOLOR_DEPTH: 22.0, ML_CFG_GETCOLOR_SCATTER: 16.0 } }
 ];
 
 const cfg = Object.assign({}, DEFAULTS);
@@ -854,6 +932,24 @@ let paused = false;
 let targetEngine = 'CK3';
 let activeStyleIdx = 0;
 let activePresetIdx = 0;
+let exportMode = 'global';
+let localEffectName = 'my_custom_vfx';
+let localBaseTemplate = 'getcolor_3d';
+
+const LOCAL_TEMPLATES = {
+  getcolor_3d:      { vs: 'VS_maliang_getcolor',         ps: 'PS_maliang_getcolor',         blend: 'maliang_rt_alpha',    cull: 'maliang_no_cull',   depth: 'maliang_depth_ro', baseDefs: [] },
+  pbr3d_bezier:     { vs: 'VS_maliang_mesh_anim',        ps: 'PS_maliang_vfx_3d',           blend: 'maliang_rt_opaque',   cull: 'maliang_back_cull', depth: 'maliang_depth_rw', baseDefs: ['MALIANG_BEZIER_PATH', 'MALIANG_UV1_EMBED'] },
+  pbr3d_slicer:     { vs: 'VS_maliang_mesh_anim',        ps: 'PS_maliang_vfx_3d',           blend: 'maliang_rt_opaque',   cull: 'maliang_no_cull',   depth: 'maliang_depth_rw', baseDefs: ['MALIANG_SLICER_POP', 'MALIANG_TWIST_DEFORM', 'MALIANG_UV1_EMBED'] },
+  flame_body:       { vs: 'VS_maliang_flame_tongue',     ps: 'PS_maliang_flame_tongue',     blend: 'maliang_rt_premul',   cull: 'maliang_no_cull',   depth: 'maliang_depth_ro', baseDefs: ['MALIANG_BODY_FIRE', 'MALIANG_UV1_EMBED'] },
+  plexus_nodes:     { vs: 'VS_maliang_plexus_nodes',     ps: 'PS_maliang_plexus_nodes',     blend: 'maliang_rt_additive', cull: 'maliang_no_cull',   depth: 'maliang_depth_ro', baseDefs: ['MALIANG_PLEXUS_ASTRAL'] },
+  plexus_edges:     { vs: 'VS_maliang_plexus_edges',     ps: 'PS_maliang_plexus_edges',     blend: 'maliang_rt_additive', cull: 'maliang_no_cull',   depth: 'maliang_depth_ro', baseDefs: ['MALIANG_PLEXUS_ASTRAL'] },
+  form_mandala:     { vs: 'VS_maliang_form',             ps: 'PS_maliang_form',             blend: 'maliang_rt_additive', cull: 'maliang_no_cull',   depth: 'maliang_depth_ro', baseDefs: ['MALIANG_FORM_KALEIDO'] },
+  blackhole_stream: { vs: 'VS_maliang_blackhole_stream', ps: 'PS_maliang_blackhole_stream', blend: 'maliang_rt_additive', cull: 'maliang_no_cull',   depth: 'maliang_depth_ro', baseDefs: [] },
+  vortex_batch:     { vs: 'VS_maliang_vortex',           ps: 'PS_maliang_vortex',           blend: 'maliang_rt_additive', cull: 'maliang_no_cull',   depth: 'maliang_depth_ro', baseDefs: ['MALIANG_VORTEX_BATCH', 'MALIANG_VORTEX_TAIJI'] },
+  particles_calm:   { vs: 'VS_maliang_billboard',        ps: 'PS_maliang_sprite',           blend: 'maliang_rt_additive', cull: 'maliang_no_cull',   depth: 'maliang_depth_ro', baseDefs: ['MALIANG_RISE_H 32.0f', 'MALIANG_RISE_SPD 0.19f'] },
+  mist_radial:      { vs: 'VS_maliang_billboard',        ps: 'PS_maliang_vol_puff',         blend: 'maliang_rt_alpha',    cull: 'maliang_no_cull',   depth: 'maliang_depth_ro', baseDefs: ['MALIANG_MIST_EXPAND', 'MALIANG_RADIAL_EXPAND', 'MALIANG_MIST_RADIAL_BOOST'] },
+  silk_pbr:         { vs: 'VS_maliang_standard',         ps: 'PS_maliang_pbr',              blend: 'maliang_rt_opaque',   cull: 'maliang_back_cull', depth: 'maliang_depth_rw', baseDefs: [] }
+};
 
 function showToast(msg) {
   const el = document.getElementById('toast');
@@ -887,7 +983,7 @@ document.querySelectorAll('.ctrl[data-key]').forEach(el => {
   sliders[key] = { inp, valEl, lblEl, labelZh, labelEn, step };
   inp.addEventListener('input', () => {
     cfg[key] = parseFloat(inp.value);
-    valEl.textContent = cfg[key].toFixed(step >= 1 ? 0 : 2);
+    valEl.textContent = cfg[key].toFixed(step < 0.01 ? 3 : (step >= 1 ? 0 : 2));
     updateCurveAndCode();
   });
 });
@@ -916,6 +1012,25 @@ document.getElementById('targetEngine').addEventListener('change', e => {
   targetEngine = e.target.value;
   document.getElementById('engBadge').textContent = targetEngine;
   document.getElementById('platformPreview').textContent = generatePlatformFxh();
+});
+
+document.querySelectorAll('#exportModeTabs .tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#exportModeTabs .tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    exportMode = btn.dataset.expmode;
+    document.getElementById('localOverrideControls').style.display = (exportMode === 'local') ? 'block' : 'none';
+    document.getElementById('exportHint').innerHTML = t(exportMode === 'local' ? 'hintExportLocal' : 'hintExport');
+    updateCurveAndCode();
+  });
+});
+document.getElementById('localEffectName').addEventListener('input', e => {
+  localEffectName = (e.target.value || 'my_custom_vfx').replace(/[^A-Za-z0-9_]/g, '_') || 'my_custom_vfx';
+  updateCurveAndCode();
+});
+document.getElementById('localBaseTemplate').addEventListener('change', e => {
+  localBaseTemplate = e.target.value;
+  updateCurveAndCode();
 });
 
 const styleGrid = document.getElementById('styleGrid');
@@ -964,7 +1079,7 @@ PRESETS.forEach((p, idx) => {
 
 function applyLanguage() {
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-  document.title = lang === 'en' ? 'MaLiang Studio v8.0 · Shader Configurator (CK3 / Vic3 / EU5)' : '马良工坊 · MaLiang Studio v8.0 (CK3 / Vic3 / EU5)';
+  document.title = lang === 'en' ? 'MaLiang Studio v8.5 · Shader Configurator (CK3 / Vic3 / EU5)' : '马良工坊 · MaLiang Studio v8.5 (CK3 / Vic3 / EU5)';
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const k = el.getAttribute('data-i18n');
     const txt = t(k);
@@ -991,12 +1106,18 @@ document.getElementById('btnLang').addEventListener('click', () => {
 function syncUI() {
   for (const k in sliders) {
     sliders[k].inp.value = cfg[k];
-    sliders[k].valEl.textContent = Number(cfg[k]).toFixed(sliders[k].step >= 1 ? 0 : 2);
+    sliders[k].valEl.textContent = Number(cfg[k]).toFixed(sliders[k].step < 0.01 ? 3 : (sliders[k].step >= 1 ? 0 : 2));
   }
   shapeSel.value = String(cfg.ML_CFG_VORTEX_SHAPE_MODE);
   mapFastSel.value = String(cfg.ML_CFG_VANILLA_MAP_FAST_PBR);
   primSel.value = String(cfg.ML_CFG_PRIMITIVE_MODE);
   updateCurveAndCode();
+}
+
+function evalBezier1D(u, p1, p2) {
+  const s = Math.max(0, Math.min(1, u));
+  const is = 1 - s;
+  return 3 * is * is * s * p1 + 3 * is * s * s * p2 + s * s * s;
 }
 
 function smoothstep(e0, e1, x) {
@@ -1019,11 +1140,15 @@ function generateFxh() {
   const lines = ['Code', '[[', `\t#define ML_CFG_VANILLA_MAP_FAST_PBR ${parseInt(cfg.ML_CFG_VANILLA_MAP_FAST_PBR, 10)}`, ''];
   for (const k of Object.keys(DEFAULTS)) {
     if (k === 'ML_CFG_VANILLA_MAP_FAST_PBR') continue;
-    if (k === 'ML_CFG_VORTEX_SHAPE_MODE' || k === 'ML_CFG_PRIMITIVE_MODE') {
-      lines.push(`\tstatic const int   ${k.padEnd(28)} = ${parseInt(cfg[k], 10)};`);
-    } else {
-      lines.push(`\tstatic const float ${k.padEnd(28)} = ${Number(cfg[k]).toFixed(2)}f;`);
-    }
+    const ov = k.replace('ML_CFG_', 'ML_OV_');
+    const isInt = (k === 'ML_CFG_VORTEX_SHAPE_MODE' || k === 'ML_CFG_PRIMITIVE_MODE');
+    const typ = isInt ? 'int  ' : 'float';
+    const valStr = isInt ? `${parseInt(cfg[k], 10)}` : `${Number(cfg[k]).toFixed(k === 'ML_CFG_TWIST_RATE' ? 3 : 2)}f`;
+    lines.push(`\t#ifdef ${ov}`);
+    lines.push(`\t\tstatic const ${typ} ${k.padEnd(28)} = ${ov};`);
+    lines.push(`\t#else`);
+    lines.push(`\t\tstatic const ${typ} ${k.padEnd(28)} = ${valStr};`);
+    lines.push(`\t#endif`);
   }
   lines.push('');
   lines.push('\tfloat MaliangEvalSizeCurve( float Life, float SStart, float SPeak, float SEnd )');
@@ -1041,6 +1166,53 @@ function generateFxh() {
   lines.push('\t}');
   lines.push(']]');
   return lines.join('\n') + '\n';
+}
+
+function getLocalOverrides() {
+  const ovs = [];
+  for (const k of Object.keys(DEFAULTS)) {
+    if (k === 'ML_CFG_VANILLA_MAP_FAST_PBR') continue;
+    const isInt = (k === 'ML_CFG_VORTEX_SHAPE_MODE' || k === 'ML_CFG_PRIMITIVE_MODE');
+    const cur = isInt ? parseInt(cfg[k], 10) : Number(cfg[k]);
+    const def = isInt ? parseInt(DEFAULTS[k], 10) : Number(DEFAULTS[k]);
+    if (Math.abs(cur - def) > 1e-5) {
+      const ov = k.replace('ML_CFG_', 'ML_OV_');
+      const v = isInt ? `${cur}` : `${cur.toFixed(k === 'ML_CFG_TWIST_RATE' ? 3 : 2)}f`;
+      ovs.push(`${ov} ${v}`);
+    }
+  }
+  return ovs;
+}
+
+function generateLocalOverrideShader() {
+  const tpl = LOCAL_TEMPLATES[localBaseTemplate] || LOCAL_TEMPLATES.getcolor_3d;
+  const ovs = getLocalOverrides();
+  const defs = [...tpl.baseDefs, ...ovs];
+  const defLine = defs.length ? `\tDefines = { ${defs.map(d => `"${d}"`).join(' ')} }\n` : '';
+  return `Includes = {
+\t"maliang/maliang_platform.fxh"
+\t"maliang/maliang_user_config.fxh"
+\t"maliang/maliang_math.fxh"
+\t"maliang/maliang_states.fxh"
+\t"maliang/maliang_optics.fxh"
+\t"maliang/maliang_dynamics.fxh"
+\t"maliang/maliang_materials.fxh"
+\t"maliang/maliang_physics.fxh"
+\t"maliang/maliang_particles.fxh"
+\t"maliang/maliang_plexus.fxh"
+\t"maliang/maliang_form.fxh"
+\t"maliang/maliang_vfx_special.fxh"
+}
+
+Effect ${localEffectName}
+{
+\tVertexShader = "${tpl.vs}"
+\tPixelShader = "${tpl.ps}"
+\tBlendState = "${tpl.blend}"
+\tRasterizerState = "${tpl.cull}"
+\tDepthStencilState = "${tpl.depth}"
+${defLine}}
+`;
 }
 
 function generatePlatformFxh() {
@@ -1172,6 +1344,19 @@ VertexStruct LightDirT
 
   return `Includes = {
 ${incLines.join('\n')}
+}
+
+VertexShader =
+{
+	TextureSampler DiffuseMap
+	{
+		Index = 0
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
 }
 
 PixelShader =
@@ -1427,24 +1612,30 @@ ${shadowProjAssign}\t\t\t\tOut.InstanceIndex = In.InstanceIndex;
 
 function updateCurveAndCode() {
   const svg = document.getElementById('curveSvg');
-  const ptsSize = [], ptsAlpha = [];
+  const ptsSize = [], ptsAlpha = [], ptsBez = [];
   for (let i = 0; i <= 50; i++) {
     const u = i / 50;
     const x = 10 + u * 260;
     const yS = 58 - Math.min(1.0, evalSizeCurve(u) / 2.2) * 48;
     const yA = 58 - evalAlphaCurve(u) * 48;
+    const yB = 58 - Math.max(0, Math.min(1, evalBezier1D(u, cfg.ML_CFG_BEZIER_P1, cfg.ML_CFG_BEZIER_P2))) * 48;
     ptsSize.push(`${x.toFixed(1)},${yS.toFixed(1)}`);
     ptsAlpha.push(`${x.toFixed(1)},${yA.toFixed(1)}`);
+    ptsBez.push(`${x.toFixed(1)},${yB.toFixed(1)}`);
   }
   svg.innerHTML = `
     <line x1="10" y1="58" x2="270" y2="58" stroke="#252f42" stroke-width="1"/>
     <line x1="10" y1="10" x2="270" y2="10" stroke="#1d2433" stroke-dasharray="3 3"/>
     <polyline fill="none" stroke="#e5b964" stroke-width="2" points="${ptsSize.join(' ')}"/>
     <polyline fill="none" stroke="#4ecdc4" stroke-width="2" points="${ptsAlpha.join(' ')}"/>
+    <polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="4 2" points="${ptsBez.join(' ')}"/>
     <text x="14" y="16" fill="#e5b964" font-size="9">${t('curveSize')}</text>
-    <text x="82" y="16" fill="#4ecdc4" font-size="9">${t('curveAlpha')}</text>
+    <text x="64" y="16" fill="#4ecdc4" font-size="9">${t('curveAlpha')}</text>
+    <text x="116" y="16" fill="#a78bfa" font-size="9">${t('curveBezier')}</text>
   `;
-  document.getElementById('codePreview').textContent = generateFxh();
+  const ovs = getLocalOverrides();
+  document.getElementById('overrideBadge').textContent = ovs.length ? t('overrideCount', { n: ovs.length }) : '';
+  document.getElementById('codePreview').textContent = (exportMode === 'local') ? generateLocalOverrideShader() : generateFxh();
   document.getElementById('platformPreview').textContent = generatePlatformFxh();
 }
 
@@ -1501,6 +1692,17 @@ document.getElementById('btnCopyPlatform').addEventListener('click', async () =>
 });
 document.getElementById('btnSave').addEventListener('click', () => {
   saveTextFile('maliang_user_config.fxh', generateFxh(), t('toastSaveOk'));
+});
+document.getElementById('btnCopyLocal').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(generateLocalOverrideShader());
+    showToast(t('toastLocalCopyOk', { n: getLocalOverrides().length }));
+  } catch {
+    showToast(t('toastCopyFail'));
+  }
+});
+document.getElementById('btnSaveLocal').addEventListener('click', () => {
+  saveTextFile(`${localEffectName}.shader`, generateLocalOverrideShader(), t('toastLocalSaveOk', { name: localEffectName }));
 });
 const doExportPlat = () => saveTextFile('maliang_platform.fxh', generatePlatformFxh(), t('toastPlatSaveOk', { eng: targetEngine }));
 document.getElementById('btnSavePlatform').addEventListener('click', doExportPlat);
@@ -1917,6 +2119,47 @@ function renderFrame(ts) {
         alpha: fade * (isSmoke ? 0.42 : 0.88) * cfg.ML_CFG_GLOBAL_OPACITY * Math.min(1.5, cfg.ML_CFG_FLAME_INTENSITY),
         subKind: isSpark ? 4 : 2, col, vAng: -Math.PI * 0.5 + cfg.ML_CFG_PHYS_WIND_X * 0.02, vLen: 90, spinAng: T * 2 + p.hx * 6, twinkle: 1
       });
+    }
+  } else if (previewMode === 'getcolor_93') {
+    const p1 = cfg.ML_CFG_BEZIER_P1, p2 = cfg.ML_CFG_BEZIER_P2;
+    const dStep = cfg.ML_CFG_DELAY_STEP;
+    const twRate = cfg.ML_CFG_TWIST_RATE;
+    const depth = cfg.ML_CFG_GETCOLOR_DEPTH;
+    const scat = cfg.ML_CFG_GETCOLOR_SCATTER;
+    const modeP = cfg.ML_CFG_PRIMITIVE_MODE === 0 ? 2 : cfg.ML_CFG_PRIMITIVE_MODE;
+    for (let ix = 0; ix < 15; ix++) {
+      for (let iy = 0; iy < 15; iy++) {
+        const u = ix / 14, v = iy / 14;
+        const cx = (u - 0.5) * 2, cy = (v - 0.5) * 2;
+        const r = Math.hypot(cx, cy);
+        const ang = Math.atan2(cy, cx);
+        const ringMask = Math.exp(-Math.pow((r - 0.72) * 5.2, 2)) + 0.85 * Math.exp(-Math.pow((r - 0.34) * 5.5, 2)) * (0.5 + 0.5 * Math.cos(ang * 4));
+        const glyphMask = (Math.abs(cx) < 0.14 && Math.abs(cy) < 0.65) || (Math.abs(cy) < 0.14 && Math.abs(cx) < 0.65) ? 0.92 : 0;
+        const lum = Math.min(1, Math.max(ringMask, glyphMask));
+        if (lum < 0.24) continue;
+        const delayId = u * 0.65 + v * 0.35;
+        const ph = frac(T * 0.28 * cfg.ML_CFG_GLOBAL_SPEED - delayId * dStep);
+        const wave = Math.max(0, Math.min(1, evalBezier1D(Math.min(1, ph * 2.35), p1, p2) * (1 - evalBezier1D(Math.max(0, (ph - 0.56) * 2.28), p1, p2))));
+        const id = ix * 17 + iy;
+        const hx = seeded(id, 1) - 0.5, hy = seeded(id, 2) - 0.5, hz = seeded(id, 3) - 0.5;
+        let px = (u - 0.5) * 104 + hx * scat * wave;
+        let py = 122 + (0.5 - v) * 104 + hy * scat * wave;
+        let pz = 30 + (lum - 0.35) * depth + hz * scat * wave;
+        const twAng = (py - 114) * twRate * (0.35 + 0.65 * wave) + T * 0.38 * cfg.ML_CFG_GLOBAL_SPEED;
+        const cTw = Math.cos(twAng), sTw = Math.sin(twAng);
+        const tx = px * cTw - pz * sTw, tz = px * sTw + pz * cTw;
+        px = tx; pz = tz;
+        const defl = shieldDeflect(px, py, pz);
+        px = defl[0]; py = defl[1]; pz = defl[2];
+        const pr = proj(px, py, pz);
+        const col = getPaletteColor(previewPalette, Math.floor((u + v) * 4), lum, 1);
+        drawList.push({
+          z: pr.sz, type: 'plexus_node', sx: pr.sx, sy: pr.sy,
+          sr: (1.5 + 1.45 * lum) * (1 + 0.18 * wave) * scale * cfg.ML_CFG_GLOBAL_SCALE,
+          primMode: modeP, col, alpha: Math.min(1, lum * (1 - 0.22 * wave) * cfg.ML_CFG_GLOBAL_OPACITY),
+          spinAng: T * (1.1 + seeded(id, 4)) * cfg.ML_CFG_GLOBAL_SPIN + id
+        });
+      }
     }
   } else {
     const dirSign = (previewPalette === 'astral') ? -1 : 1;

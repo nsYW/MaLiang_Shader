@@ -1016,3 +1016,32 @@ Effect maliang_vfx_blackhole_stream
 	RasterizerState = "maliang_no_cull"
 	DepthStencilState = "maliang_depth_ro"
 }
+
+Effect maliang_vfx_getcolor_3d
+{
+	VertexShader = "VS_maliang_getcolor"
+	PixelShader = "PS_maliang_getcolor"
+	BlendState = "maliang_rt_alpha"
+	RasterizerState = "maliang_no_cull"
+	DepthStencilState = "maliang_depth_ro"
+}
+
+Effect maliang_vfx_pbr3d_slicer
+{
+	VertexShader = "VS_maliang_mesh_anim"
+	PixelShader = "PS_maliang_vfx_3d"
+	BlendState = "maliang_rt_opaque"
+	RasterizerState = "maliang_no_cull"
+	DepthStencilState = "maliang_depth_rw"
+	Defines = { "MALIANG_SLICER_POP" "MALIANG_TWIST_DEFORM" "MALIANG_UV1_EMBED" }
+}
+
+Effect maliang_vfx_pbr3d_bezier
+{
+	VertexShader = "VS_maliang_mesh_anim"
+	PixelShader = "PS_maliang_vfx_3d"
+	BlendState = "maliang_rt_opaque"
+	RasterizerState = "maliang_back_cull"
+	DepthStencilState = "maliang_depth_rw"
+	Defines = { "MALIANG_BEZIER_PATH" "MALIANG_UV1_EMBED" }
+}

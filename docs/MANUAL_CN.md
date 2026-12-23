@@ -129,6 +129,22 @@ return MaliangPackOutput( float4( PremulRGB, OutAlpha ), float4( 1.0f, 1.0f, 1.0
 ```
 原理：在 `ONE / INV_SRC_ALPHA` 混合下，`OutAlpha → 0` 时退化为纯加法发光（火焰），`OutAlpha > 0` 且 `PremulRGB` 偏暗时退化为标准遮蔽 Alpha 混合（炭黑浓烟）。
 
+**配方 D：单特效局部参数覆写 (`ML_OV_*`) 与 AviUtl 93 基元组合（零运行时开销）**
+- `maliang_user_config.fxh` 中全部 107 项数值参数均按 `ML_CFG_* ↔ ML_OV_*` 规则支持单特效编译期覆写。未声明时继承全局，声明后仅影响当前 `Effect`：
+```hlsl
+Effect my_custom_getcolor_emblem
+{
+	VertexShader = "VS_maliang_getcolor"
+	PixelShader = "PS_maliang_getcolor"
+	BlendState = "maliang_rt_alpha"
+	RasterizerState = "maliang_no_cull"
+	DepthStencilState = "maliang_depth_ro"
+	Defines = { "ML_OV_GLOBAL_SPEED 1.35f" "ML_OV_BEZIER_P1 0.10f" "ML_OV_BEZIER_P2 0.95f" "ML_OV_DELAY_STEP 0.24f" "ML_OV_GETCOLOR_DEPTH 24.0f" "ML_OV_TWIST_RATE 0.032f" }
+}
+```
+- 也可在马良工坊右侧导出栏切换至 **「单特效局部覆写 (ML_OV_*)」**，自动比对全局默认值并仅输出变动项，直接复制或导出独立 `.shader`。
+- 内置 3 个 AviUtl 93 风格开箱即用基元 Effect：`maliang_vfx_getcolor_3d`（VS `PdxTex2DLod0` 图色采样驱动 3D 实体粒子浮雕与聚散）、`maliang_vfx_pbr3d_bezier`（3 次贝塞尔缓动 + 3D 空间贝塞尔巡航轨迹）、`maliang_vfx_pbr3d_slicer`（`MultiSlicer_P` 级联切片弹出 + 轴向 `Twist` 扭转）。
+
 ---
 
 ## 5. 自定义网格顶点属性打包协议
@@ -155,7 +171,7 @@ return MaliangPackOutput( float4( PremulRGB, OutAlpha ), float4( 1.0f, 1.0f, 1.0
    - **三角面（Facets）**：每个候选三角形的 3 个顶点各自把自身锚点放 `Position`，另外两个顶点的相对方向分别放 `Normal` / `Tangent`，相对距离分别放 `UV1.x` / `UV1.y`，重心坐标放 `UV0.xy`（`(0,0)` / `(1,0)` / `(0,1)`）。
 
 4. **CK3 肖像坐标系约定（换骨骼 / 非人形模型必读）**
-   - CK3 成年人形肖像单位为厘米（cm），脚底约 `Y ≈ 0`，地面碰撞默认 `FloorY = 7 cm`，躯干中心约 `Y ≈ 105–126 cm`，头部中心约 `(0, 156, -2)`（挂在 `head` 骨骼的头空间特效自动减 `156`），右手掌心偏移 `(-7.0, 3.6, 0.15)`、指尖 `(-2.35, 0, 0)`。
+   - CK3 成年人形肖像单位为厘米（cm），脚底约 `Y ≈ 0`，地面碰撞默认 `FloorY = 7 cm`，躯干中心约 `Y ≈ 105–126 cm`，头部中心约 `(0, 156, -2)`（挂在 `head` 骨骼的头空间特效自动减 `156`）；手部/指尖特效推荐绑在远节指尖骨骼 `bn_r_fi_index3`，`MaliangHandFrame` 沿骨骼实测指尖方向 `(-2.50, 0.20, 0)` 与姿态自适应下移 `DownDrop` 自动贴合垂臂与抬手掐诀姿势。
    - 若用于矮人、巨兽或非 CK3 比例角色，仅需调整 `maliang_math.fxh`（`MaliangPortraitBodySDF` / `MaliangHandFrame`）与 `maliang_physics.fxh`（`FloorY` / `ShieldC`）中的常量。
 
 ---

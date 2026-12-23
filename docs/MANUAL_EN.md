@@ -129,6 +129,22 @@ return MaliangPackOutput( float4( PremulRGB, OutAlpha ), float4( 1.0f, 1.0f, 1.0
 ```
 Under `ONE / INV_SRC_ALPHA`, pixels with `OutAlpha → 0` add pure emissive light (fire), while pixels with `OutAlpha > 0` and dark `PremulRGB` smoothly occlude the background (charcoal smoke) in one draw call.
 
+**Recipe D — Per-Effect Local Overrides (`ML_OV_*`) & AviUtl 93 Math Primitives (Zero Runtime Cost)**
+- All 107 numeric parameters in `maliang_user_config.fxh` support compile-time per-effect overrides via `ML_CFG_* ↔ ML_OV_*`. Unspecified parameters inherit the global config; overridden ones affect ONLY that `Effect`:
+```hlsl
+Effect my_custom_getcolor_emblem
+{
+	VertexShader = "VS_maliang_getcolor"
+	PixelShader = "PS_maliang_getcolor"
+	BlendState = "maliang_rt_alpha"
+	RasterizerState = "maliang_no_cull"
+	DepthStencilState = "maliang_depth_ro"
+	Defines = { "ML_OV_GLOBAL_SPEED 1.35f" "ML_OV_BEZIER_P1 0.10f" "ML_OV_BEZIER_P2 0.95f" "ML_OV_DELAY_STEP 0.24f" "ML_OV_GETCOLOR_DEPTH 24.0f" "ML_OV_TWIST_RATE 0.032f" }
+}
+```
+- In MaLiang Studio's export panel, switch to **Per-Effect Override (`ML_OV_*`)** to auto-diff modified sliders against defaults and export standalone `.shader` blocks.
+- Three ready-to-use AviUtl 93-inspired Effects ship out of the box: `maliang_vfx_getcolor_3d` (VS `PdxTex2DLod0` image-driven 3D solid particle relief + staggered Bezier wave), `maliang_vfx_pbr3d_bezier` (cubic-Bezier 3D spline trajectories with analytic tangent banking), and `maliang_vfx_pbr3d_slicer` (`MultiSlicer_P` staggered slice pop + axial `Twist` deformation).
+
 ---
 
 ## 5. Custom Mesh Vertex Packing Contract
@@ -153,7 +169,7 @@ Under `ONE / INV_SRC_ALPHA`, pixels with `OutAlpha → 0` add pure emissive ligh
    - **Facets**: 3-vertex triangle; each corner stores its own anchor in `Position`, unit vectors to the other two anchors in `Normal` and `Tangent`, distances in `UV1.xy`, and barycentric coordinates `(0,0)` / `(1,0)` / `(0,1)` in `UV0.xy`.
 
 4. **Portrait Coordinate Space Notes**
-   - Default SDF and hand-anchor constants assume CK3 adult portrait scale in centimeters (`FloorY = 7 cm`, torso `Y ≈ 74–136 cm`, head `(0, 156, -2)`, right-hand palm `(-7.0, 3.6, 0.15)`, fingertip `(-2.35, 0, 0)`). Adjust those constants in `maliang_math.fxh` and `maliang_physics.fxh` for non-human or differently scaled rigs.
+   - Default SDF and hand-anchor constants assume CK3 adult portrait scale in centimeters (`FloorY = 7 cm`, torso `Y ≈ 74–136 cm`, head `(0, 156, -2)`). Bind hand/fingertip VFX to `bn_r_fi_index3`; `MaliangHandFrame` projects `(-2.50, 0.20, 0)` along the live finger tip vector with pose-adaptive `DownDrop` so effects sit squarely on the fingertips in both idle arms-down and raised mudra poses. Adjust constants in `maliang_math.fxh` and `maliang_physics.fxh` for non-human rigs.
 
 ---
 

@@ -193,6 +193,55 @@ Code
 		float3 Mid = lerp( C0, C1, smoothstep( 0.0f, 0.48f, u ) );
 		return lerp( Mid, C2, smoothstep( 0.45f, 1.0f, u ) );
 	}
+
+	float MaliangCubicBezier1D( float t, float P1, float P2 )
+	{
+		float u = saturate( t );
+		float iu = 1.0f - u;
+		float iu2 = iu * iu;
+		float u2 = u * u;
+		return 3.0f * iu2 * u * P1 + 3.0f * iu * u2 * P2 + u2 * u;
+	}
+
+	float3 MaliangCubicBezier3D( float t, float3 P0, float3 P1, float3 P2, float3 P3 )
+	{
+		float u = saturate( t );
+		float iu = 1.0f - u;
+		float iu2 = iu * iu;
+		float u2 = u * u;
+		return P0 * ( iu2 * iu ) + P1 * ( 3.0f * iu2 * u ) + P2 * ( 3.0f * iu * u2 ) + P3 * ( u2 * u );
+	}
+
+	float3 MaliangCubicBezier3DTangent( float t, float3 P0, float3 P1, float3 P2, float3 P3 )
+	{
+		float u = saturate( t );
+		float iu = 1.0f - u;
+		return ( P1 - P0 ) * ( 3.0f * iu * iu ) + ( P2 - P1 ) * ( 6.0f * iu * u ) + ( P3 - P2 ) * ( 3.0f * u * u );
+	}
+
+	float MaliangStaggerEase( float T, float CycleRate, float IdNorm, float DelayStep, float P1, float P2 )
+	{
+		float Ph = frac( T * CycleRate - IdNorm * DelayStep );
+		float Up = MaliangCubicBezier1D( saturate( Ph * 2.35f ), P1, P2 );
+		float Dn = MaliangCubicBezier1D( saturate( ( Ph - 0.56f ) * 2.28f ), P1, P2 );
+		return saturate( Up * ( 1.0f - Dn ) );
+	}
+
+	float3 MaliangTwistDeform( float3 P, float CenterY, float TwistRate, float Phase )
+	{
+		float Ang = ( P.y - CenterY ) * TwistRate + Phase;
+		float Sa, Ca;
+		sincos( Ang, Sa, Ca );
+		return MaliangRotY( P, Ca, Sa );
+	}
+
+	float3 MaliangTwistNormal( float3 N, float y, float CenterY, float TwistRate, float Phase )
+	{
+		float Ang = ( y - CenterY ) * TwistRate + Phase;
+		float Sa, Ca;
+		sincos( Ang, Sa, Ca );
+		return MaliangRotY( N, Ca, Sa );
+	}
 ]]
 
 PixelShader =
