@@ -286,16 +286,12 @@ def cmd_list(args: argparse.Namespace) -> int:
         return 0
 
     if what == "presets":
-        pdir = repo_root() / "presets"
-        if not pdir.exists():
-            print("No presets/ directory found.")
+        eff_dir = repo_root() / "presets" / "effects"
+        if not eff_dir.exists():
+            print("No presets/effects/ directory found.")
             return 0
-        cfgs = sorted((pdir / "configs").glob("*.fxh")) if (pdir / "configs").exists() else []
-        effs = sorted((pdir / "effects").glob("*.shader")) if (pdir / "effects").exists() else []
-        print(f"Global config presets ({len(cfgs)}):")
-        for p in cfgs:
-            print(f"  {p.stem:28s} {p.relative_to(repo_root())}")
-        print(f"\nPer-effect local override presets ({len(effs)}):")
+        effs = sorted(eff_dir.glob("*.shader"))
+        print(f"Per-effect local override presets ({len(effs)}):")
         for p in effs:
             en = list(parse_effects(p).keys())
             print(f"  {p.stem:32s} effects={', '.join(en)}")
@@ -372,36 +368,13 @@ def cmd_config(args: argparse.Namespace) -> int:
     knobs = parse_knobs(cfg_path)
     knob_map = {k["name"]: k for k in knobs}
 
-    default_preset = repo_root() / "presets" / "configs" / "balanced_default.fxh"
-
-    if args.diff:
-        if not default_preset.exists():
-            raise SystemExit(f"Error: baseline preset not found at {default_preset}")
-        base_knobs = {k["name"]: k for k in parse_knobs(default_preset)}
-        diffs = []
-        for k in knobs:
-            bk = base_knobs.get(k["name"])
-            if bk and abs(k["num"] - bk["num"]) > 1e-6:
-                diffs.append((k["short"], bk["default"], k["default"]))
-        if not diffs:
-            print("Config matches balanced_default (0 modified knobs).")
-        else:
-            print(f"Modified knobs vs balanced_default ({len(diffs)}):")
-            for short, old_v, new_v in diffs:
-                print(f"  {short:28s} {old_v:8s} -> {new_v}")
+    if args.show:
+        grp = (args.group or "").upper()
+        shown = [k for k in knobs if not grp or k["short"].startswith(grp)]
+        print(f"Current values in {cfg_path} ({len(shown)}/{len(knobs)}):")
+        for k in shown:
+            print(f"  {k['short']:28s} = {k['default']}")
         return 0
-
-    src_text = cur_text
-    if args.reset:
-        if not default_preset.exists():
-            raise SystemExit(f"Error: baseline preset not found at {default_preset}")
-        src_text = default_preset.read_text(encoding="utf-8")
-    elif args.preset:
-        p = repo_root() / "presets" / "configs" / f"{args.preset}.fxh"
-        if not p.exists():
-            avail = [x.stem for x in (repo_root() / "presets" / "configs").glob("*.fxh")]
-            raise SystemExit(f"Error: config preset '{args.preset}' not found. Available: {', '.join(avail)}")
-        src_text = p.read_text(encoding="utf-8")
 
     updates = {}
     for k, v in parse_kv_pairs(args.set):
@@ -409,14 +382,14 @@ def cmd_config(args: argparse.Namespace) -> int:
         fval = format_hlsl_val(v, kb["type"], kb["default"])
         updates[kb["name"]] = (kb["kind"], fval)
 
-    if not args.reset and not args.preset and not updates:
-        raise SystemExit("Nothing to do. Pass --preset <name>, --set KEY=VAL, --reset, or --diff.")
+    if not updates:
+        raise SystemExit("Nothing to do. Pass --set KEY=VAL or --show [--group PREFIX].")
 
-    final_text = update_config_text(src_text, updates)
+    final_text = update_config_text(cur_text, updates)
     out_p = Path(args.output) if args.output else cfg_path
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(final_text, encoding="utf-8", newline="\n")
-    print(f"Updated {out_p} (preset={args.preset or ('reset' if args.reset else 'in-place')}, overrides={len(updates)})")
+    print(f"Updated {out_p} ({len(updates)} knob(s) changed)")
     return 0
 
 
@@ -444,11 +417,6 @@ def cmd_install(args: argparse.Namespace) -> int:
     for fxh in sorted((src_fx / "maliang").glob("*.fxh")):
         if fxh.name == "maliang_platform.fxh":
             plan.append((plat_src, dst_ml / "maliang_platform.fxh"))
-        elif fxh.name == "maliang_user_config.fxh" and args.preset:
-            p = root / "presets" / "configs" / f"{args.preset}.fxh"
-            if not p.exists():
-                raise SystemExit(f"Error: config preset '{args.preset}' not found.")
-            plan.append((p, dst_ml / "maliang_user_config.fxh"))
         else:
             plan.append((fxh, dst_ml / fxh.name))
 
@@ -494,7 +462,6 @@ def cmd_audit(args: argparse.Namespace) -> int:
     preset_files: list[Path] = []
     pdir = Path(args.presets_dir) if args.presets_dir else (repo_root() / "presets")
     if pdir.exists():
-        preset_files.extend(sorted((pdir / "configs").glob("*.fxh")) if (pdir / "configs").exists() else [])
         preset_files.extend(sorted((pdir / "effects").glob("*.shader")) if (pdir / "effects").exists() else [])
 
     # 1. Zero-comment + SPIR-V/GLSL static UB audit
@@ -612,11 +579,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_new.add_argument("-o", "--output", help="Write .shader to file instead of stdout")
     p_new.set_defaults(func=cmd_new)
 
-    p_cfg = sub.add_parser("config", help="Apply global presets, update knobs, or diff maliang_user_config.fxh.")
-    p_cfg.add_argument("--preset", help="Global preset name under presets/configs/ (e.g. xianqin_imperial)")
+    p_cfg = sub.add_parser("config", help="Inspect or update global knobs in maliang_user_config.fxh.")
+    p_cfg.add_argument("--show", action="store_true", help="Print current live knob values")
+    p_cfg.add_argument("--group", "-g", help="Knob prefix filter for --show (e.g. BLOOM, SILK)")
     p_cfg.add_argument("--set", action="append", default=[], help="Update knob KEY=VALUE (e.g. BLOOM_CHROMA_GATE=0.88)")
-    p_cfg.add_argument("--reset", action="store_true", help="Reset to presets/configs/balanced_default.fxh")
-    p_cfg.add_argument("--diff", action="store_true", help="Show knobs differing from balanced_default.fxh")
     p_cfg.add_argument("-o", "--output", help="Write to alternate path instead of in-place maliang_user_config.fxh")
     p_cfg.set_defaults(func=cmd_config)
 
@@ -624,7 +590,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_inst.add_argument("--mod", required=True, help="Target Paradox mod root directory")
     p_inst.add_argument("--engine", default="ck3", choices=["ck3", "vic3", "eu5"], help="Target Clausewitz/Jomini engine")
     p_inst.add_argument("--with-map", action="store_true", help="Also copy maliang_map.shader (CK3 map models)")
-    p_inst.add_argument("--preset", help="Install with a specific global config preset")
     p_inst.add_argument("--effects", help="Comma-separated effect presets from presets/effects/ (or 'all')")
     p_inst.add_argument("--dry-run", action="store_true", help="Preview copied files without modifying disk")
     p_inst.set_defaults(func=cmd_install)

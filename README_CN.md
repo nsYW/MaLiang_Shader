@@ -60,7 +60,7 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 - **双层参数体系（全局 `ML_CFG_*` + 单特效局部覆写 `ML_OV_*`）**：108 项数值参数全部由 `#ifdef ML_OV_*` 包裹，可在独立 `.shader` 的 `Defines` 中针对单个特效覆写任意参数，编译期折叠、**零运行时分支开销**，互不干扰全局默认值。
 - **AviUtl 93 风格空间动效基元**：内置 `GetColor-V2R`（VS `PdxTex2DLod0` 图色驱动 3D 立体粒子浮雕）、3 次贝塞尔 3D 样条轨迹与级联延迟（`DelayMove`），以及 `MultiSlicer_P` 切片弹出 + 轴向 `Twist` 扭转。
 - **编译器双门禁实测**：DX11 `fxc.exe /O3` **248 / 248 全过**（0 报错、0 注释、108/108 参数全活）；微软 **DXC (`vs_6_0` / `ps_6_0`)** Track A + EU5 + `ML_OV_*` 全过；彻底清零反向 `smoothstep`、负数 `pow(..., 2)`、`atan2(0,0)` 与 `rsqrt`，原生适配 Vulkan SPIR-V 与 `PDX_GLSL`。
-- **纯代码预设库 + 零依赖 CLI（`presets/` + `tools/maliang.py`）**：摒弃失真的网页 2D 假预览，直接提供 4 套全局 `.fxh` 预设、10 套开箱即用的 `ML_OV_*` 单特效 `.shader` 配方，以及纯 Python 3 标准库命令行工具（`list` / `new` / `config` / `install` / `audit`），配合游戏内 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
+- **纯代码特效配方库 + 零依赖 CLI（`presets/effects/` + `tools/maliang.py`）**：摒弃失真的网页 2D 假预览，直接提供 10 套开箱即用的 `ML_OV_*` 单特效 `.shader` 配方，以及纯 Python 3 标准库命令行工具（`list` / `new` / `config` / `install` / `audit`），配合游戏内 `-debug_mode` + `reloadfx all` 所见即所得实时热重载。
 
 ---
 
@@ -83,7 +83,7 @@ Paradox 的肖像与挂件管线天生缺少现代游戏引擎的特效基础设
 
 1. 一行命令为 **CK3 / Vic3 / EU5** 安装 Track A（零原版覆写本体），或手动复制 `gfx/FX/`：
    ```bash
-   python tools/maliang.py install --mod "你的Mod路径" --engine ck3 --preset xianqin_imperial
+   python tools/maliang.py install --mod "你的Mod路径" --engine ck3
    ```
 2. *（可选，仅 CK3）* 根目录 `gfx/FX/` 已默认做到 **零原版覆写**。如需额外启用原版肖像/朝堂（`B1`）、大地图提帧（`B2`）、水体光学（`B3`）或流彩泛光（`B4`），可按需从 `optional_ck3_patches/` 安装到独立子 Mod：
    ```powershell

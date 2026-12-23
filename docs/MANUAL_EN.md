@@ -1,7 +1,7 @@
 # MaLiang Shader v8.5 — Operation & Developer Manual
 
 This manual covers two workflows:
-1. **Players & Artists**: Installation, global presets (`presets/`), zero-dependency CLI (`tools/maliang.py`), Track B toggling, and in-game `reloadfx all` hot-reload.
+1. **Players & Artists**: Installation, per-effect recipes (`presets/effects/`), zero-dependency CLI (`tools/maliang.py`), Track B toggling, and in-game `reloadfx all` hot-reload.
 2. **Mod & Tech-Art Developers**: Composing custom shaders from the 15 `.fxh` primitive modules, mesh vertex attribute packing contracts, and porting across **CK3**, **Victoria 3**, and **Europa Universalis V (DX12 & Vulkan)**.
 
 ---
@@ -49,13 +49,12 @@ python tools/maliang.py list aliases
 python tools/maliang.py list knobs --group FLAME
 python tools/maliang.py list presets
 
-# 2) One-command Track A + engine bridge install (ck3 / vic3 / eu5) with presets
-python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --preset xianqin_imperial --effects fx_sacred_fire_azure,fx_plexus_constellation_tight
+# 2) One-command Track A + engine bridge install (ck3 / vic3 / eu5) with optional effect recipes
+python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --effects fx_sacred_fire_azure,fx_plexus_constellation_tight
 
-# 3) Apply a global config preset, tweak individual knobs, or diff against defaults
-python tools/maliang.py config --preset wuxia_arcane
+# 3) Inspect or tweak individual global knobs in maliang_user_config.fxh
+python tools/maliang.py config --show --group BLOOM
 python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.22
-python tools/maliang.py config --diff
 
 # 4) Compose a zero-comment per-effect local override .shader (ML_OV_*, zero runtime cost, auto Shadow pass)
 python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
@@ -68,7 +67,7 @@ After editing configs or adding a preset `.shader`, open the in-game console (`~
 ```text
 reloadfx all
 ```
-Changes reload in 2–4 seconds with no restart. See [presets/README.md](../presets/README.md) for the full catalog of global configs and per-effect recipes.
+Changes reload in 2–4 seconds with no restart. See [presets/README.md](../presets/README.md) for the full catalog of per-effect recipes.
 
 > **Zero-Comment Rule**: All `.shader` and `.fxh` files must contain zero comments (`//`, `/* */`, or `#` comment lines) to prevent Clausewitz preprocessor edge cases. Files emitted by `maliang.py` enforce this automatically and `maliang.py audit` verifies every file.
 

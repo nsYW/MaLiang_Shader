@@ -1,31 +1,10 @@
-# MaLiang Pure-Code Preset Library · 马良纯代码预设库
+# MaLiang Effect Preset Library · 马良特效配方库
 
-Ready-to-drop, zero-comment `.fxh` global style presets and per-effect `ML_OV_*` local-override `.shader` recipes. Every file is verified by `tools/maliang.py audit`, DX11 FXC (`/O3`), and DXC SM 6.0.
+Ready-to-drop, zero-comment per-effect `ML_OV_*` local-override `.shader` recipes. Every file is verified by `tools/maliang.py audit`, DX11 FXC (`/O3`), and DXC SM 6.0.
 
----
+Drop any `.shader` straight into your mod's `gfx/FX/` folder and assign its `Effect` name in `.asset` / `.mesh` — **zero changes to global `maliang_user_config.fxh` and zero runtime overhead** (resolved at compile time via `ML_OV_*`).
 
-## 1. Global Config Presets (`presets/configs/`)
-
-Copy any file over `gfx/FX/maliang/maliang_user_config.fxh` (or apply via CLI) and run `reloadfx all` in-game:
-
-| Preset | Profile |
-| --- | --- |
-| `balanced_default.fxh` | Canonical v8.5 baseline across all 108 knobs |
-| `xianqin_imperial.fxh` | Enhanced silk sheen/glint, deeper jade SSS & interior parallax, bronze patina, subtle mist (`0.44`), tighter chroma bloom gate (`0.84`) |
-| `wuxia_arcane.fxh` | High-energy VFX: tighter Plexus links (`24 cm`), high-twist vortices, punchier flames, erratic sparks, longer trails, vivid bloom |
-| `low_spec_perf.fxh` | High-FPS profile: Fast-PBR map path enabled, gentler turbulence/opacity, compact bloom radius, no anamorphic streak |
-
-```bash
-python tools/maliang.py config --preset xianqin_imperial
-python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.25
-python tools/maliang.py config --diff
-```
-
----
-
-## 2. Per-Effect Local Override Recipes (`presets/effects/`)
-
-Drop any `.shader` straight into your mod's `gfx/FX/` folder and reference its `Effect` name in `.asset` / `.mesh` — **zero changes to global `maliang_user_config.fxh` and zero runtime overhead** (resolved at compile time via `ML_OV_*`):
+## Per-Effect Recipes (`presets/effects/`)
 
 | File | Effect Name(s) | Base Module | Key Local Overrides |
 | --- | --- | --- | --- |
@@ -40,10 +19,13 @@ Drop any `.shader` straight into your mod's `gfx/FX/` folder and reference its `
 | `fx_silk_gold_brocade.shader` | `fx_silk_gold_brocade` (+`Shadow`) | Dynamic Silk PBR | Amplified Charlie sheen (`1.35`), gold glint (`1.55`), wind wave (`1.25`) |
 | `fx_jade_celadon_glow.shader` | `fx_jade_celadon_glow` (+`Shadow`) | Jade Beer-Lambert PBR | Deep mineral SSS (`1.45`) & interior Snell parallax (`1.38`) |
 
-Compose your own custom local-override `.shader` in one command:
+## Compose Your Own via CLI
 
 ```bash
 python tools/maliang.py new my_mod_jade_flame --from flame \
   --set FLAME_SPEED=1.4 --set FLAME_INTENSITY=1.3 --set BLOOM_SATURATION=2.0 \
   -o gfx/FX/my_mod_jade_flame.shader
+
+python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.20
+python tools/maliang.py config --show --group BLOOM
 ```

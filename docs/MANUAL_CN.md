@@ -1,7 +1,7 @@
 # 马良着色器 · MaLiang Shader v8.5 操作与开发者手册
 
 本文档面向两类读者：
-1. **玩家与美术调参者**：通过纯代码预设库（`presets/`）与零依赖 CLI（`tools/maliang.py`）安装、切换风格配置、启停 Track B 原版覆写，并在游戏内实时热重载。
+1. **玩家与美术调参者**：通过特效配方库（`presets/effects/`）与零依赖 CLI（`tools/maliang.py`）安装、微调参数、启停 Track B 原版覆写，并在游戏内实时热重载。
 2. **Mod 与技术美术开发者**：调用 15 个核心 `.fxh` 基元模块组合新特效/新材质、按顶点属性协议构建自定义网格、跨 CK3 / Vic3 / EU5（含 DX12 与 Vulkan）移植。
 
 ---
@@ -49,13 +49,12 @@ python tools/maliang.py list aliases
 python tools/maliang.py list knobs --group FLAME
 python tools/maliang.py list presets
 
-# 2) 一键安装 Track A + 引擎桥接（ck3 / vic3 / eu5）+ 预设到目标 Mod
-python tools/maliang.py install --mod "你的Mod路径" --engine ck3 --preset xianqin_imperial --effects fx_sacred_fire_azure,fx_plexus_constellation_tight
+# 2) 一键安装 Track A + 引擎桥接（ck3 / vic3 / eu5）+ 可选特效配方到目标 Mod
+python tools/maliang.py install --mod "你的Mod路径" --engine ck3 --effects fx_sacred_fire_azure,fx_plexus_constellation_tight
 
-# 3) 应用全局预设、微调单个全局参数，或查看相对默认值的改动差异
-python tools/maliang.py config --preset wuxia_arcane
+# 3) 查看或微调 maliang_user_config.fxh 中的全局参数
+python tools/maliang.py config --show --group BLOOM
 python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.22
-python tools/maliang.py config --diff
 
 # 4) 生成零注释单特效局部覆写 .shader（ML_OV_* 编译期覆写，零运行时开销，自动附带 Shadow Pass）
 python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
@@ -68,7 +67,7 @@ python tools/maliang.py audit
 ```text
 reloadfx all
 ```
-2–4 秒内所有材质、噪波、光照与特效即刻刷新，无需重启游戏。全部现成全局预设与单特效配方清单见 [presets/README.md](../presets/README.md)。
+2–4 秒内所有材质、噪波、光照与特效即刻刷新，无需重启游戏。全部现成单特效配方清单见 [presets/README.md](../presets/README.md)。
 
 > **重要规范**：所有 `.shader` 与 `.fxh` 文件必须保持 **零注释**（不能出现 `//`、`/* */` 或 `#` 注释行），避免 Clausewitz 宏展开与部分驱动解析异常。`maliang.py` 生成的文件自动满足零注释规范，也可用 `maliang.py audit` 随时校验。
 

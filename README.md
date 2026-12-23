@@ -61,7 +61,7 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 - **AviUtl 93 Motion Primitives**: Built-in `GetColor-V2R` (`VS_maliang_getcolor` sampling `DiffuseMap` at LOD0 for 3D image-driven particle relief), 3D cubic-Bezier spline paths + staggered `DelayMove`, and `MultiSlicer_P` + axial `Twist` deformation.
 - Verified with **FXC (`/O3` SM 5.0)**: `248 / 248` shader permutations passing (`0` errors, `0` comments, `108 / 108` live knobs).
 - Verified with **Microsoft DXC (`vs_6_0` / `ps_6_0`)**: Track A + EU5 + `ML_OV_*` permutations passing cleanly for DX12 & Vulkan; zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt` for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
-- **Pure-Code Preset Library + CLI (`presets/` + `tools/maliang.py`)**: Drop-in global `.fxh` configs, 10 ready-to-use per-effect `ML_OV_*` `.shader` recipes, and a zero-dependency Python 3 CLI (`list`, `new`, `config`, `install`, `audit`) paired with native in-game `reloadfx all` hot-reload — WYSIWYG directly inside the real engine instead of a fake 2D browser preview.
+- **Pure-Code Effect Presets + CLI (`presets/effects/` + `tools/maliang.py`)**: 10 ready-to-drop per-effect `ML_OV_*` `.shader` recipes and a zero-dependency Python 3 CLI (`list`, `new`, `config`, `install`, `audit`) paired with native in-game `reloadfx all` hot-reload — WYSIWYG directly inside the real engine instead of a fake 2D browser preview.
 
 ---
 
@@ -84,7 +84,7 @@ Every dynamic simulation is solved in closed form from vertex attributes + time 
 
 1. Install Track A (`gfx/FX/maliang*`, zero vanilla overrides) for **CK3**, **Victoria 3**, or **EU5** in one command (or copy `gfx/FX/` manually):
    ```bash
-   python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --preset xianqin_imperial
+   python tools/maliang.py install --mod "path/to/your_mod" --engine ck3
    ```
 2. *(Optional, CK3 only)* Core `gfx/FX/` contains **zero vanilla overrides**. If you also want vanilla portrait/court (`B1`), map Fast-PBR (`B2`), water optics (`B3`), or chromatic bloom (`B4`), install any module from `optional_ck3_patches/` into your mod or a separate optional submod:
    ```powershell
