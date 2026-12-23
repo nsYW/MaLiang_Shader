@@ -271,6 +271,20 @@ Code
 		float h = saturate( 0.5f + 0.5f * ( b - a ) / kk );
 		return lerp( b, a, h ) - kk * h * ( 1.0f - h );
 	}
+
+	float MaliangEaseOutBack( float t, float Overshoot )
+	{
+		float x = saturate( t );
+		float c3 = Overshoot + 1.0f;
+		float xm = x - 1.0f;
+		return 1.0f + c3 * ( xm * xm * xm ) + Overshoot * ( xm * xm );
+	}
+
+	float MaliangSpringOsc( float t, float Freq, float Decay )
+	{
+		float x = max( t, 0.0f );
+		return 1.0f - exp( -x * Decay ) * cos( x * Freq );
+	}
 ]]
 
 PixelShader =

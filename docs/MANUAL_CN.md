@@ -10,14 +10,14 @@
 
 ```text
 gfx/FX/                                          # 核心 Track A（100% 零原版覆写，抗游戏更新）
-├── maliang.shader                               # 133 套 PBR / 神经织锦 / 材质变身 / 动力学 / VAT / GPU 特效 Effect
+├── maliang.shader                               # 152 套 PBR / 神经织锦 / POM / 六边形去重复 / DQS / AE&AviUtl 特效 Effect
 ├── maliang_map.shader                           # 6 套跨引擎大地图 Fast-PBR Effect（CK3 默认，Vic3/EU5 见 docs/maliang_map_*.shader）
 ├── maliang_noise_lut.dds                        # 256×256 RGBA8 预烘焙 Curl+FBM 噪波图（9 Mips）
 ├── maliang_optics_lut.dds                       # 256×256 RGBA16F 八波段光学 LUT（9 Mips）
 └── maliang/                                     # 15 个正交零注释核心模块（见第 4 节）
 
 tools/                                           # 零依赖 Python 3 工具链
-├── maliang.py                                   # 统一 CLI：list / new / config / install / patches / audit
+├── maliang.py                                   # 统一 CLI：list / new / config / install / patches / grade / audit / bench / check-mod
 ├── maliang_patcher.py                           # 跨引擎 Track B 实时原版补丁器（CK3 / Vic3 / EU5）
 ├── maliang_mesh_packer.py                       # 通用 .mesh (@@b@) / .glb (glTF 2.0) / .obj 顶点打包与检验器
 ├── maliang_vat_packer.py                        # Taichi / 离线物理序列 VAT (.dds) 烘焙与 QuantTaichi 8+8 位打包器
@@ -57,7 +57,7 @@ python tools/maliang.py patches remove --engine eu5 --modules B1,B3 --mod "你�
 马良采用 **「纯代码预设库 + 零依赖 Python 3 CLI + 引擎内真实热重载」** 工作流：直接以 `gfx/FX/maliang.shader` 与 `maliang_user_config.fxh` 为单一真相源（零参数漂移），在真实引擎光照与噪波下所见即所得调参。
 
 ```bash
-# 1) 浏览所有内置 Effect、简称别名、121 项活跃参数与现成预设
+# 1) 浏览所有内置 Effect、简称别名、138 项活跃参数与现成预设
 python tools/maliang.py list aliases
 python tools/maliang.py list knobs --group GRADE
 python tools/maliang.py list presets
@@ -74,8 +74,10 @@ python tools/maliang.py grade ancient_scroll
 # 4) 生成零注释单特效局部覆写 .shader（ML_OV_* 编译期覆写，零运行时开销，自动附带 Shadow Pass）
 python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
 
-# 5) 一键全量审计（零注释 / 121 项活跃参数 / Effect 与 ML_OV_* 可达性 / SPIR-V 静态检查）
+# 5) 一键全量审计、FXC/DXC 硬件指令槽跑分与目标 Mod `.asset`/`.mesh` 体检
 python tools/maliang.py audit
+python tools/maliang.py bench --engine ck3 --stage ps
+python tools/maliang.py check-mod "你的Mod路径" --engine ck3
 ```
 
 修改配置或新增预设 `.shader` 后，在开启 `-debug_mode` 的游戏中按 `~` 打开控制台输入：
@@ -98,7 +100,8 @@ reloadfx all
 | 服装变体 / 纹章 | `maliang_silk_varied` / `maliang_silk_coa` / `maliang_silk_coa_varied` | 完整兼容原版图案变体与纹章投影（保留 `UV2`） |
 | 玉石 / 青铜 / 鳞甲 | `maliang_jade` / `maliang_bronze_lacquer` / `maliang_mythic_scale` | 各自提供 `_dyn` 与 `Shadow` 变体 |
 | 人物本体 | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_feather_fur` | 皮肤血色 SSS、角膜清漆焦散、Marschner 发丝与羽绒 |
-| 皇家朝堂 | `maliang_court_pbr` / `maliang_court_pbr_selection` | 朝堂器物青铜清漆 PBR + 悬停高亮 + 拾取 ID |
+| 皇家朝堂 & 高级 PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | 朝堂器物 PBR、Heitz 六边形去重复、5 步浮雕 POM、双四元数 DQS 蒙皮、σ轴枯笔水墨描边 |
+| AE / AviUtl 特效 | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | SDF 光剑/雷刃、Tao 环面纽结、Mir 低模分形山脉、Shine 径向丁达尔光、卷轴展开与弹道破碎重聚 |
 | AE Plexus 星网 | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 节点（3D 球/立方/晶石/星核）、距离连线、菲涅尔三角面 |
 | Aux 爆星 & 残影 | `maliang_vfx_aux_bounce_sparks` / `maliang_vfx_trail_bounce` / `maliang_vfx_trail_firefly` | 弹跳触地二次爆星、多段解析回溯残影 |
 | Form & 黑洞 | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | 分形粒沙丝绸、万花筒曼陀罗、多普勒透镜黑洞与潮汐流 |
@@ -114,7 +117,7 @@ reloadfx all
 
 | 文件 | 阶段 | 核心公开函数 / 入口 |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | 共用 | 121 项 `ML_CFG_*` 参数（120 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | 共用 | 138 项 `ML_CFG_*` 参数（137 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | 共用 | `MaliangTime`、`MaliangGetPortraitLightDir/Type`、`MaliangPackOutput`、`MaliangApplyOpacity`、`MaliangColorMaskBlend`、全部 `TextureSampler` 与 `ConstantBuffer(5)` |
 | `maliang_states.fxh` | 状态 | `maliang_no_cull`、`maliang_back_cull`、`maliang_shadow_rs`、`maliang_rt_opaque/alpha/additive/premul`、`maliang_alpha_to_coverage`、`maliang_depth_rw/ro` |
 | `maliang_math.fxh` | 共用 | `MaliangSafeNormalize`、`MaliangSafeAtan2`、`MaliangRotX/Y/Z`、`MaliangHash3`、`MaliangBeltramiCurl3D`、`MaliangCapsuleSDF`、`MaliangPortraitBodySDF`、`MaliangSoftBodyFade`、`MaliangHeadAvoidFade`、`MaliangDecodeQuad`、`MaliangBillboardBasis`、`MaliangHandFrame`、`MaliangToneGuard`、`MaliangPrismRimFast`、`MaliangBoxSDF`、`MaliangSegSDF`、`MaliangColorOverLife`、`MaliangSampleCurlCloud`、`MaliangSampleVolume3D`、`MaliangSharpenA2C` |

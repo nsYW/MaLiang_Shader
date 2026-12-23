@@ -77,6 +77,21 @@ Code
 	#else
 		static const float ML_CFG_NEURAL_BROCADE        = 0.85f;
 	#endif
+	#ifdef ML_OV_DIFFUSE_EON
+		static const float ML_CFG_DIFFUSE_EON           = ML_OV_DIFFUSE_EON;
+	#else
+		static const float ML_CFG_DIFFUSE_EON           = 1.00f;
+	#endif
+	#ifdef ML_OV_POM_DEPTH
+		static const float ML_CFG_POM_DEPTH             = ML_OV_POM_DEPTH;
+	#else
+		static const float ML_CFG_POM_DEPTH             = 0.032f;
+	#endif
+	#ifdef ML_OV_INK_OUTLINE
+		static const float ML_CFG_INK_OUTLINE           = ML_OV_INK_OUTLINE;
+	#else
+		static const float ML_CFG_INK_OUTLINE           = 0.78f;
+	#endif
 	#ifdef ML_OV_JADE_SSS
 		static const float ML_CFG_JADE_SSS              = ML_OV_JADE_SSS;
 	#else
@@ -656,6 +671,21 @@ Code
 		static const float ML_CFG_VAT_FPS               = ML_OV_VAT_FPS;
 	#else
 		static const float ML_CFG_VAT_FPS               = 1.00f;
+	#endif
+	#ifdef ML_OV_SABER_INTENSITY
+		static const float ML_CFG_SABER_INTENSITY       = ML_OV_SABER_INTENSITY;
+	#else
+		static const float ML_CFG_SABER_INTENSITY       = 1.35f;
+	#endif
+	#ifdef ML_OV_SCROLL_PROGRESS
+		static const float ML_CFG_SCROLL_PROGRESS       = ML_OV_SCROLL_PROGRESS;
+	#else
+		static const float ML_CFG_SCROLL_PROGRESS       = 0.68f;
+	#endif
+	#ifdef ML_OV_SHATTER_PROGRESS
+		static const float ML_CFG_SHATTER_PROGRESS      = ML_OV_SHATTER_PROGRESS;
+	#else
+		static const float ML_CFG_SHATTER_PROGRESS      = 0.55f;
 	#endif
 
 	float MaliangEvalSizeCurve( float Life, float SStart, float SPeak, float SEnd )

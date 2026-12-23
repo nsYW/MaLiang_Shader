@@ -145,6 +145,51 @@ VertexShader =
 					Tan = normalize( MaliangRodriguesRMF( RestDown, Swung, Tan ) );
 				}
 			#endif
+			#ifdef MALIANG_SCROLL_UNROLL
+				float Ts = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+				float ScrollCycle = 0.5f - 0.5f * cos( Ts * 0.72f );
+				float OpenFrac = saturate( lerp( 0.12f, 1.0f, MaliangEaseOutBack( ScrollCycle, 0.32f ) * saturate( ML_CFG_SCROLL_PROGRESS ) ) );
+				float ExcessU = saturate( UV0.x ) - OpenFrac;
+				if ( ExcessU > 0.0f )
+				{
+					float ArcLen = ExcessU * 44.0f;
+					float RollR = 3.2f + ArcLen * 0.032f;
+					float CreaseX = Pos.x - ArcLen;
+					float CreaseZ = Pos.z + RollR;
+					float RollAng = ArcLen / max( RollR, 0.5f );
+					float sRo, cRo;
+					sincos( RollAng, sRo, cRo );
+					Pos.x = CreaseX + RollR * sRo;
+					Pos.z = CreaseZ - RollR * cRo;
+					Nrm = MaliangSafeNormalize( MaliangRotY( Nrm, cRo, -sRo ), Nrm );
+					Tan = MaliangSafeNormalize( MaliangRotY( Tan, cRo, -sRo ), Tan );
+				}
+			#endif
+			#ifdef MALIANG_SHATTER_FX
+				float Tsh = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+				float2 ShardCell = floor( UV0 * 8.0f );
+				float3 ShH = MaliangHash3( float3( UV1In.x * 16.0f, ShardCell.x, ShardCell.y ), UV1In.x, 0.42f );
+				float ShCycle = frac( Tsh * 0.24f + ShH.x * 0.08f );
+				#ifdef MALIANG_SHATTER_REVERSE
+					float ShAmt = saturate( 1.0f - MaliangEaseOutBack( saturate( ShCycle * 1.45f ), 0.65f ) );
+				#else
+					float ShEnv = smoothstep( 0.0f, 0.18f, ShCycle ) * ( 1.0f - smoothstep( 0.80f, 1.0f, ShCycle ) );
+					float ShAmt = saturate( MaliangSpringOsc( ShCycle * 2.6f, 8.5f, 3.2f ) * ShEnv );
+				#endif
+				ShAmt *= saturate( ML_CFG_SHATTER_PROGRESS );
+				if ( ShAmt > 0.002f )
+				{
+					float3 ExplDir = MaliangSafeNormalize( Nrm + ( ShH - 0.5f ) * 1.45f, float3( 0.0f, 1.0f, 0.0f ) );
+					float3 SpinAxis = MaliangSafeNormalize( ShH - 0.5f, float3( 0.0f, 1.0f, 0.0f ) );
+					float HalfAng = ShAmt * ( 2.4f + ShH.y * 3.2f );
+					float sHa, cHa;
+					sincos( HalfAng, sHa, cHa );
+					float4 ShQ = float4( SpinAxis * sHa, cHa );
+					Pos += ExplDir * ( 26.0f * ShAmt ) + float3( 0.0f, -12.0f * ShAmt * ShAmt, 0.0f );
+					Nrm = MaliangSafeNormalize( MaliangQuatRotate( ShQ, Nrm ), Nrm );
+					Tan = MaliangSafeNormalize( MaliangQuatRotate( ShQ, Tan ), Tan );
+				}
+			#endif
 		}
 
 		void MaliangCometEmitterWithVel(
@@ -247,7 +292,7 @@ VertexShader =
 				float3 Nrm = In.Normal;
 				float3 Tan = In.Tangent.xyz;
 
-				#if defined( MALIANG_CLOTH_DYN ) || defined( MALIANG_VAT_DEFORM )
+				#if defined( MALIANG_CLOTH_DYN ) || defined( MALIANG_VAT_DEFORM ) || defined( MALIANG_SCROLL_UNROLL ) || defined( MALIANG_SHATTER_FX ) || defined( MALIANG_DQS_SKIN )
 					#ifdef PDX_MESH_BLENDSHAPES
 						ApplyBlendShapes( Pos, Nrm, Tan, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
 					#endif
@@ -562,6 +607,118 @@ VertexShader =
 					Out.Bitangent = cross( Out.Normal, normalize( mul( W3, LT ) ) ) * Input.Tangent.w;
 					Out.Position = FixProjectionAndMul( ViewProjectionMatrix, WorldPos );
 				#endif
+				return Out;
+			}
+		]]
+	}
+
+	MainCode VS_maliang_tao_knot
+	{
+		Input = "VS_INPUT_PDXMESHSTANDARD"
+		Output = "VS_OUTPUT_MALIANG"
+		Code
+		[[
+			PDX_MAIN
+			{
+				VS_OUTPUT_MALIANG Out;
+				#ifdef PDX_MESH_UV1
+					float2 UV1In = MaliangRecoverUV1( Input.UV1, Input.UV0 );
+				#else
+					float2 UV1In = vec2( 0.0f );
+				#endif
+				Out.UV0 = Input.UV0;
+				Out.UV1 = UV1In;
+				Out.InstanceIndex = Input.InstanceIndices.y;
+
+				float T = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+				float u = Input.UV0.x;
+				float v = Input.UV0.y;
+				float RibbonIdx = UV1In.x;
+				float Phi = u * 6.2831853f + T * 0.52f + RibbonIdx * 2.0943951f;
+
+				float s3, c3, s5, c5;
+				sincos( 3.0f * Phi, s3, c3 );
+				sincos( 5.0f * Phi, s5, c5 );
+				float Rmaj = 28.0f;
+				float Rmin = 9.5f;
+				float Rad = Rmaj + Rmin * c5;
+				float3 CenterP = float3( Rad * c3, 114.0f + Rmin * s5, Rad * s3 );
+				float dRad = -5.0f * Rmin * s5;
+				float3 TangCurve = MaliangSafeNormalize(
+					float3( dRad * c3 - 3.0f * Rad * s3, 5.0f * Rmin * c5, dRad * s3 + 3.0f * Rad * c3 ),
+					float3( 1.0f, 0.0f, 0.0f )
+				);
+
+				float TubeAng = v * 6.2831853f + Phi * 2.0f;
+				float sV, cV;
+				sincos( TubeAng, sV, cV );
+				float TubeR = 2.6f + 0.85f * sin( Phi * 6.0f - T * 2.4f );
+				float3 LocalCross = float3( cV, sV, 0.0f );
+				float3 CrossN = MaliangSafeNormalize( MaliangRodriguesRMF( float3( 0.0f, 0.0f, 1.0f ), TangCurve, LocalCross ), float3( 0.0f, 1.0f, 0.0f ) );
+				float3 LP = CenterP + CrossN * TubeR;
+
+				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
+				float4 WorldPos = mul( WorldMatrix, float4( LP, 1.0f ) );
+				float3x3 W3 = CastTo3x3( WorldMatrix );
+				float3 WN = MaliangSafeNormalize( mul( W3, CrossN ), float3( 0.0f, 1.0f, 0.0f ) );
+				float3 WT = MaliangSafeNormalize( mul( W3, TangCurve ), float3( 1.0f, 0.0f, 0.0f ) );
+				WT = MaliangSafeNormalize( WT - WN * dot( WT, WN ), float3( 1.0f, 0.0f, 0.0f ) );
+
+				Out.WorldSpacePos = WorldPos.xyz;
+				Out.Normal = WN;
+				Out.Tangent = WT;
+				Out.Bitangent = cross( WN, WT );
+				Out.UV2 = float2( 0.88f + 0.12f * sin( Phi * 5.0f + T * 2.0f ), u );
+				Out.Position = FixProjectionAndMul( ViewProjectionMatrix, WorldPos );
+				return Out;
+			}
+		]]
+	}
+
+	MainCode VS_maliang_mir_surface
+	{
+		Input = "VS_INPUT_PDXMESHSTANDARD"
+		Output = "VS_OUTPUT_MALIANG"
+		Code
+		[[
+			PDX_MAIN
+			{
+				VS_OUTPUT_MALIANG Out;
+				#ifdef PDX_MESH_UV1
+					float2 UV1In = MaliangRecoverUV1( Input.UV1, Input.UV0 );
+				#else
+					float2 UV1In = vec2( 0.0f );
+				#endif
+				Out.UV0 = Input.UV0;
+				Out.UV1 = UV1In;
+				Out.InstanceIndex = Input.InstanceIndices.y;
+
+				float T = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+				float3 LP = Input.Position.xyz;
+				float3 LN = MaliangSafeNormalize( Input.Normal.xyz, float3( 0.0f, 1.0f, 0.0f ) );
+				float3 LT = MaliangSafeNormalize( Input.Tangent.xyz, float3( 1.0f, 0.0f, 0.0f ) );
+
+				float2 Q = Input.UV0 * 6.2831853f;
+				float w1 = sin( Q.x * 2.0f + Q.y * 1.0f - T * 1.35f );
+				float w2 = cos( Q.x * 3.0f - Q.y * 2.5f + T * 1.85f ) * 0.55f;
+				float w3 = sin( ( Q.x + Q.y ) * 4.5f - T * 2.40f ) * 0.28f;
+				float EdgeEnv = sin( saturate( Input.UV0.x ) * 3.14159265f ) * sin( saturate( Input.UV0.y ) * 3.14159265f );
+				float HNorm = saturate( 0.5f + 0.30f * ( w1 + w2 + w3 ) );
+				float DispH = ( w1 + w2 + w3 ) * ( 4.6f * ML_CFG_GLOBAL_TURBULENCE * ( 0.35f + 0.65f * EdgeEnv ) );
+				LP += LN * DispH;
+
+				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
+				float4 WorldPos = mul( WorldMatrix, float4( LP, 1.0f ) );
+				float3x3 W3 = CastTo3x3( WorldMatrix );
+				float3 WN = MaliangSafeNormalize( mul( W3, LN ), float3( 0.0f, 1.0f, 0.0f ) );
+				float3 WT = MaliangSafeNormalize( mul( W3, LT ), float3( 1.0f, 0.0f, 0.0f ) );
+
+				Out.WorldSpacePos = WorldPos.xyz;
+				Out.Normal = WN;
+				Out.Tangent = LP;
+				Out.Bitangent = cross( WN, WT );
+				Out.UV2 = float2( HNorm, EdgeEnv );
+				Out.Position = FixProjectionAndMul( ViewProjectionMatrix, WorldPos );
 				return Out;
 			}
 		]]

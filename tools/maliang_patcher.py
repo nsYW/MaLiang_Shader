@@ -156,23 +156,31 @@ SNIPPET_GUI_PORTRAIT_FUNCS = """\t\t\tfloat3 MaliangExtractChromaGlow( float4 Ta
 \t\t\t\tfloat CGate = saturate( ML_CFG_BLOOM_CHROMA_GATE );
 \t\t\t\tfloat2 InvSz = 1.0f / max( PortraitTextureSize, float2( 256.0f, 256.0f ) );
 \t\t\t\tfloat Rad = max( ML_CFG_BLOOM_RADIUS, 0.20f );
-\t\t\t\tfloat L1 = max( BaseLod, 0.0f ) + 1.6f;
-\t\t\t\tfloat L2 = max( BaseLod, 0.0f ) + 3.2f;
-\t\t\t\tfloat2 O1 = InvSz * ( 4.2f * Rad );
-\t\t\t\tfloat2 O2 = InvSz * ( 15.0f * Rad );
-\t\t\t\tfloat3 Inner = (
-\t\t\t\t\tMaliangSampleBloomTap( PUV + float2(  O1.x,  O1.y ), L1, Thresh, SatB, CGate ) +
-\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( -O1.x,  O1.y ), L1, Thresh, SatB, CGate ) +
-\t\t\t\t\tMaliangSampleBloomTap( PUV + float2(  O1.x, -O1.y ), L1, Thresh, SatB, CGate ) +
-\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( -O1.x, -O1.y ), L1, Thresh, SatB, CGate )
+\t\t\t\tfloat L0 = max( BaseLod, 0.0f ) + 0.9f;
+\t\t\t\tfloat L1 = max( BaseLod, 0.0f ) + 2.1f;
+\t\t\t\tfloat L2 = max( BaseLod, 0.0f ) + 3.5f;
+\t\t\t\tfloat2 O0 = InvSz * ( 1.8f * Rad );
+\t\t\t\tfloat2 O1 = InvSz * ( 5.8f * Rad );
+\t\t\t\tfloat2 O2 = InvSz * ( 16.0f * Rad );
+\t\t\t\tfloat3 Tight = (
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2(  O0.x,  O0.y ), L0, Thresh, SatB, CGate ) +
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( -O0.x,  O0.y ), L0, Thresh, SatB, CGate ) +
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2(  O0.x, -O0.y ), L0, Thresh, SatB, CGate ) +
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( -O0.x, -O0.y ), L0, Thresh, SatB, CGate )
+\t\t\t\t) * 0.25f;
+\t\t\t\tfloat3 Mid = (
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2(  O1.x, 0.0f ), L1, Thresh, SatB, CGate ) +
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( -O1.x, 0.0f ), L1, Thresh, SatB, CGate ) +
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( 0.0f,  O1.y ), L1, Thresh, SatB, CGate ) +
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( 0.0f, -O1.y ), L1, Thresh, SatB, CGate )
 \t\t\t\t) * 0.25f;
 \t\t\t\tfloat3 Wide = (
-\t\t\t\t\tMaliangSampleBloomTap( PUV + float2(  O2.x, 0.0f ), L2, Thresh, SatB, CGate ) +
-\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( -O2.x, 0.0f ), L2, Thresh, SatB, CGate ) +
-\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( 0.0f,  O2.y ), L2, Thresh, SatB, CGate ) +
-\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( 0.0f, -O2.y ), L2, Thresh, SatB, CGate )
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2(  O2.x,  O2.y ), L2, Thresh, SatB, CGate ) +
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( -O2.x,  O2.y ), L2, Thresh, SatB, CGate ) +
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2(  O2.x, -O2.y ), L2, Thresh, SatB, CGate ) +
+\t\t\t\t\tMaliangSampleBloomTap( PUV + float2( -O2.x, -O2.y ), L2, Thresh, SatB, CGate )
 \t\t\t\t) * 0.25f;
-\t\t\t\tfloat3 BloomSum = Inner * 0.56f + Wide * 0.44f;
+\t\t\t\tfloat3 BloomSum = Tight * 0.52f + Mid * 0.30f + Wide * 0.18f;
 \t\t\t\tfloat Anam = saturate( ML_CFG_BLOOM_ANAMORPHIC );
 \t\t\t\tif ( Anam > 0.01f )
 \t\t\t\t{

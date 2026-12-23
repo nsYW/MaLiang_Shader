@@ -174,6 +174,65 @@ PixelShader =
 			return Alpha2 / ( 3.14159265f * d * d + 1e-5f );
 		}
 
+		float MaliangEFonApprox( float Mu, float Rough )
+		{
+			float mucomp = 1.0f - saturate( Mu );
+			float GoverPi = mucomp * ( 0.05710853f + mucomp * ( 0.49188187f + mucomp * ( -0.33218144f + mucomp * 0.07144300f ) ) );
+			return ( 1.0f + Rough * GoverPi ) / ( 1.0f + 0.28783156f * Rough );
+		}
+
+		float3 MaliangEvalEON( float3 Rho, float Rough, float3 LDir, float3 VDir, float NoL, float NoV )
+		{
+			float r = saturate( Rough );
+			float s = dot( LDir, VDir ) - NoL * NoV;
+			float sovertF = ( s > 0.0f ) ? ( s / max( max( NoL, NoV ), 1e-4f ) ) : s;
+			float AF = 1.0f / ( 1.0f + 0.28783156f * r );
+			float3 f_ss = ( Rho * 0.31830989f ) * AF * ( 1.0f + r * sovertF );
+			float EFo = MaliangEFonApprox( NoV, r );
+			float EFi = MaliangEFonApprox( NoL, r );
+			float avgEF = AF * ( 1.0f + 0.07073218f * r );
+			float3 rho_ms = ( Rho * Rho ) * avgEF / max( vec3( 1e-4f ), vec3( 1.0f ) - Rho * ( 1.0f - avgEF ) );
+			float3 f_ms = ( rho_ms * 0.31830989f ) * max( 1e-6f, 1.0f - EFo ) * max( 1e-6f, 1.0f - EFi ) / max( 1e-6f, 1.0f - avgEF );
+			return f_ss + f_ms;
+		}
+
+		float MaliangGlintLevel( float2 UV, float Level, float2 SlopeH, float SlopeVar )
+		{
+			float Dens = exp2( clamp( 7.0f - Level, 1.0f, 7.0f ) );
+			float2 p = UV * Dens;
+			float2 cell = floor( p );
+			float3 h = MaliangHash3( float3( cell, Level ), Level * 0.125f, 0.37f );
+			float2 microSlope = ( h.xy - 0.5f ) * 0.90f;
+			float2 ds = SlopeH - microSlope;
+			float sparkle = exp( -dot( ds, ds ) / max( SlopeVar, 0.0045f ) );
+			float binomGate = smoothstep( 0.42f, 0.88f, h.z );
+			float densityNorm = 1.0f / ( 1.0f + exp2( Level * 0.65f ) * 0.28f );
+			return sparkle * binomGate * densityNorm;
+		}
+
+		float MaliangEvalStochasticGlint(
+			float2 UV0,
+			float2 dUVdx,
+			float2 dUVdy,
+			float3 N,
+			float3 T,
+			float3 B,
+			float3 H,
+			float  NoL,
+			float  Roughness )
+		{
+			float NoH = saturate( dot( N, H ) );
+			float foot = max( length( dUVdx ), length( dUVdy ) );
+			float lvlCont = clamp( log2( max( foot * 96.0f, 1e-4f ) ), 0.0f, 6.0f );
+			float lvl0 = floor( lvlCont );
+			float lvlF = lvlCont - lvl0;
+			float2 slopeH = float2( dot( H, T ), dot( H, B ) ) / max( NoH, 0.22f );
+			float slopeVar = lerp( 0.006f, 0.042f, saturate( Roughness * Roughness ) );
+			float g0 = MaliangGlintLevel( UV0, lvl0, slopeH, slopeVar );
+			float g1 = MaliangGlintLevel( UV0, lvl0 + 1.0f, slopeH, slopeVar * 1.45f );
+			return lerp( g0, g1, lvlF ) * NoL * smoothstep( 0.15f, 0.55f, NoH );
+		}
+
 		float3 MaliangEvalClearcoat(
 			SMaliangSurface S,
 			float3 CoatN,
@@ -280,8 +339,12 @@ PixelShader =
 				float3 F = S.F0 + ( vec3( 1.0f ) - S.F0 ) * ( t2 * t2 * t );
 				float D = MaliangDGGX( NdotH, Alpha2 );
 				float V = MaliangVSmithGGXFast( S.NdotV, NdotL, Alpha );
+				float EonMix = saturate( ML_CFG_DIFFUSE_EON );
+				float3 DiffBRDF = ( EonMix > 0.01f )
+					? lerp( InvPiDiff, MaliangEvalEON( InvPiDiff * 3.14159265f, S.Roughness, LDir, S.V, NdotL, S.NdotV ), EonMix )
+					: InvPiDiff;
 
-				DiffOut += InvPiDiff * Rad;
+				DiffOut += DiffBRDF * Rad;
 				SpecOut += ( F * ( D * V ) * DirectMS ) * Rad;
 			}
 			if ( SssStrength > 0.01f && SssThickness > 0.01f )

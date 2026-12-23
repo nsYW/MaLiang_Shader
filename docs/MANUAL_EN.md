@@ -10,14 +10,14 @@ This manual covers two workflows:
 
 ```text
 gfx/FX/                                          # Core Track A (100% ZERO vanilla overrides)
-├── maliang.shader                               # 133 PBR / Neural Brocade / Morph / Dynamics / VAT / GPU VFX Effects
+├── maliang.shader                               # 152 PBR / Neural Brocade / POM / Hex-Tile / DQS / AE & AviUtl VFX Effects
 ├── maliang_map.shader                           # 6 Cross-Engine Map Fast-PBR Effects (CK3 default; Vic3/EU5 in docs/maliang_map_*.shader)
 ├── maliang_noise_lut.dds                        # Prebaked 256×256 RGBA8 Curl+FBM LUT (9 mips)
 ├── maliang_optics_lut.dds                       # Prebaked 256×256 RGBA16F 8-Band Atlas (9 mips)
 └── maliang/                                     # 15 orthogonal zero-comment modules (Section 4)
 
 tools/                                           # Zero-dependency Python 3 toolchain
-├── maliang.py                                   # Unified CLI: list / new / config / install / patches / audit
+├── maliang.py                                   # Unified CLI: list / new / config / install / patches / grade / audit / bench / check-mod
 ├── maliang_patcher.py                           # Cross-engine Track B live vanilla patcher (CK3 / Vic3 / EU5)
 ├── maliang_mesh_packer.py                       # Universal .mesh (@@b@) / .glb (glTF 2.0) / .obj vertex packer
 ├── maliang_vat_packer.py                        # Offline Taichi / Cloth / Shatter VAT (.dds) & QuantTaichi 8+8-bit packer
@@ -54,10 +54,10 @@ python tools/maliang.py patches remove --engine eu5 --modules B1,B3 --mod "path/
 
 ## 2. Preset Library, CLI (`tools/maliang.py`) & In-Game Hot-Reload
 
-MaLiang uses a **pure-code preset library + zero-dependency Python 3 CLI + native in-game hot-reload** workflow. The CLI reads Effects directly from `gfx/FX/maliang.shader` and all **121** live knobs from `maliang_user_config.fxh` (single source of truth, zero parameter drift), letting you iterate directly under real engine lighting and noise.
+MaLiang uses a **pure-code preset library + zero-dependency Python 3 CLI + native in-game hot-reload** workflow. The CLI reads Effects directly from `gfx/FX/maliang.shader` and all **138** live knobs from `maliang_user_config.fxh` (single source of truth, zero parameter drift), letting you iterate directly under real engine lighting and noise.
 
 ```bash
-# 1) Inspect built-in Effects, short aliases, 121 live knobs, and ready-to-drop presets
+# 1) Inspect built-in Effects, short aliases, 138 live knobs, and ready-to-drop presets
 python tools/maliang.py list aliases
 python tools/maliang.py list knobs --group GRADE
 python tools/maliang.py list presets
@@ -74,8 +74,10 @@ python tools/maliang.py grade ancient_scroll
 # 4) Compose a zero-comment per-effect local override .shader (ML_OV_*, zero runtime cost, auto Shadow pass)
 python tools/maliang.py new my_gold_silk --from silk_dyn --set SILK_SHEEN=1.35 --set SILK_GLINT=1.55 -o gfx/FX/my_gold_silk.shader
 
-# 5) Run full static audit (zero-comment, 121-knob liveness, Effect/ML_OV_* reachability, SPIR-V UB scan)
+# 5) Run full static audit, FXC/DXC GPU micro-benchmark, and target mod .asset/.mesh contract validator
 python tools/maliang.py audit
+python tools/maliang.py bench --engine ck3 --stage ps
+python tools/maliang.py check-mod "path/to/your_mod" --engine ck3
 ```
 
 After editing configs or adding a preset `.shader`, open the in-game console (`~` in `-debug_mode`) and run:
@@ -98,7 +100,8 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 | Variations / CoA | `maliang_silk_varied` / `maliang_silk_coa` / `maliang_silk_coa_varied` | Full pattern variation & Coat-of-Arms support (preserves `UV2`) |
 | Jade / Bronze / Scales | `maliang_jade` / `maliang_bronze_lacquer` / `maliang_mythic_scale` | Each ships with `_dyn` and `Shadow` variants |
 | Character Core | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_feather_fur` | Subsurface skin SSS, corneal optics, Marschner hair & feathers |
-| Royal Court | `maliang_court_pbr` / `maliang_court_pbr_selection` | Court prop bronze/lacquer PBR + hover highlight + selection ID |
+| Royal Court & Adv. PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | Court PBR, Heitz Hex-Tiling, 5-step Relief POM, Kavan DQS skinning, σ-axis dry-brush ink outline |
+| AE / AviUtl VFX | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | Analytic SDF Saber blades, Tao torus-knot, Mir faceted fractal terrain, Shine radial rays, scroll unroll & shatter |
 | AE Plexus | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 3D ray-traced node primitives, distance-gated filaments, Fresnel triangles |
 | Aux Splash & Trails | `maliang_vfx_aux_bounce_sparks` / `maliang_vfx_trail_bounce` / `maliang_vfx_trail_firefly` | Exact floor-impact Aux burst sparks & time-lag analytic trails |
 | Form & Black Hole | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | Fractal sand silk, 3D Kaleidospace mandala, Doppler-lensed Black Hole |
@@ -114,7 +117,7 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 
 | File | Stage | Public Primitives / Entrypoints |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | Shared | 121 `ML_CFG_*` knobs (120 `ML_OV_*` overridable + 1 global `#define`), `MaliangEvalSizeCurve`, `MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | Shared | 138 `ML_CFG_*` knobs (137 `ML_OV_*` overridable + 1 global `#define`), `MaliangEvalSizeCurve`, `MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | Shared | `MaliangTime`, `MaliangGetPortraitLightDir/Type`, `MaliangPackOutput`, `MaliangApplyOpacity`, `MaliangColorMaskBlend`, samplers, `ConstantBuffer(5)` |
 | `maliang_states.fxh` | State | `maliang_no_cull`, `maliang_back_cull`, `maliang_shadow_rs`, `maliang_rt_opaque/alpha/additive/premul`, `maliang_alpha_to_coverage`, `maliang_depth_rw/ro` |
 | `maliang_math.fxh` | Shared | `MaliangSafeNormalize`, `MaliangSafeAtan2`, `MaliangRotX/Y/Z`, `MaliangHash3`, `MaliangBeltramiCurl3D`, `MaliangCapsuleSDF`, `MaliangPortraitBodySDF`, `MaliangSoftBodyFade`, `MaliangHeadAvoidFade`, `MaliangDecodeQuad`, `MaliangBillboardBasis`, `MaliangHandFrame`, `MaliangToneGuard`, `MaliangPrismRimFast`, `MaliangBoxSDF`, `MaliangSegSDF`, `MaliangColorOverLife`, `MaliangSampleCurlCloud`, `MaliangSampleVolume3D`, `MaliangSharpenA2C` |

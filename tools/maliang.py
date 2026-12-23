@@ -13,11 +13,14 @@ import argparse
 import difflib
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import maliang_patcher as patcher  # noqa: E402
+import maliang_mesh_packer as mesh_packer  # noqa: E402
 
 ALIASES = {
     "silk": "maliang_silk",
@@ -55,6 +58,18 @@ ALIASES = {
     "frost": "maliang_frost_body",
     "ember": "maliang_ember_body",
     "vat_cloth": "maliang_vfx_vat_cloth",
+    "pom": "maliang_relief_pom",
+    "court_hex": "maliang_court_hex_pbr",
+    "silk_dqs": "maliang_silk_dqs",
+    "ink_outline": "maliang_ink_outline",
+    "saber": "maliang_vfx_saber_blade",
+    "saber_thunder": "maliang_vfx_saber_thunder",
+    "tao": "maliang_vfx_tao_knot",
+    "mir": "maliang_vfx_mir_surface",
+    "shine": "maliang_vfx_shine_rays",
+    "scroll": "maliang_vfx_scroll_unroll",
+    "shatter": "maliang_vfx_shatter",
+    "reassemble": "maliang_vfx_shatter_reassemble",
 }
 
 TRACK_B_PREFIXES = ("ML_CFG_BLOOM_", "ML_CFG_VANILLA_", "ML_CFG_WATER_", "ML_CFG_GRADE_")
@@ -631,6 +646,522 @@ def cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------- Shader Micro-Benchmark (`bench`) & Mod Validator (`check-mod`) ----------------
+
+DEFAULT_BENCH_EFFECTS = [
+    "maliang_silk",
+    "maliang_jade",
+    "maliang_bronze_lacquer",
+    "maliang_court_pbr",
+    "maliang_relief_pom",
+    "maliang_court_hex_pbr",
+    "maliang_silk_dqs",
+    "maliang_ink_outline",
+    "maliang_neural_brocade",
+    "maliang_vfx_saber_blade",
+    "maliang_vfx_mir_surface",
+    "maliang_vfx_shine_rays",
+    "maliang_vfx_scroll_unroll",
+    "maliang_vfx_shatter",
+]
+
+
+def _find_hlsl_compiler(engine: str) -> tuple[str, Path]:
+    tool = "dxc" if engine == "eu5" else "fxc"
+    found = shutil.which(tool)
+    if found:
+        return tool, Path(found)
+    kits = Path(r"C:\Program Files (x86)\Windows Kits\10\bin")
+    if kits.exists():
+        cands = sorted(kits.glob(f"*/x64/{tool}.exe"), reverse=True)
+        if cands:
+            return tool, cands[0]
+    raise SystemExit(f"Error: {tool}.exe not found in PATH or Windows Kits 10.")
+
+
+def _bench_search_roots(engine: str, fx_dir: Path, game_dir: Path) -> list[Path]:
+    if engine == "eu5":
+        return [
+            fx_dir,
+            game_dir / "game" / "loading_screen" / "gfx" / "FX",
+            game_dir / "game" / "main_menu" / "gfx" / "FX",
+            game_dir / "jomini" / "loading_screen" / "gfx" / "FX",
+            game_dir / "jomini" / "main_menu" / "gfx" / "FX",
+            game_dir / "clausewitz" / "loading_screen" / "gfx" / "FX",
+            game_dir / "clausewitz" / "main_menu" / "gfx" / "FX",
+        ]
+    return [
+        fx_dir,
+        game_dir / "game" / "gfx" / "FX",
+        game_dir / "jomini" / "gfx" / "FX",
+        game_dir / "clausewitz" / "gfx" / "FX",
+    ]
+
+
+def _add_hlsl_semicolons(body: str) -> str:
+    out = []
+    for line in body.splitlines():
+        s = line.strip()
+        if s and not s.startswith("#") and not s.endswith((";", "{", "}", ",")):
+            line = line.rstrip() + ";"
+        out.append(line)
+    return "\n".join(out)
+
+
+def _parse_pdxfx_stage(txt: str, stage: str) -> tuple[list[str], list[tuple[str, object]], dict[str, tuple[str, str, str]]]:
+    includes: list[str] = []
+    items: list[tuple[str, object]] = []
+    maincodes: dict[str, tuple[str, str, str]] = {}
+    cb_idx = 0
+
+    def walk(s: str, cur_stage: str | None) -> None:
+        nonlocal cb_idx
+        i, n = 0, len(s)
+        while i < n:
+            m = re.search(
+                r"\b(Includes|VertexShader|PixelShader|GeometryShader|ComputeShader|HullShader|DomainShader|"
+                r"VertexStruct|struct|ConstantBuffer|TextureSampler|Texture|Sampler|BufferTexture|BindlessResources|"
+                r"Code|MainCode|Effect|BlendState|RasterizerState|DepthStencilState)\b",
+                s[i:],
+            )
+            if not m:
+                break
+            kw = m.group(1)
+            pos = i + m.end()
+            while pos < n and s[pos].isspace():
+                pos += 1
+            if kw == "Includes":
+                bm = re.match(r"=\s*\{", s[pos:])
+                if not bm:
+                    i = pos
+                    continue
+                bs, be = patcher.extract_brace_span(s, pos + bm.end())
+                includes.extend(re.findall(r'"([^"]+)"', s[bs:be]))
+                i = be + 1
+            elif kw in ("VertexShader", "PixelShader", "GeometryShader", "ComputeShader", "HullShader", "DomainShader"):
+                bm = re.match(r"=\s*\{", s[pos:])
+                if not bm:
+                    i = pos
+                    continue
+                bs, be = patcher.extract_brace_span(s, pos + bm.end())
+                if kw == stage or (stage == "VertexShader" and kw == "PixelShader"):
+                    walk(s[bs:be], kw)
+                i = be + 1
+            elif kw in ("Effect", "BlendState", "RasterizerState", "DepthStencilState", "BindlessResources"):
+                bm = re.search(r"\{", s[pos:])
+                if not bm:
+                    break
+                _, be = patcher.extract_brace_span(s, pos + bm.end())
+                i = be + 1
+            elif kw in ("VertexStruct", "struct"):
+                nm = re.match(r"(\w+)\s*\{", s[pos:])
+                if not nm:
+                    i = pos
+                    continue
+                bs, be = patcher.extract_brace_span(s, pos + nm.end())
+                if cur_stage in (None, stage):
+                    body = _add_hlsl_semicolons(re.sub(r":\s*COMMENT\s*;?", ";", s[bs:be]))
+                    items.append(("struct", (nm.group(1), f"struct {nm.group(1)} {{\n{body}\n}};")))
+                i = be + 1
+                if i < n and s[i] == ";":
+                    i += 1
+            elif kw == "ConstantBuffer":
+                nm = re.match(r"\(\s*(\w+)\s*\)\s*\{", s[pos:])
+                if not nm:
+                    i = pos
+                    continue
+                bs, be = patcher.extract_brace_span(s, pos + nm.end())
+                if cur_stage in (None, stage):
+                    items.append(("cbuf", f"cbuffer CB_{nm.group(1)}_{cb_idx} {{\n{_add_hlsl_semicolons(s[bs:be])}\n}};"))
+                    cb_idx += 1
+                i = be + 1
+            elif kw == "TextureSampler":
+                nm = re.match(r"(\w+)\s*\{", s[pos:])
+                if not nm:
+                    i = pos
+                    continue
+                bs, be = patcher.extract_brace_span(s, pos + nm.end())
+                if cur_stage in (None, stage) or (stage == "VertexShader" and cur_stage == "PixelShader"):
+                    body = s[bs:be]
+                    tm = re.search(r'(?i)\bType\s*=\s*"([^"]+)"', body)
+                    sm = re.search(r'(?i)\bSamplerType\s*=\s*"([^"]+)"', body)
+                    items.append(("samp", (nm.group(1), tm.group(1) if tm else "2D", sm.group(1) if sm else "Normal")))
+                i = be + 1
+            elif kw == "Texture":
+                nm = re.match(r"(\w+)\s*\{", s[pos:])
+                if not nm:
+                    i = pos
+                    continue
+                bs, be = patcher.extract_brace_span(s, pos + nm.end())
+                if cur_stage in (None, stage):
+                    body = s[bs:be]
+                    tm = re.search(r'(?i)\btype\s*=\s*"([^"]+)"', body)
+                    fm = re.search(r'(?i)\bformat\s*=\s*(\w+)', body)
+                    items.append(("tex", (nm.group(1), (tm.group(1) if tm else "2d").lower(), fm.group(1) if fm else "float4")))
+                i = be + 1
+            elif kw == "Sampler":
+                nm = re.match(r"(\w+)\s*\{", s[pos:])
+                if not nm:
+                    i = pos
+                    continue
+                bs, be = patcher.extract_brace_span(s, pos + nm.end())
+                if cur_stage in (None, stage):
+                    sm = re.search(r'(?i)\bSamplerType\s*=\s*"([^"]+)"', s[bs:be])
+                    items.append(("sampler_state", (nm.group(1), sm.group(1) if sm else "Normal")))
+                i = be + 1
+            elif kw == "BufferTexture":
+                nm = re.match(r"(\w+)\s*\{", s[pos:])
+                if not nm:
+                    i = pos
+                    continue
+                bs, be = patcher.extract_brace_span(s, pos + nm.end())
+                if cur_stage in (None, stage):
+                    tm = re.search(r'(?i)\btype\s*=\s*(\w+)', s[bs:be])
+                    items.append(("buf", (nm.group(1), tm.group(1) if tm else "float4")))
+                i = be + 1
+            elif kw == "Code":
+                bm = re.match(r"\[\[", s[pos:])
+                if not bm:
+                    i = pos
+                    continue
+                end = s.find("]]", pos + bm.end())
+                if end == -1:
+                    break
+                if cur_stage is None:
+                    items.append(("shared_code", s[pos + bm.end() : end]))
+                elif cur_stage == stage:
+                    items.append(("stage_code", s[pos + bm.end() : end]))
+                i = end + 2
+            elif kw == "MainCode":
+                nm = re.match(r"(\w+)\s*\{", s[pos:])
+                if not nm:
+                    i = pos
+                    continue
+                bs, be = patcher.extract_brace_span(s, pos + nm.end())
+                if cur_stage == stage:
+                    body = s[bs:be]
+                    im = re.search(r'Input\s*=\s*"([^"]+)"', body)
+                    om = re.search(r'Output\s*=\s*"([^"]+)"', body)
+                    cm = re.search(r"Code\s*\[\[(.*?)\]\]", body, re.S)
+                    if cm:
+                        maincodes[nm.group(1)] = (
+                            im.group(1) if im else "",
+                            om.group(1) if om else "PDX_COLOR",
+                            cm.group(1),
+                        )
+                i = be + 1
+            else:
+                i = pos
+
+    walk(txt, None)
+    return includes, items, maincodes
+
+
+def _flatten_pdxfx_stage(engine: str, fx_dir: Path, game_dir: Path, stage: str) -> tuple[str, dict[str, tuple[str, str, str]]]:
+    root = repo_root()
+    roots = _bench_search_roots(engine, fx_dir, game_dir)
+    plat_override = None if engine == "ck3" else (root / "docs" / f"maliang_platform_{engine}.fxh")
+    visited: set[Path] = set()
+    struct_chunks: list[str] = []
+    cbuf_chunks: list[str] = []
+    res_chunks: list[str] = ["SamplerState _ml_shared_samp;", "SamplerComparisonState _ml_shared_cmp_samp;"]
+    shared_code: list[str] = []
+    stage_code: list[str] = []
+    seen_structs: set[str] = set()
+    seen_res: set[str] = set()
+    cb_gid = 0
+    all_mcs: dict[str, tuple[str, str, str]] = {}
+
+    def resolve_inc(name: str) -> Path:
+        if plat_override and name == "maliang/maliang_platform.fxh" and plat_override.exists():
+            return plat_override
+        for r in roots:
+            cand = r / name
+            if cand.exists():
+                return cand
+        raise FileNotFoundError(f"Include not found: {name}")
+
+    def proc(txt: str) -> None:
+        nonlocal cb_gid
+        cleaned = re.sub(r"(?m)^(\s*)@(if|ifdef|ifndef|elif|else|endif)\b", r"\1#\2", patcher.strip_comments(txt))
+        incs, items, mcs = _parse_pdxfx_stage(cleaned, stage)
+        for inc in incs:
+            p = resolve_inc(inc)
+            if p not in visited:
+                visited.add(p)
+                proc(p.read_text(encoding="utf-8", errors="replace"))
+        for kind, val in items:
+            if kind == "struct":
+                nm, decl = val
+                if nm not in seen_structs:
+                    seen_structs.add(nm)
+                    struct_chunks.append(decl)
+            elif kind == "cbuf":
+                cbuf_chunks.append(re.sub(r"cbuffer\s+CB_\w+", f"cbuffer CB_G_{cb_gid}", val, count=1))
+                cb_gid += 1
+            elif kind == "samp":
+                nm, tt, st = val
+                if nm not in seen_res:
+                    seen_res.add(nm)
+                    ttl = tt.lower()
+                    if engine == "eu5":
+                        wrap = "PdxTextureSamplerCube" if ttl == "cube" else ("PdxTextureSampler3D" if ttl == "3d" else ("PdxTextureSampler2DArray" if ttl == "2darray" else ("PdxTextureSampler2DCmp" if st.lower() == "compare" else "PdxTextureSampler2D")))
+                        res_chunks.append(f"{wrap} {nm};")
+                    elif ttl == "cube":
+                        res_chunks.append(f"TextureCube _ml_t_{nm}; static const PdxTextureSamplerCube {nm} = {{ _ml_t_{nm}, _ml_shared_samp }};")
+                    elif ttl == "3d":
+                        res_chunks.append(f"Texture3D _ml_t_{nm}; static const PdxTextureSampler3D {nm} = {{ _ml_t_{nm}, _ml_shared_samp }};")
+                    elif ttl == "2darray":
+                        res_chunks.append(f"Texture2DArray _ml_t_{nm}; static const PdxTextureSampler2DArray {nm} = {{ _ml_t_{nm}, _ml_shared_samp }};")
+                    elif st.lower() == "compare":
+                        res_chunks.append(f"Texture2D _ml_t_{nm}; static const PdxTextureSampler2DCmp {nm} = {{ _ml_t_{nm}, _ml_shared_cmp_samp }};")
+                    else:
+                        res_chunks.append(f"Texture2D _ml_t_{nm}; static const PdxTextureSampler2D {nm} = {{ _ml_t_{nm}, _ml_shared_samp }};")
+            elif kind == "tex":
+                nm, tt, fmt = val
+                if nm not in seen_res:
+                    seen_res.add(nm)
+                    ht = "TextureCube" if tt == "cube" else ("Texture3D" if tt == "3d" else ("Texture2DArray" if tt == "2darray" else "Texture2D"))
+                    res_chunks.append(f"{ht}<{fmt}> {nm};")
+            elif kind == "sampler_state":
+                nm, st = val
+                if nm not in seen_res:
+                    seen_res.add(nm)
+                    res_chunks.append(f"{'SamplerComparisonState' if st.lower() == 'compare' else 'SamplerState'} {nm};")
+            elif kind == "buf":
+                nm, bt = val
+                if nm not in seen_res:
+                    seen_res.add(nm)
+                    res_chunks.append(f"Buffer<{bt}> {nm};")
+            elif kind == "shared_code":
+                shared_code.append(val)
+            elif kind == "stage_code":
+                stage_code.append(val)
+        all_mcs.update(mcs)
+
+    proc((fx_dir / "maliang.shader").read_text(encoding="utf-8"))
+    def_common = resolve_inc("cw/defines_common.fxh").read_text(encoding="utf-8", errors="replace")
+    def_hlsl = resolve_inc("cw/defines_hlsl.fxh").read_text(encoding="utf-8", errors="replace")
+    stage_macro = "VERTEX_SHADER" if stage == "VertexShader" else "PIXEL_SHADER"
+    preamble = "\n".join([
+        "#define PDX_DIRECTX_11",
+        "#define PDX_HLSL",
+        f"#define {stage_macro}",
+        def_hlsl,
+        def_common,
+        "#ifndef PdxTex2DLod0\n#define PdxTex2DLod0(samp,uv) PdxTex2DLod((samp),(uv),0)\n#endif",
+        "#ifndef PdxTexCubeLod0\n#define PdxTexCubeLod0(samp,uv) PdxTexCubeLod((samp),(uv),0)\n#endif",
+        "#ifndef PdxTex2DCmpLod0\n#define PdxTex2DCmpLod0(samp,uv,v) (samp)._Texture.SampleCmpLevelZero((samp)._Sampler,(uv),(v))\n#endif",
+        "#ifndef PDX_MipOffset\n#define PDX_MipOffset 0.0f\n#endif",
+        "#ifndef PDX_NumMips\n#define PDX_NumMips 8.0f\n#endif",
+        "#ifndef PDX_MESH_UV1\n#define PDX_MESH_UV1\n#endif",
+        "#ifndef PDX_MESH_UV2\n#define PDX_MESH_UV2\n#endif",
+        "#ifndef PDX_MESH_SKINNED\n#define PDX_MESH_SKINNED 4\n#endif",
+        "#ifndef PDX_MESH_TANGENTS\n#define PDX_MESH_TANGENTS\n#endif",
+        *(["Texture2D _ml_bindless_2d[] : register(t0, space9);", "#define GetBindlessTexture2DNonUniform(idx) _ml_bindless_2d[NonUniformResourceIndex(idx)]"] if engine == "eu5" else []),
+        *struct_chunks,
+        *cbuf_chunks,
+        *res_chunks,
+        *shared_code,
+        *stage_code,
+    ])
+    return preamble, all_mcs
+
+
+def cmd_bench(args: argparse.Namespace) -> int:
+    fx_dir = resolve_fx_dir(args.fx_dir)
+    engine = args.engine.lower()
+    tool, compiler = _find_hlsl_compiler(engine)
+    game_dir = patcher.find_game_dir(engine, args.game_dir)
+    effects = parse_effects(fx_dir / "maliang.shader")
+    stage = "VertexShader" if args.stage == "vs" else "PixelShader"
+    preamble, all_mcs = _flatten_pdxfx_stage(engine, fx_dir, game_dir, stage)
+
+    if args.effects:
+        targets = [ALIASES.get(x.strip().lower(), x.strip()) for x in args.effects.split(",") if x.strip()]
+    else:
+        targets = [e for e in DEFAULT_BENCH_EFFECTS if e in effects]
+
+    print(f"MaLiang v1.0 GPU Shader Micro-Benchmark [{engine.upper()} | {tool.upper()} | {stage}]")
+    print(f"{'Effect':32s} | {'Entry':24s} | {'Status':6s} | {'Slots':6s} | {'Tex':4s} | {'ALU':5s} | {'Temps':5s} | {'Warn':4s}")
+    print("-" * 106)
+    fails = 0
+    with tempfile.TemporaryDirectory() as td:
+        td_p = Path(td)
+        for name in targets:
+            if name not in effects:
+                print(f"{name:32s} | {'(unknown)':24s} | {'MISS':6s} | {'-':6s} | {'-':4s} | {'-':5s} | {'-':5s} | {'-':4s}")
+                fails += 1
+                continue
+            eff = effects[name]
+            mc = eff.get(stage)
+            if not mc or mc not in all_mcs:
+                print(f"{name:32s} | {str(mc or '-'):24s} | {'SKIP':6s} | {'-':6s} | {'-':4s} | {'-':5s} | {'-':5s} | {'-':4s}")
+                continue
+            in_st, out_st, body = all_mcs[mc]
+            if stage == "VertexShader":
+                sig = f"{out_st} main( {in_st} Input )"
+                prof = "vs_6_0" if tool == "dxc" else "vs_5_0"
+            else:
+                if out_st == "PDX_COLOR":
+                    sig = f"float4 main( {in_st} Input, bool PDX_IsFrontFace : SV_IsFrontFace ) : SV_Target"
+                else:
+                    sig = f"{out_st} main( {in_st} Input, bool PDX_IsFrontFace : SV_IsFrontFace )"
+                prof = "ps_6_0" if tool == "dxc" else "ps_5_0"
+            defs_hdr = "\n".join(f"#define {d}" for d in eff["defines"])
+            src = f"{defs_hdr}\n{preamble}\n{body.replace('PDX_MAIN', sig)}\n"
+            hlsl_f = td_p / f"{name}.hlsl"
+            asm_f = td_p / f"{name}.asm"
+            hlsl_f.write_text(src, encoding="utf-8")
+            cmd = (
+                [str(compiler), "-T", prof, "-E", "main", "-Fc", str(asm_f), str(hlsl_f)]
+                if tool == "dxc"
+                else [str(compiler), "/nologo", "/O3", "/T", prof, "/E", "main", "/Fc", str(asm_f), str(hlsl_f)]
+            )
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            warn_cnt = sum(1 for l in (r.stderr + "\n" + r.stdout).splitlines() if "warning" in l.lower())
+            if r.returncode != 0:
+                fails += 1
+                err_l = next((l.strip() for l in (r.stderr + "\n" + r.stdout).splitlines() if "error" in l.lower()), "compile error")
+                em = re.search(r"error\b.*", err_l, re.I)
+                short_err = em.group(0) if em else err_l
+                print(f"{name:32s} | {mc:24s} | {'FAIL':6s} | {'-':6s} | {'-':4s} | {'-':5s} | {'-':5s} | {warn_cnt:4d}  {short_err[:72]}")
+                continue
+            asm = asm_f.read_text(encoding="utf-8", errors="replace") if asm_f.exists() else ""
+            if tool == "fxc":
+                sm = re.search(r"Approximately\s+(\d+)\s+instruction slots used(?:\s*\((\d+)\s+texture,\s*(\d+)\s+arithmetic\))?", asm)
+                slots_n = int(sm.group(1)) if sm else 0
+                if sm and sm.group(2):
+                    tex_n = int(sm.group(2))
+                    alu_n = int(sm.group(3))
+                else:
+                    tex_n = len(re.findall(r"^\s*(?:sample\w*|ld\w*|gather\w*)\b", asm, re.M))
+                    alu_n = max(slots_n - tex_n, 0)
+                slots, tex_s, alu_s = (str(slots_n) if sm else "-"), str(tex_n), str(alu_n)
+                tm = re.search(r"dcl_temps\s+(\d+)", asm)
+                temps = tm.group(1) if tm else "0"
+            else:
+                dx_ops = len(re.findall(r"^\s*(?:%\d+\s*=|call\s+void\s+@dx\.op)", asm, re.M))
+                tex_n = len(re.findall(r"@dx\.op\.sample", asm))
+                slots, tex_s, alu_s, temps = str(dx_ops), str(tex_n), str(max(dx_ops - tex_n, 0)), "DXIL"
+            print(f"{name:32s} | {mc:24s} | {'PASS':6s} | {slots:6s} | {tex_s:4s} | {alu_s:5s} | {temps:5s} | {warn_cnt:4d}")
+    return 1 if fails else 0
+
+
+def _collect_mesh_submeshes(nodes: list) -> list[dict]:
+    found: list[dict] = []
+
+    def walk(items: list) -> None:
+        for it in items:
+            if it[0] != "obj":
+                continue
+            name, children = it[1], it[2]
+            if name == "mesh":
+                info: dict = {"has_u0": False, "has_u1": False, "has_ta": False, "shader": ""}
+                for ch in children:
+                    if ch[0] == "prop":
+                        if ch[1] == "u0":
+                            info["has_u0"] = True
+                        elif ch[1] == "u1":
+                            info["has_u1"] = True
+                        elif ch[1] == "ta":
+                            info["has_ta"] = True
+                    elif ch[0] == "obj" and ch[1] == "material":
+                        for mp_it in ch[2]:
+                            if mp_it[0] == "prop" and mp_it[1] == "shader" and mp_it[3]:
+                                raw = mp_it[3][0]
+                                info["shader"] = raw.decode("utf-8", errors="replace").rstrip("\x00") if isinstance(raw, (bytes, bytearray)) else str(raw)
+                found.append(info)
+            else:
+                walk(children)
+
+    walk(nodes)
+    return found
+
+
+def cmd_check_mod(args: argparse.Namespace) -> int:
+    mod_dir = Path(args.mod).resolve()
+    if not mod_dir.exists():
+        raise SystemExit(f"Error: mod directory not found: {mod_dir}")
+    engine = args.engine.lower()
+    fx_root = (mod_dir / "loading_screen" / "gfx" / "FX") if engine == "eu5" else (mod_dir / "gfx" / "FX")
+    repo_fx = resolve_fx_dir(args.fx_dir)
+
+    valid_effects: dict[str, dict] = {}
+    for base_sp in (repo_fx / "maliang.shader", repo_fx / "maliang_map.shader"):
+        if base_sp.exists():
+            valid_effects.update(parse_effects(base_sp))
+    if fx_root.exists():
+        for sp in sorted(fx_root.glob("*.shader")):
+            valid_effects.update(parse_effects(sp))
+
+    issues: list[str] = []
+    warnings: list[str] = []
+
+    track_a_core = [fx_root / "maliang.shader", fx_root / "maliang_noise_lut.dds", fx_root / "maliang_optics_lut.dds"]
+    present_a = sum(1 for p in track_a_core if p.exists())
+    if present_a == 0:
+        warnings.append(f"Track A core not bundled inside {mod_dir.name} (OK if loaded as separate MaLiang dependency mod).")
+    elif present_a < len(track_a_core):
+        issues.append(f"Incomplete Track A core in {fx_root}: found {present_a}/{len(track_a_core)} core files.")
+
+    models_dir = mod_dir / "gfx" / "models"
+    asset_files = sorted(models_dir.rglob("*.asset")) if models_dir.exists() else []
+    mesh_files = sorted(models_dir.rglob("*.mesh")) if models_dir.exists() else []
+
+    asset_refs = 0
+    for af in asset_files:
+        txt = af.read_text(encoding="utf-8", errors="replace")
+        for ln, line in enumerate(txt.splitlines(), 1):
+            code_part = line.split("#", 1)[0]
+            for sm in re.finditer(r'\bshader\s*=\s*"(maliang_\w+)"', code_part):
+                sh = sm.group(1)
+                asset_refs += 1
+                if sh not in valid_effects:
+                    sugg = difflib.get_close_matches(sh, list(valid_effects), n=3)
+                    issues.append(f"[ASSET_BAD_SHADER] {af.relative_to(mod_dir)}:{ln}: unknown '{sh}'" + (f" (did you mean {', '.join(sugg)}?)" if sugg else ""))
+
+    uv1_needed_vs = {"VS_maliang_billboard", "VS_maliang_orbit_quad", "VS_maliang_vortex", "VS_maliang_plexus_nodes", "VS_maliang_plexus_edges", "VS_maliang_plexus_facets", "VS_maliang_aux_burst", "VS_maliang_trail", "VS_maliang_form", "VS_maliang_blackhole_stream", "VS_maliang_getcolor"}
+    mesh_refs = 0
+    for mf in mesh_files:
+        try:
+            raw = mf.read_bytes()
+            if raw[:4] != b"@@b@":
+                continue
+            subs = _collect_mesh_submeshes(mesh_packer.parse_pdxmesh(raw))
+        except Exception as exc:
+            warnings.append(f"[MESH_PARSE_SKIP] {mf.relative_to(mod_dir)}: {exc}")
+            continue
+        for idx, sub in enumerate(subs):
+            sh = sub["shader"]
+            if not sh.startswith("maliang_"):
+                continue
+            mesh_refs += 1
+            if sh not in valid_effects:
+                sugg = difflib.get_close_matches(sh, list(valid_effects), n=3)
+                issues.append(f"[MESH_BAD_SHADER] {mf.relative_to(mod_dir)}#sub{idx}: unknown '{sh}'" + (f" (did you mean {', '.join(sugg)}?)" if sugg else ""))
+                continue
+            eff = valid_effects[sh]
+            defs_set = {d.split()[0] for d in eff["defines"]}
+            needs_uv1 = (eff.get("VertexShader") in uv1_needed_vs) or bool(defs_set & {"MALIANG_CLOTH_DYN", "MALIANG_VAT_DEFORM"})
+            if needs_uv1 and not sub["has_u1"]:
+                issues.append(f"[MESH_NO_UV1] {mf.relative_to(mod_dir)}#sub{idx} ({sh}): missing UV1 channel required by shader")
+            if eff.get("PixelShader") == "PS_maliang_pbr" and not sub["has_ta"]:
+                warnings.append(f"[MESH_NO_TANGENT] {mf.relative_to(mod_dir)}#sub{idx} ({sh}): missing TANGENT stream")
+
+    print(f"Checked mod '{mod_dir.name}' [{engine.upper()}]: {len(asset_files)} .asset ({asset_refs} MaLiang refs), {len(mesh_files)} .mesh ({mesh_refs} MaLiang submeshes)")
+    for w in warnings[:20]:
+        print("  WARN:", w)
+    if len(warnings) > 20:
+        print(f"  ... ({len(warnings) - 20} more warnings)")
+    if issues:
+        for err in issues:
+            print("  FAIL:", err)
+        return 1
+    print(f"CHECK-MOD PASS: 0 errors ({len(warnings)} warning(s)).")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="maliang.py",
@@ -688,6 +1219,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud = sub.add_parser("audit", help="Run zero-comment, knob-liveness, Effect/ML_OV_* reachability, and SPIR-V UB audit.")
     p_aud.add_argument("--presets-dir", help="Optional presets directory to audit")
     p_aud.set_defaults(func=cmd_audit)
+
+    p_bn = sub.add_parser("bench", help="Compile & benchmark GPU instruction slots/VGPRs via FXC (SM50) or DXC (SM60).")
+    p_bn.add_argument("--engine", default="ck3", choices=["ck3", "vic3", "eu5"], help="Target engine (default: ck3)")
+    p_bn.add_argument("--stage", default="ps", choices=["ps", "vs"], help="Shader stage to benchmark (default: ps)")
+    p_bn.add_argument("--effects", help="Comma-separated Effect names or aliases (defaults to representative suite)")
+    p_bn.add_argument("--game-dir", help="Optional path to game install root (auto-detected from Steam)")
+    p_bn.set_defaults(func=cmd_bench)
+
+    p_cm = sub.add_parser("check-mod", help="Validate a mod's .asset & binary .mesh files against MaLiang shader contracts.")
+    p_cm.add_argument("mod", help="Path to target Paradox mod root directory")
+    p_cm.add_argument("--engine", default="ck3", choices=["ck3", "vic3", "eu5"], help="Target engine (default: ck3)")
+    p_cm.set_defaults(func=cmd_check_mod)
 
     return p
 

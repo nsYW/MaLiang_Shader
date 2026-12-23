@@ -1132,4 +1132,152 @@ PixelShader =
 			}
 		]]
 	}
+
+	MainCode PS_maliang_saber_blade
+	{
+		Input = "VS_OUTPUT_MALIANG"
+		Output = "PS_MALIANG_OUT"
+		Code
+		[[
+			PDX_MAIN
+			{
+				float T = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+				float2 p = ( Input.UV0 - float2( 0.5f, 0.5f ) ) * 2.0f;
+				float SegD = MaliangSegSDF( p, float2( 0.0f, -0.82f ), float2( 0.0f, 0.82f ) );
+
+				float2 nUv1 = float2( Input.UV0.x * 2.6f, Input.UV0.y * 2.2f - T * 1.45f );
+				float2 nUv2 = float2( Input.UV0.x * 5.2f + 0.37f, Input.UV0.y * 4.4f - T * 2.60f );
+				float2 Turb = MaliangSampleCurlCloud( MaliangNoiseLUT, nUv1, nUv2, 0.24f * ML_CFG_GLOBAL_TURBULENCE );
+				float Warp = ( Turb.x - 0.5f ) * 0.14f * ML_CFG_GLOBAL_TURBULENCE;
+
+				float dCore = abs( SegD + Warp * 0.22f );
+				float dMid  = abs( SegD + Warp * 0.72f );
+				float dOut  = max( SegD + Warp * 1.25f, 0.0f );
+
+				float Core   = exp( -( dCore * dCore ) * 150.0f );
+				float Sheath = exp( -( dMid * dMid ) * 22.0f ) * ( 0.75f + 0.45f * Turb.y );
+				float Corona = exp( -dOut * 4.2f ) * ( 0.35f + 0.95f * smoothstep( 0.22f, 0.84f, Turb.x * 0.58f + Turb.y * 0.42f ) );
+				float BoxMask = ( 1.0f - smoothstep( 0.72f, 0.99f, abs( p.x ) ) ) * ( 1.0f - smoothstep( 0.78f, 0.99f, abs( p.y ) ) );
+
+				float Flicker = 0.88f + 0.16f * sin( T * 11.4f + Turb.x * 5.0f );
+				float Energy = ( Core * 1.45f + Sheath * 0.92f + Corona * 0.62f ) * BoxMask * Flicker;
+				float Alpha = saturate( Energy * 0.86f * ML_CFG_GLOBAL_OPACITY );
+				Alpha = MaliangApplyOpacity( Alpha, Input.Position.xy, Input.InstanceIndex );
+				clip( Alpha - 0.008f );
+
+				#ifdef MALIANG_SABER_THUNDER
+					float3 OuterC = float3( 0.30f, 0.14f, 0.96f );
+					float3 MidC   = float3( 0.24f, 0.78f, 1.00f );
+					float3 CoreC  = float3( 0.96f, 0.99f, 1.00f );
+				#else
+					float3 OuterC = float3( 0.92f, 0.16f, 0.05f );
+					float3 MidC   = float3( 1.00f, 0.58f, 0.14f );
+					float3 CoreC  = float3( 1.00f, 0.97f, 0.88f );
+				#endif
+
+				float3 Col = OuterC * ( Corona * 0.85f ) + MidC * ( Sheath * 1.15f ) + CoreC * ( Core * 2.10f );
+				float3 FinalRGB = MaliangToneGuard( Col * ML_CFG_SABER_INTENSITY * ML_CFG_GLOBAL_GLOW, 0.86f, 2.25f, 0.04f );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+			}
+		]]
+	}
+
+	MainCode PS_maliang_mir_surface
+	{
+		Input = "VS_OUTPUT_MALIANG"
+		Output = "PS_MALIANG_OUT"
+		Code
+		[[
+			PDX_MAIN
+			{
+				float3 dPdx = ddx( Input.WorldSpacePos );
+				float3 dPdy = ddy( Input.WorldSpacePos );
+				float3 FacetN = MaliangSafeNormalize( cross( dPdx, dPdy ), normalize( Input.Normal ) );
+				float HNorm = saturate( Input.UV2.x );
+				float ContourVal = HNorm * 7.0f;
+				float ContourFw = max( fwidth( ContourVal ), 0.02f );
+
+				float3 V = MaliangSafeNormalize( CameraPosition - Input.WorldSpacePos, float3( 0.0f, 0.0f, -1.0f ) );
+				if ( dot( FacetN, V ) < 0.0f )
+				{
+					FacetN = -FacetN;
+				}
+				float NdotV = saturate( dot( FacetN, V ) );
+
+				float3 KeyL = normalize( float3( 0.42f, 0.78f, 0.46f ) );
+				float NoL = saturate( dot( FacetN, KeyL ) );
+				float3 H = MaliangSafeNormalize( V + KeyL, FacetN );
+				float NoH = saturate( dot( FacetN, H ) );
+				float Spec = pow( NoH, 36.0f ) * 0.85f;
+
+				float cFrac = abs( frac( ContourVal ) - 0.5f ) * 2.0f;
+				float ContourLine = smoothstep( 1.0f - saturate( ContourFw * 1.8f + 0.08f ), 1.0f, cFrac );
+				float Rim = ( 1.0f - NdotV ) * ( 1.0f - NdotV );
+
+				float3 ValleyCol = float3( 0.06f, 0.24f, 0.32f );
+				float3 JadeMid   = float3( 0.22f, 0.68f, 0.56f );
+				float3 CrestGold = float3( 1.00f, 0.86f, 0.44f );
+				float3 BaseCol = lerp( ValleyCol, JadeMid, smoothstep( 0.15f, 0.72f, HNorm ) );
+				BaseCol = lerp( BaseCol, CrestGold, smoothstep( 0.66f, 0.96f, HNorm ) );
+
+				float3 Lit = BaseCol * ( 0.32f + 0.82f * NoL ) + CrestGold * ( Spec + ContourLine * 0.68f ) + float3( 0.46f, 0.92f, 0.82f ) * ( Rim * 0.55f );
+				float Alpha = saturate( ( 0.58f + 0.34f * Rim + 0.28f * ContourLine ) * Input.UV2.y * ML_CFG_GLOBAL_OPACITY );
+				Alpha = MaliangApplyOpacity( Alpha, Input.Position.xy, Input.InstanceIndex );
+				clip( Alpha - 0.01f );
+				float3 FinalRGB = MaliangToneGuard( Lit * ML_CFG_GLOBAL_GLOW, 0.80f, 1.85f, 0.03f );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+			}
+		]]
+	}
+
+	MainCode PS_maliang_shine_rays
+	{
+		Input = "VS_OUTPUT_MALIANG"
+		Output = "PS_MALIANG_OUT"
+		Code
+		[[
+			PDX_MAIN
+			{
+				float T = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+				float2 C = ( Input.UV0 - float2( 0.5f, 0.5f ) ) * 2.0f;
+				float R = length( C );
+				clip( 0.99f - R );
+
+				float Ang = MaliangSafeAtan2( C.y, C.x );
+				float2 CenterUV = float2( 0.5f, 0.5f );
+				float2 RayStep = ( CenterUV - Input.UV0 ) * 0.125f;
+
+				float3 Accum = vec3( 0.0f );
+				float Decay = 1.0f;
+				float2 CurUV = Input.UV0;
+				for ( int k = 0; k < 6; ++k )
+				{
+					float2 uvR = saturate( CenterUV + ( CurUV - CenterUV ) * 1.025f );
+					float2 uvG = saturate( CurUV );
+					float2 uvB = saturate( CenterUV + ( CurUV - CenterUV ) * 0.975f );
+					float4 sR = PdxTex2DLod0( DiffuseMap, uvR );
+					float4 sG = PdxTex2DLod0( DiffuseMap, uvG );
+					float4 sB = PdxTex2DLod0( DiffuseMap, uvB );
+					float3 Tap = float3( sR.r * sR.a, sG.g * sG.a, sB.b * sB.a );
+					float Shimmer = PdxTex2DLod0( MaliangNoiseLUT, float2( frac( Ang * 0.3183099f + T * 0.04f ), R * 0.75f - T * 0.14f + float( k ) * 0.09f ) ).r;
+					Accum += ( Tap * 0.72f + vec3( 0.28f ) ) * ( 0.45f + 0.85f * Shimmer ) * Decay;
+					CurUV += RayStep;
+					Decay *= 0.80f;
+				}
+				Accum *= 0.26f;
+
+				float RadialSpokes = 0.52f + 0.48f * pow( saturate( 0.5f + 0.5f * cos( Ang * 14.0f + sin( T * 0.85f ) * 1.2f ) ), 2.2f );
+				float CoreBoost = exp( -R * R * 4.5f ) * 0.75f;
+				float OuterFade = ( 1.0f - smoothstep( 0.28f, 0.98f, R ) );
+				float3 WarmCol = lerp( float3( 1.00f, 0.78f, 0.32f ), float3( 1.00f, 0.96f, 0.82f ), saturate( CoreBoost + 0.25f ) );
+				float3 RayRGB = Accum * WarmCol * ( RadialSpokes * 1.35f + CoreBoost );
+
+				float Alpha = saturate( ( dot( Accum, float3( 0.33f, 0.34f, 0.33f ) ) * RadialSpokes + CoreBoost * 0.55f ) * OuterFade * 0.76f * ML_CFG_GLOBAL_OPACITY );
+				Alpha = MaliangApplyOpacity( Alpha, Input.Position.xy, Input.InstanceIndex );
+				clip( Alpha - 0.008f );
+				float3 FinalRGB = MaliangToneGuard( RayRGB * ML_CFG_GLOBAL_GLOW, 0.82f, 2.05f, 0.04f );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+			}
+		]]
+	}
 }
