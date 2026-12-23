@@ -2,7 +2,7 @@
 
 本文档面向两类读者：
 1. **玩家与美术调参者**：通过特效配方库（`presets/`）与零依赖 CLI（`tools/maliang.py`）安装、微调参数、启停 Track B 原版覆写，并在游戏内实时热重载。
-2. **Mod 与技术美术开发者**：调用 15 个核心 `.fxh` 基元模块组合新特效/新材质、按顶点属性协议构建自定义网格、跨 CK3 / Vic3 / EU5（含 DX12 与 Vulkan）移植。
+2. **Mod 与技术美术开发者**：调用 21 个核心与五域原子 `.fxh` 基元模块（32 组单 Pass 原子）组合新特效/新材质、按顶点属性协议构建自定义网格、跨 CK3 / Vic3 / EU5（含 DX12 与 Vulkan）移植。
 
 ---
 
@@ -10,11 +10,11 @@
 
 ```text
 gfx/FX/                                          # 核心 Track A（100% 零原版覆写，抗游戏更新）
-├── maliang.shader                               # 159 套 PBR / 原子薄片组合 / POM / 六边形去重复 / DQS / AE&AviUtl&TNO 特效 Effect
+├── maliang.shader                               # 200 套 PBR / 五域原子基元 / 哥窑天目 / 水墨赛璐璐 / 单Pass黑科技与高等几何 Effect
 ├── maliang_map.shader                           # 6 套跨引擎大地图 Fast-PBR Effect（CK3 默认，Vic3/EU5 见 docs/maliang_map_*.shader）
 ├── maliang_noise_lut.dds                        # 256×256 RGBA8 预烘焙 Curl+FBM 噪波图（9 Mips）
 ├── maliang_optics_lut.dds                       # 256×256 RGBA16F 八波段光学 LUT（9 Mips）
-└── maliang/                                     # 16 个正交零注释核心模块（含 maliang_atoms.fxh，见第 4 节）
+└── maliang/                                     # 21 个正交零注释核心与五域原子模块（含 maliang_atom_*.fxh，见第 4 节）
 
 tools/                                           # 零依赖 Python 3 工具链
 ├── maliang.py                                   # 统一 CLI：list / new / compose / config / install / patches / grade / audit / bench / check-mod
@@ -57,7 +57,7 @@ python tools/maliang.py patches remove --engine eu5 --modules B1,B3 --mod "你�
 马良采用 **「纯代码预设库 + 零依赖 Python 3 CLI + 引擎内真实热重载」** 工作流：直接以 `gfx/FX/maliang.shader` 与 `maliang_user_config.fxh` 为单一真相源（零参数漂移），在真实引擎光照与噪波下所见即所得调参。
 
 ```bash
-# 1) 浏览所有内置 Effect、简称别名、138 项活跃参数与现成预设
+# 1) 浏览所有内置 Effect、简称别名、150 项活跃参数与现成预设
 python tools/maliang.py list aliases
 python tools/maliang.py list knobs --group GRADE
 python tools/maliang.py list presets
@@ -71,7 +71,7 @@ python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.2
 python tools/maliang.py grade --list
 python tools/maliang.py grade ancient_scroll
 
-# 4) 用声明式基元组合器把 10×16×13 个原子自由拼装成零注释专用 .shader（自动带同步 Shadow Pass）
+# 4) 用声明式基元组合器把 17×28×31 个原子自由拼装成零注释专用 .shader（自动带同步 Shadow Pass）
 python tools/maliang.py compose --list-atoms
 python tools/maliang.py compose my_wet_jade_armor --domain dqs,pom --base jade,bronze --layer wet_coat,ink_outline -o gfx/FX/my_wet_jade_armor.shader
 #    或基于已有 Effect 生成局部覆写 .shader（ML_OV_* 编译期覆写，零运行时开销）
@@ -114,21 +114,26 @@ reloadfx all
 
 ---
 
-## 4. 15 个核心模块速查与开发者组合配方
+## 4. 21 个核心与五域原子模块速查与开发者组合配方
 
 ### 模块清单一览
 
 | 文件 | 阶段 | 核心公开函数 / 入口 |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | 共用 | 142 项 `ML_CFG_*` 参数（141 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | 共用 | 150 项 `ML_CFG_*` 参数（149 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | 共用 | `MaliangTime`、`MaliangGetPortraitLightDir/Type`、`MaliangPackOutput`、`MaliangApplyOpacity`、`MaliangColorMaskBlend`、全部 `TextureSampler` 与 `ConstantBuffer(5)` |
 | `maliang_states.fxh` | 状态 | `maliang_no_cull`、`maliang_back_cull`、`maliang_shadow_rs`、`maliang_rt_opaque/alpha/additive/premul`、`maliang_alpha_to_coverage`、`maliang_depth_rw/ro` |
 | `maliang_math.fxh` | 共用 | `MaliangSafeNormalize`、`MaliangSafeAtan2`、`MaliangRotX/Y/Z`、`MaliangHash3`、`MaliangBeltramiCurl3D`、`MaliangCapsuleSDF`、`MaliangPortraitBodySDF`、`MaliangSoftBodyFade`、`MaliangHeadAvoidFade`、`MaliangDecodeQuad`、`MaliangBillboardBasis`、`MaliangHandFrame`、`MaliangToneGuard`、`MaliangPrismRimFast`、`MaliangBoxSDF`、`MaliangSegSDF`、`MaliangColorOverLife`、`MaliangEaseOutBack`、`MaliangSpringOsc`、`MaliangSampleCurlCloud`、`MaliangSampleVolume3D`、`MaliangSharpenA2C` |
-| `maliang_atoms.fxh` | 共用+PS | ILM/Wētā/Belcour/TNO 原子库：`SMaliangSlab`、`MaliangSlabBase/Layer/Mix`、`MaliangAtomMetalFresnel`、`MaliangAtomWetness`、`MaliangAtomFiberChiang`、`MaliangAtomHGPhase`、`MaliangAtomCoronaGlow`、`MaliangAtomBoxFilterPulse`、`MaliangAtomSeamGridAA`、`MaliangAtomBoundaryErode`、`MaliangAtomRayPlaneDiff`、`MaliangAtomRayWaveNewton` |
-| `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`、`MaliangSkinExactLBS`（精确余子式+Frobenius 补体积）、`MaliangSkinPosOnly` |
-| `maliang_dynamics.fxh` | VS | `MaliangRodriguesRMF`、`MaliangInwardRectify`、`MaliangApplyClothWaveTBN`、`MaliangApplyMicroMotion`、`MaliangCometEmitterWithVel`、`VS_maliang_standard/shadow/mesh_anim/ribbon` |
-| `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`、`MaliangSampleBrdfLut`、`MaliangSampleJadeBeer`、`MaliangSampleBlackbody`、`MaliangSampleSilkTint/JadeRim/Prism`、`MaliangComputeMicroGeoAndSpecAA`、`MaliangEvalClearcoat`、`MaliangEvalUnifiedIBL`、`MaliangEvalDirectLights` |
-| `maliang_materials.fxh` | PS | `MaliangDCharlie`、`MaliangVNeubelt`、`MaliangGoldGlintFast`、`MaliangApplySilkBrocade`、`MaliangApplyHairFeather`、`MaliangJadeInteriorParallax`、`PS_maliang_pbr`、`PS_maliang_court_selection` |
+| `maliang_atoms.fxh` | 总伞 | 统一引入下方 5 个五域正交原子模块，保持全库零循环依赖 |
+| `maliang_atom_domain.fxh` | 共用+PS | 空间/UV 变形原子：`MaliangAtomBoxFilterPulse`、`MaliangAtomBoundaryErode`、`MaliangAtomDeformBarr`、`MaliangAtomConePageCurl`、`MaliangAtomPGAScrewMotor`、`MaliangAtomConformalDroste`、`MaliangAtomFlowMapDualPhase`、`MaliangAtomHoloGlitchPrism`、`MaliangAtomSeamGridAA`、`MaliangAtomNearestUVAA`、`MaliangAtomEyeCorneaRefract`、`MaliangAtomInteriorMap`、`MaliangAtomPoincareHyperbolic`、`MaliangAtomCurlDomainWarp` |
+| `maliang_atom_field.fxh` | 共用+PS | 场/SDF/光追原子：`MaliangAtomQuadBezierSDF`、`MaliangAtomHopfVillarceau`、`MaliangAtomGyroidCarving`、`MaliangAtomJacobianCaustics`、`MaliangAtomHexForcefield`、`MaliangAtomDashSDF`、`MaliangAtomVoronoiCrackle`、`MaliangAtomTriplanarRNM`、`MaliangAtomPhasorNoise2D`、`MaliangAtomRayPlaneDiff`、`MaliangAtomRayWaveNewton` |
+| `maliang_atom_optic.fxh` | 共用+PS | 表面光学/微面/NPR 原子：`MaliangAtomHGPhase`、`MaliangAtomMetalFresnel`、`MaliangAtomShadowTerminator`、`MaliangAtomAnisoGGX`、`MaliangAtomSheenLTC`、`MaliangAtomSGGXMicroflake`、`MaliangAtomDiffractionGrating`、`MaliangAtomCauchyDispersion`、`MaliangAtomAiryThinFilmRGB`、`MaliangAtomCelTerminator`、`MaliangAtomCMYKHalftone`、`MaliangAtomFiberChiang`、`MaliangAtomWeingartenTensor`、`MaliangAtomConvexGemTrace` |
+| `maliang_atom_slab.fxh` | PS | 层叠薄片与介质原子：`SMaliangSlab`、`MaliangSlabBase/Mix/Layer`、`MaliangAtomCoatDarkening`、`MaliangAtomWetness`、`MaliangAtomTopCoatAccum`、`MaliangAtomBurleySSS`、`MaliangSlabDualSpecular`、`MaliangSlabThinWalled`、`MaliangAtomGuofengInkSlab`、`MaliangAtomLiquidVessel`、`MaliangAtomGoursatCrystal` |
+| `maliang_atom_radiance.fxh` | 共用+PS | 辐射/面光源/锐化/体积原子：`MaliangAtomCoronaGlow`、`MaliangAtomCosinePalette`、`MaliangAtomOpticalFlare`、`MaliangAtomAreaLightMRP`、`MaliangAtomBodyAnalyticAOShadow`、`MaliangAtomFfxCAS5`、`MaliangAtomPeakGlow`、`MaliangAtomPocketUniverse` |
+| `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`、`MaliangSkinExactLBS`（精确余子式+Frobenius 补体积+Kavan DQS）、`MaliangSkinPosOnly` |
+| `maliang_dynamics.fxh` | VS | `MaliangRodriguesRMF`、`MaliangInwardRectify`、`MaliangApplyClothWaveTBN`、`MaliangApplyMicroMotion`（含 Barr/翻页/PGA/卷轴/破碎/VAT）、`MaliangCometEmitterWithVel`、`VS_maliang_standard/shadow/mesh_anim/ribbon/tao_knot/mir_surface` |
+| `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`、`MaliangSampleBrdfLut`、`MaliangSampleJadeBeer`、`MaliangSampleBlackbody`、`MaliangSampleSilkTint/JadeRim/Prism`、`MaliangComputeMicroGeoAndSpecAA`、`MaliangEvalClearcoat`、`MaliangEvalUnifiedIBL`、`MaliangEvalDirectLights`（含 Disney 明暗柔化 + AnisoGGX + Karis MRP） |
+| `maliang_materials.fxh` | PS | `MaliangHexTileWeights`、`MaliangEvalPOM`、`MaliangApplySilkBrocade`（Zeltner LTC + SGGX）、`MaliangApplyHairFeather`、`MaliangApplyMaterialMorph`、`MaliangJadeInteriorParallax`、`PS_maliang_pbr`（全套零开销按需原子挂钩）、`PS_maliang_court_selection` |
 | `maliang_physics.fxh` | 共用 | `MaliangAnalyticBounceY`、`MaliangErraticDart`、`MaliangApplyShieldDeflect`、`MaliangPlexusTrajectoryEx`、`MaliangPlexusTrajectory` |
 | `maliang_primitives.fxh` | PS | `MaliangEvalRaySphere`、`MaliangEvalRayCube`、`MaliangRenderPrimitive` |
 | `maliang_plexus.fxh` | VS+PS | `VS/PS_maliang_plexus_{nodes,edges,facets}`、`VS/PS_maliang_aux_burst`、`VS/PS_maliang_trail` |

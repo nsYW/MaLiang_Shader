@@ -190,6 +190,22 @@ VertexShader =
 					Tan = MaliangSafeNormalize( MaliangQuatRotate( ShQ, Tan ), Tan );
 				}
 			#endif
+			#ifdef MALIANG_DEFORM_BARR
+				float Tb = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+				float BendCurv = sin( Tb * 1.15f ) * 0.0085f * ML_CFG_DYN_WIND_AMP;
+				float TwistBarr = cos( Tb * 0.85f ) * 0.012f * ML_CFG_DYN_WIND_AMP;
+				MaliangAtomDeformBarr( Pos, Nrm, Tan, 96.0f, 0.0012f, TwistBarr, BendCurv, float2( -45.0f, 65.0f ) );
+			#endif
+			#ifdef MALIANG_PAGE_CURL
+				float Tp = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+				float CurlProg = 0.5f - 0.5f * cos( Tp * 0.65f );
+				float4 CurlP = float4( lerp( 18.0f, -14.0f, CurlProg * saturate( ML_CFG_SCROLL_PROGRESS ) ), -28.0f, lerp( 0.92f, 0.36f, CurlProg ), 0.14f );
+				MaliangAtomConePageCurl( CurlP, 0.22f, Pos, Nrm, Tan );
+			#endif
+			#ifdef MALIANG_PGA_SCREW
+				float Tpg = MaliangTime() * ML_CFG_GLOBAL_SPEED;
+				MaliangAtomPGAScrewMotor( float3( 0.0f, 112.0f, 0.0f ), float3( 0.0f, 1.0f, 0.0f ), Tpg * 0.85f, sin( Tpg * 1.35f ) * 4.5f, Pos, Nrm, Tan );
+			#endif
 		}
 
 		void MaliangCometEmitterWithVel(
@@ -292,7 +308,7 @@ VertexShader =
 				float3 Nrm = In.Normal;
 				float3 Tan = In.Tangent.xyz;
 
-				#if defined( MALIANG_CLOTH_DYN ) || defined( MALIANG_VAT_DEFORM ) || defined( MALIANG_SCROLL_UNROLL ) || defined( MALIANG_SHATTER_FX ) || defined( MALIANG_DQS_SKIN )
+				#if defined( MALIANG_CLOTH_DYN ) || defined( MALIANG_VAT_DEFORM ) || defined( MALIANG_SCROLL_UNROLL ) || defined( MALIANG_SHATTER_FX ) || defined( MALIANG_DQS_SKIN ) || defined( MALIANG_DEFORM_BARR ) || defined( MALIANG_PAGE_CURL ) || defined( MALIANG_PGA_SCREW )
 					#ifdef PDX_MESH_BLENDSHAPES
 						ApplyBlendShapes( Pos, Nrm, Tan, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
 					#endif

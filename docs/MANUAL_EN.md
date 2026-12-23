@@ -2,7 +2,7 @@
 
 This manual covers two workflows:
 1. **Players & Artists**: Installation, per-effect recipes (`presets/`), zero-dependency CLI (`tools/maliang.py`), Track B toggling, and in-game `reloadfx all` hot-reload.
-2. **Mod & Tech-Art Developers**: Composing custom shaders from the 15 `.fxh` primitive modules, mesh vertex attribute packing contracts, and porting across **CK3**, **Victoria 3**, and **Europa Universalis V (DX12 & Vulkan)**.
+2. **Mod & Tech-Art Developers**: Composing custom shaders from the 21 `.fxh` core & 5-domain atom modules (32 single-pass atoms), mesh vertex attribute packing contracts, and porting across **CK3**, **Victoria 3**, and **Europa Universalis V (DX12 & Vulkan)**.
 
 ---
 
@@ -10,11 +10,11 @@ This manual covers two workflows:
 
 ```text
 gfx/FX/                                          # Core Track A (100% ZERO vanilla overrides)
-├── maliang.shader                               # 159 PBR / Atomic Slab / POM / Hex-Tile / DQS / AE, AviUtl & TNO VFX Effects
+├── maliang.shader                               # 200 PBR / 5-Domain Atom / Porcelain / Ink / Cel / Black-Tech & Geometry VFX Effects
 ├── maliang_map.shader                           # 6 Cross-Engine Map Fast-PBR Effects (CK3 default; Vic3/EU5 in docs/maliang_map_*.shader)
 ├── maliang_noise_lut.dds                        # Prebaked 256×256 RGBA8 Curl+FBM LUT (9 mips)
 ├── maliang_optics_lut.dds                       # Prebaked 256×256 RGBA16F 8-Band Atlas (9 mips)
-└── maliang/                                     # 16 orthogonal zero-comment modules (incl. maliang_atoms.fxh, Section 4)
+└── maliang/                                     # 21 orthogonal zero-comment core & 5-domain atom modules (Section 4)
 
 tools/                                           # Zero-dependency Python 3 toolchain
 ├── maliang.py                                   # Unified CLI: list / new / compose / config / install / patches / grade / audit / bench / check-mod
@@ -54,10 +54,10 @@ python tools/maliang.py patches remove --engine eu5 --modules B1,B3 --mod "path/
 
 ## 2. Preset Library, CLI (`tools/maliang.py`) & In-Game Hot-Reload
 
-MaLiang uses a **pure-code preset library + zero-dependency Python 3 CLI + native in-game hot-reload** workflow. The CLI reads Effects directly from `gfx/FX/maliang.shader` and all **138** live knobs from `maliang_user_config.fxh` (single source of truth, zero parameter drift), letting you iterate directly under real engine lighting and noise.
+MaLiang uses a **pure-code preset library + zero-dependency Python 3 CLI + native in-game hot-reload** workflow. The CLI reads Effects directly from `gfx/FX/maliang.shader` and all **150** live knobs from `maliang_user_config.fxh` (single source of truth, zero parameter drift), letting you iterate directly under real engine lighting and noise.
 
 ```bash
-# 1) Inspect built-in Effects, short aliases, 138 live knobs, and ready-to-drop presets
+# 1) Inspect built-in Effects, short aliases, 150 live knobs, and ready-to-drop presets
 python tools/maliang.py list aliases
 python tools/maliang.py list knobs --group GRADE
 python tools/maliang.py list presets
@@ -71,7 +71,7 @@ python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.2
 python tools/maliang.py grade --list
 python tools/maliang.py grade ancient_scroll
 
-# 4) Declaratively compose custom shaders from 10×16×13 orthogonal atoms (auto-generates matching Shadow pass)
+# 4) Declaratively compose custom shaders from 17×28×31 orthogonal atoms (auto-generates matching Shadow pass)
 python tools/maliang.py compose --list-atoms
 python tools/maliang.py compose my_wet_jade_armor --domain dqs,pom --base jade,bronze --layer wet_coat,ink_outline -o gfx/FX/my_wet_jade_armor.shader
 #    or clone an existing Effect with ML_OV_* local overrides (zero runtime cost)
@@ -114,21 +114,26 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 
 ---
 
-## 4. 15-Module Primitive Catalog & Composition Recipes
+## 4. 21-Module Core & 5-Domain Atom Catalog
 
 ### Module Map
 
 | File | Stage | Public Primitives / Entrypoints |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | Shared | 142 `ML_CFG_*` knobs (141 `ML_OV_*` overridable + 1 global `#define`), `MaliangEvalSizeCurve`, `MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` | Shared | 150 `ML_CFG_*` knobs (149 `ML_OV_*` overridable + 1 global `#define`), `MaliangEvalSizeCurve`, `MaliangEvalAlphaCurve` |
 | `maliang_platform.fxh` | Shared | `MaliangTime`, `MaliangGetPortraitLightDir/Type`, `MaliangPackOutput`, `MaliangApplyOpacity`, `MaliangColorMaskBlend`, samplers, `ConstantBuffer(5)` |
 | `maliang_states.fxh` | State | `maliang_no_cull`, `maliang_back_cull`, `maliang_shadow_rs`, `maliang_rt_opaque/alpha/additive/premul`, `maliang_alpha_to_coverage`, `maliang_depth_rw/ro` |
 | `maliang_math.fxh` | Shared | `MaliangSafeNormalize`, `MaliangSafeAtan2`, `MaliangRotX/Y/Z`, `MaliangHash3`, `MaliangBeltramiCurl3D`, `MaliangCapsuleSDF`, `MaliangPortraitBodySDF`, `MaliangSoftBodyFade`, `MaliangHeadAvoidFade`, `MaliangDecodeQuad`, `MaliangBillboardBasis`, `MaliangHandFrame`, `MaliangToneGuard`, `MaliangPrismRimFast`, `MaliangBoxSDF`, `MaliangSegSDF`, `MaliangColorOverLife`, `MaliangEaseOutBack`, `MaliangSpringOsc`, `MaliangSampleCurlCloud`, `MaliangSampleVolume3D`, `MaliangSharpenA2C` |
-| `maliang_atoms.fxh` | Shared+PS | ILM/Wētā/Belcour/TNO Atom Library: `SMaliangSlab`, `MaliangSlabBase/Layer/Mix`, `MaliangAtomMetalFresnel`, `MaliangAtomWetness`, `MaliangAtomFiberChiang`, `MaliangAtomHGPhase`, `MaliangAtomCoronaGlow`, `MaliangAtomBoxFilterPulse`, `MaliangAtomSeamGridAA`, `MaliangAtomBoundaryErode`, `MaliangAtomRayPlaneDiff`, `MaliangAtomRayWaveNewton` |
-| `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`, `MaliangSkinExactLBS` (cofactor normal + Frobenius volume push), `MaliangSkinPosOnly` |
-| `maliang_dynamics.fxh` | VS | `MaliangRodriguesRMF`, `MaliangInwardRectify`, `MaliangApplyClothWaveTBN`, `MaliangApplyMicroMotion`, `MaliangCometEmitterWithVel`, `VS_maliang_standard/shadow/mesh_anim/ribbon` |
-| `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`, `MaliangSampleBrdfLut`, `MaliangSampleJadeBeer`, `MaliangSampleBlackbody`, `MaliangSampleSilkTint/JadeRim/Prism`, `MaliangComputeMicroGeoAndSpecAA`, `MaliangEvalClearcoat`, `MaliangEvalUnifiedIBL`, `MaliangEvalDirectLights` |
-| `maliang_materials.fxh` | PS | `MaliangDCharlie`, `MaliangVNeubelt`, `MaliangGoldGlintFast`, `MaliangApplySilkBrocade`, `MaliangApplyHairFeather`, `MaliangJadeInteriorParallax`, `PS_maliang_pbr`, `PS_maliang_court_selection` |
+| `maliang_atoms.fxh` | Umbrella | Acyclic 5-line umbrella including the 5 orthogonal atom modules below |
+| `maliang_atom_domain.fxh` | Shared+PS | Domain/UV warp atoms: `MaliangAtomBoxFilterPulse`, `MaliangAtomBoundaryErode`, `MaliangAtomDeformBarr`, `MaliangAtomConePageCurl`, `MaliangAtomPGAScrewMotor`, `MaliangAtomConformalDroste`, `MaliangAtomFlowMapDualPhase`, `MaliangAtomHoloGlitchPrism`, `MaliangAtomSeamGridAA`, `MaliangAtomNearestUVAA`, `MaliangAtomEyeCorneaRefract`, `MaliangAtomInteriorMap`, `MaliangAtomPoincareHyperbolic`, `MaliangAtomCurlDomainWarp` |
+| `maliang_atom_field.fxh` | Shared+PS | Field/SDF/Ray atoms: `MaliangAtomQuadBezierSDF`, `MaliangAtomHopfVillarceau`, `MaliangAtomGyroidCarving`, `MaliangAtomJacobianCaustics`, `MaliangAtomHexForcefield`, `MaliangAtomDashSDF`, `MaliangAtomVoronoiCrackle`, `MaliangAtomTriplanarRNM`, `MaliangAtomPhasorNoise2D`, `MaliangAtomRayPlaneDiff`, `MaliangAtomRayWaveNewton` |
+| `maliang_atom_optic.fxh` | Shared+PS | Optical/BRDF/NPR atoms: `MaliangAtomHGPhase`, `MaliangAtomMetalFresnel`, `MaliangAtomShadowTerminator`, `MaliangAtomAnisoGGX`, `MaliangAtomSheenLTC`, `MaliangAtomSGGXMicroflake`, `MaliangAtomDiffractionGrating`, `MaliangAtomCauchyDispersion`, `MaliangAtomAiryThinFilmRGB`, `MaliangAtomCelTerminator`, `MaliangAtomCMYKHalftone`, `MaliangAtomFiberChiang`, `MaliangAtomWeingartenTensor`, `MaliangAtomConvexGemTrace` |
+| `maliang_atom_slab.fxh` | PS | Layered slab & medium atoms: `SMaliangSlab`, `MaliangSlabBase/Mix/Layer`, `MaliangAtomCoatDarkening`, `MaliangAtomWetness`, `MaliangAtomTopCoatAccum`, `MaliangAtomBurleySSS`, `MaliangSlabDualSpecular`, `MaliangSlabThinWalled`, `MaliangAtomGuofengInkSlab`, `MaliangAtomLiquidVessel`, `MaliangAtomGoursatCrystal` |
+| `maliang_atom_radiance.fxh` | Shared+PS | Radiance/Area-Light/CAS/Volumetric atoms: `MaliangAtomCoronaGlow`, `MaliangAtomCosinePalette`, `MaliangAtomOpticalFlare`, `MaliangAtomAreaLightMRP`, `MaliangAtomBodyAnalyticAOShadow`, `MaliangAtomFfxCAS5`, `MaliangAtomPeakGlow`, `MaliangAtomPocketUniverse` |
+| `maliang_skinning.fxh` | VS | `MaliangLoadJointCols`, `MaliangSkinExactLBS` (cofactor normal + Frobenius volume push + Kavan DQS), `MaliangSkinPosOnly` |
+| `maliang_dynamics.fxh` | VS | `MaliangRodriguesRMF`, `MaliangInwardRectify`, `MaliangApplyClothWaveTBN`, `MaliangApplyMicroMotion` (Barr/PageCurl/PGA/Scroll/Shatter/VAT), `MaliangCometEmitterWithVel`, `VS_maliang_standard/shadow/mesh_anim/ribbon/tao_knot/mir_surface` |
+| `maliang_lighting.fxh` | PS | `MaliangSampleAiryDielectric/Bronze`, `MaliangSampleBrdfLut`, `MaliangSampleJadeBeer`, `MaliangSampleBlackbody`, `MaliangSampleSilkTint/JadeRim/Prism`, `MaliangComputeMicroGeoAndSpecAA`, `MaliangEvalClearcoat`, `MaliangEvalUnifiedIBL`, `MaliangEvalDirectLights` (Disney terminator + AnisoGGX + Karis MRP) |
+| `maliang_materials.fxh` | PS | `MaliangHexTileWeights`, `MaliangEvalPOM`, `MaliangApplySilkBrocade` (Zeltner LTC + SGGX), `MaliangApplyHairFeather`, `MaliangApplyMaterialMorph`, `MaliangJadeInteriorParallax`, `PS_maliang_pbr` (zero-cost opt-in atom hooks), `PS_maliang_court_selection` |
 | `maliang_physics.fxh` | Shared | `MaliangAnalyticBounceY`, `MaliangErraticDart`, `MaliangApplyShieldDeflect`, `MaliangPlexusTrajectoryEx`, `MaliangPlexusTrajectory` |
 | `maliang_primitives.fxh` | PS | `MaliangEvalRaySphere`, `MaliangEvalRayCube`, `MaliangRenderPrimitive` |
 | `maliang_plexus.fxh` | VS+PS | `VS/PS_maliang_plexus_{nodes,edges,facets}`, `VS/PS_maliang_aux_burst`, `VS/PS_maliang_trail` |

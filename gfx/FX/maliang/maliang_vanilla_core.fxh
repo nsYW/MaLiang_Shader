@@ -327,14 +327,23 @@ PixelShader =
 				if ( ZoomC * ShallowC > 0.01f )
 				{
 					float2 cp = WorldPos.xz * ( ( IsRiver > 0.5f ) ? 1.55f : 0.78f );
-					float w1 = sin( cp.x * 1.15f + cp.y * 0.85f + TimeSec * 1.40f ) * cos( cp.x * 0.72f - cp.y * 1.24f - TimeSec * 1.10f );
-					float w2 = sin( cp.x * 2.05f - cp.y * 1.65f - TimeSec * 1.75f ) * cos( cp.x * 1.48f + cp.y * 1.92f + TimeSec * 1.30f );
-					float cNet = 1.0f - abs( w1 * 0.58f + w2 * 0.42f );
-					float c2 = cNet * cNet;
-					float c4 = c2 * c2;
-					float Caustic = saturate( ( c4 * c4 - 0.18f ) * 1.45f ) * ShallowC * ZoomC * lerp( 0.20f, 1.0f, ShadowTerm );
-					float ShoreFoam = saturate( exp( -d * 2.8f ) ) * smoothstep( 0.45f, 0.92f, 0.5f + 0.5f * w1 ) * ZoomC;
-					WaterRGB += float3( 0.22f, 0.34f, 0.30f ) * ( Caustic * 0.42f * cs ) + float3( 0.16f, 0.19f, 0.20f ) * ( ShoreFoam * 0.18f * cs );
+					float4 ph = float4(
+						dot( cp, float2(  1.31f,  0.79f ) ) + TimeSec * 1.41f,
+						dot( cp, float2( -0.94f,  1.47f ) ) - TimeSec * 1.19f,
+						dot( cp, float2(  1.83f, -1.24f ) ) + TimeSec * 1.77f,
+						dot( cp, float2( -1.56f, -1.62f ) ) - TimeSec * 1.53f );
+					float4 sw = -sin( ph ) * float4( 0.24f, 0.21f, 0.15f, 0.12f );
+					float Hxx = dot( sw, float4( 1.7161f, 0.8836f, 3.3489f, 2.4336f ) );
+					float Hyy = dot( sw, float4( 0.6241f, 2.1609f, 1.5376f, 2.6244f ) );
+					float Hxy = dot( sw, float4( 1.0349f, -1.3818f, -2.2692f, 2.5272f ) );
+					float trH = Hxx + Hyy;
+					float detH = Hxx * Hyy - Hxy * Hxy;
+					float3 alphaC = min( d * 1.15f + 0.18f, 1.85f ) * float3( 0.236f, 0.250f, 0.268f );
+					float3 detJ = vec3( 1.0f ) + alphaC * trH + ( alphaC * alphaC ) * detH;
+					float3 cFocus = max( vec3( 1.0f ) / sqrt( detJ * detJ + vec3( 0.0484f ) ) - vec3( 0.88f ), vec3( 0.0f ) );
+					float3 CausticRGB = min( cFocus, vec3( 2.2f ) ) * ( ShallowC * ZoomC * lerp( 0.20f, 1.0f, ShadowTerm ) );
+					float ShoreFoam = saturate( exp( -d * 2.8f ) ) * smoothstep( 0.45f, 0.92f, 0.5f - 2.1f * sw.x ) * ZoomC;
+					WaterRGB += float3( 0.20f, 0.34f, 0.32f ) * CausticRGB * ( 0.36f * cs ) + float3( 0.16f, 0.19f, 0.20f ) * ( ShoreFoam * 0.18f * cs );
 				}
 			}
 		}

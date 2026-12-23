@@ -707,6 +707,46 @@ Code
 	#else
 		static const float ML_CFG_SHATTER_PROGRESS      = 0.55f;
 	#endif
+	#ifdef ML_OV_SHADOW_TERMINATOR
+		static const float ML_CFG_SHADOW_TERMINATOR     = ML_OV_SHADOW_TERMINATOR;
+	#else
+		static const float ML_CFG_SHADOW_TERMINATOR     = 0.85f;
+	#endif
+	#ifdef ML_OV_EYE_REFRACT
+		static const float ML_CFG_EYE_REFRACT           = ML_OV_EYE_REFRACT;
+	#else
+		static const float ML_CFG_EYE_REFRACT           = 0.032f;
+	#endif
+	#ifdef ML_OV_SHARPEN_CAS
+		static const float ML_CFG_SHARPEN_CAS           = ML_OV_SHARPEN_CAS;
+	#else
+		static const float ML_CFG_SHARPEN_CAS           = 0.65f;
+	#endif
+	#ifdef ML_OV_CRACKLE_SCALE
+		static const float ML_CFG_CRACKLE_SCALE         = ML_OV_CRACKLE_SCALE;
+	#else
+		static const float ML_CFG_CRACKLE_SCALE         = 7.50f;
+	#endif
+	#ifdef ML_OV_DIFFRACTION_PITCH
+		static const float ML_CFG_DIFFRACTION_PITCH     = ML_OV_DIFFRACTION_PITCH;
+	#else
+		static const float ML_CFG_DIFFRACTION_PITCH     = 1.65f;
+	#endif
+	#ifdef ML_OV_TOPCOAT_COVERAGE
+		static const float ML_CFG_TOPCOAT_COVERAGE      = ML_OV_TOPCOAT_COVERAGE;
+	#else
+		static const float ML_CFG_TOPCOAT_COVERAGE      = 0.72f;
+	#endif
+	#ifdef ML_OV_CEL_THRESH
+		static const float ML_CFG_CEL_THRESH            = ML_OV_CEL_THRESH;
+	#else
+		static const float ML_CFG_CEL_THRESH            = 0.48f;
+	#endif
+	#ifdef ML_OV_LIQUID_FILL
+		static const float ML_CFG_LIQUID_FILL           = ML_OV_LIQUID_FILL;
+	#else
+		static const float ML_CFG_LIQUID_FILL           = 0.42f;
+	#endif
 
 	float MaliangEvalSizeCurve( float Life, float SStart, float SPeak, float SEnd )
 	{

@@ -332,6 +332,8 @@ PixelShader =
 		void MaliangAccumOneLight(
 			SMaliangSurface S,
 			float3 LDir,
+			float3 LDirSpec,
+			float  SpecNorm,
 			float3 LInt,
 			float  ShadowTerm,
 			float3 DirectMS,
@@ -349,10 +351,26 @@ PixelShader =
 			if ( NdotL > 1e-4f )
 			{
 				float MicroVis = MaliangMicroShadow( NdotL, S.MicroAO );
-				float3 Rad = LInt * ( ShadowTerm * MicroVis * NdotL );
-				float3 H = MaliangSafeNormalize( S.V + LDir, S.N );
+				float TermVis = lerp( 1.0f, MaliangAtomShadowTerminator( S.GeoN, S.N, LDir, 0.0f ), saturate( ML_CFG_SHADOW_TERMINATOR ) );
+				float3 Rad = LInt * ( ShadowTerm * MicroVis * TermVis * NdotL );
+				float EonMix = saturate( ML_CFG_DIFFUSE_EON );
+				float3 DiffBRDF = ( EonMix > 0.01f )
+					? lerp( InvPiDiff, MaliangEvalEON( InvPiDiff * 3.14159265f, S.Roughness, LDir, S.V, NdotL, S.NdotV ), EonMix )
+					: InvPiDiff;
+				DiffOut += DiffBRDF * Rad;
+
+				#if defined( MALIANG_COURT_PBR ) && !defined( MALIANG_ENGINE_VIC3 ) && !defined( MALIANG_ENGINE_EU5 )
+					float NdotLs = saturate( dot( S.N, LDirSpec ) );
+					float3 H = MaliangSafeNormalize( S.V + LDirSpec, S.N );
+					float LdotH = saturate( dot( LDirSpec, H ) );
+					float3 RadSpec = LInt * ( ShadowTerm * MicroVis * TermVis * NdotLs * SpecNorm );
+				#else
+					float NdotLs = NdotL;
+					float3 H = MaliangSafeNormalize( S.V + LDir, S.N );
+					float LdotH = saturate( dot( LDir, H ) );
+					float3 RadSpec = Rad;
+				#endif
 				float NdotH = saturate( dot( S.N, H ) );
-				float LdotH = saturate( dot( LDir, H ) );
 				float t = 1.0f - LdotH;
 				float t2 = t * t;
 				float3 F = S.F0 + ( vec3( 1.0f ) - S.F0 ) * ( t2 * t2 * t );
@@ -363,15 +381,14 @@ PixelShader =
 					float3 FGulb = MaliangAtomMetalFresnel( S.F0, EdgeTint, LdotH );
 					F = lerp( F, FGulb, EdgeW );
 				}
-				float D = MaliangDGGX( NdotH, Alpha2 );
-				float V = MaliangVSmithGGXFast( S.NdotV, NdotL, Alpha );
-				float EonMix = saturate( ML_CFG_DIFFUSE_EON );
-				float3 DiffBRDF = ( EonMix > 0.01f )
-					? lerp( InvPiDiff, MaliangEvalEON( InvPiDiff * 3.14159265f, S.Roughness, LDir, S.V, NdotL, S.NdotV ), EonMix )
-					: InvPiDiff;
-
-				DiffOut += DiffBRDF * Rad;
-				SpecOut += ( F * ( D * V ) * DirectMS ) * Rad;
+				#if defined( MALIANG_SILK ) || defined( MALIANG_NEURAL_BROCADE )
+					float SpecDV = MaliangAtomAnisoGGX( S.N, S.T, S.B, S.V, LDirSpec, H, S.NdotV, NdotLs, Alpha, 0.45f * ML_CFG_ANISO_IBL );
+				#elif defined( MALIANG_BRONZE_LACQUER )
+					float SpecDV = MaliangAtomAnisoGGX( S.N, S.T, S.B, S.V, LDirSpec, H, S.NdotV, NdotLs, Alpha, -0.42f * ML_CFG_ANISO_IBL * S.Metalness );
+				#else
+					float SpecDV = MaliangDGGX( NdotH, Alpha2 ) * MaliangVSmithGGXFast( S.NdotV, NdotLs, Alpha );
+				#endif
+				SpecOut += ( F * SpecDV * DirectMS ) * RadSpec;
 			}
 			if ( SssStrength > 0.01f && SssThickness > 0.01f )
 			{
@@ -415,11 +432,14 @@ PixelShader =
 				{
 					float clt = CourtLight_Direction_Type[ci].w;
 					float3 LDir = vec3( 0.0f );
+					float3 LDirSpec = vec3( 0.0f );
+					float  SpecNorm = 1.0f;
 					float3 LInt = vec3( 0.0f );
 					bool Active = false;
 					if ( abs( clt - 1.0f ) < 0.5f )
 					{
 						LDir = MaliangSafeNormalize( -CourtLight_Direction_Type[ci].xyz, float3( 0.0f, 1.0f, 0.0f ) );
+						LDirSpec = LDir;
 						LInt = CourtLight_Color_Intensity[ci].rgb;
 						Active = ( ( LInt.r + LInt.g + LInt.b ) > 0.001f );
 					}
@@ -429,6 +449,7 @@ PixelShader =
 						float DistSq = max( dot( PosToL, PosToL ), 0.001f );
 						float Dist = sqrt( DistSq );
 						LDir = PosToL / Dist;
+						LDirSpec = LDir;
 						float Rad = max( CourtLight_Position_Radius[ci].w, 1.0f );
 						float sF = 1.0f - smoothstep( 0.0f, Rad, Dist );
 						float Atten = ( sF * sF ) / DistSq;
@@ -443,6 +464,10 @@ PixelShader =
 							float AngAtt = saturate( dot( LDir, -SpotDir ) * AngScale - CosO * AngScale );
 							Atten *= AngAtt * AngAtt;
 						}
+						if ( clt > 3.5f )
+						{
+							MaliangAtomAreaLightMRP( S.WorldPos, S.N, S.V, CourtLight_Position_Radius[ci].xyz, float3( 0.0f, 1.0f, 0.0f ), clamp( Rad * 0.08f, 1.2f, 18.0f ), 0.0f, Alpha, LDirSpec, SpecNorm );
+						}
 						float Scale = ( clt > 3.5f ) ? ( ( abs( clt - 4.0f ) < 0.5f ) ? ( saturate( dot( -LDir, MaliangSafeNormalize( CourtLight_Direction_Type[ci].xyz, float3( 0.0f, -1.0f, 0.0f ) ) ) ) * 220.0f ) : 120.0f ) : 1000.0f;
 						LInt = CourtLight_Color_Intensity[ci].xyz * CourtLight_Color_Intensity[ci].w * ( Scale * Atten );
 						Active = ( ( LInt.r + LInt.g + LInt.b ) > 0.001f );
@@ -450,7 +475,7 @@ PixelShader =
 					if ( Active )
 					{
 						Valid = true;
-						MaliangAccumOneLight( S, LDir, LInt, 1.0f, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+						MaliangAccumOneLight( S, LDir, LDirSpec, SpecNorm, LInt, 1.0f, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
 						float LumC = LInt.r + LInt.g + LInt.b;
 						if ( LumC > BestLum )
 						{
@@ -512,7 +537,7 @@ PixelShader =
 
 					if ( Active )
 					{
-						MaliangAccumOneLight( S, LDir, LInt, LightShadow, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+						MaliangAccumOneLight( S, LDir, LDir, 1.0f, LInt, LightShadow, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
 						if ( colSum > BestLum )
 						{
 							BestLum = colSum;
@@ -528,7 +553,7 @@ PixelShader =
 				float SunSum = SunLP._LightIntensity.r + SunLP._LightIntensity.g + SunLP._LightIntensity.b;
 				if ( SunSum > 0.05f )
 				{
-					MaliangAccumOneLight( S, SunLP._ToLightDir, SunLP._LightIntensity, SunLP._ShadowTerm, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+					MaliangAccumOneLight( S, SunLP._ToLightDir, SunLP._ToLightDir, 1.0f, SunLP._LightIntensity, SunLP._ShadowTerm, DirectMS, Alpha, Alpha2, InvPiDiff, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
 					KeyDir = SunLP._ToLightDir;
 					KeyCol = SunLP._LightIntensity;
 				}
@@ -539,10 +564,10 @@ PixelShader =
 					float3 SafeInvPi = SafeDiff * 0.31830989f;
 					float3 VirtualDir = normalize( float3( -0.45f, 0.72f, 0.52f ) );
 					float3 VirtualCol = ( max( DiffIBL, vec3( 0.0f ) ) * 2.20f + float3( 0.28f, 0.23f, 0.18f ) ) * LiftScale;
-					MaliangAccumOneLight( S, VirtualDir, VirtualCol, 1.0f, DirectMS, Alpha, Alpha2, SafeInvPi, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+					MaliangAccumOneLight( S, VirtualDir, VirtualDir, 1.0f, VirtualCol, 1.0f, DirectMS, Alpha, Alpha2, SafeInvPi, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
 					float3 VirtualFillDir = MaliangSafeNormalize( S.V * 0.72f + float3( 0.22f, 0.65f, 0.0f ), float3( 0.0f, 1.0f, 0.0f ) );
 					float3 VirtualFillCol = ( max( DiffIBL, vec3( 0.0f ) ) * 1.40f + float3( 0.20f, 0.17f, 0.14f ) ) * LiftScale;
-					MaliangAccumOneLight( S, VirtualFillDir, VirtualFillCol, 1.0f, DirectMS, Alpha, Alpha2, SafeInvPi, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
+					MaliangAccumOneLight( S, VirtualFillDir, VirtualFillDir, 1.0f, VirtualFillCol, 1.0f, DirectMS, Alpha, Alpha2, SafeInvPi, SssThickness, SssCol, SssStrength, DiffOut, SpecOut, TranslOut );
 					KeyDir = VirtualDir;
 					KeyCol = VirtualCol;
 				}

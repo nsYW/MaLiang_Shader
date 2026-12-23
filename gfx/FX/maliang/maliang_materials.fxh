@@ -2,19 +2,6 @@ PixelShader =
 {
 	Code
 	[[
-		float MaliangDCharlie( float Roughness, float NoH )
-		{
-			float r = max( Roughness, 0.08f );
-			float InvR = 1.0f / r;
-			float Sin2H = max( 1.0f - NoH * NoH, 0.0078125f );
-			return ( 2.0f + InvR ) * pow( Sin2H, InvR * 0.5f ) * 0.15915494f;
-		}
-
-		float MaliangVNeubelt( float NoV, float NoL )
-		{
-			return saturate( 1.0f / ( 4.0f * ( NoL + NoV - NoL * NoV ) + 1e-4f ) );
-		}
-
 		void MaliangHexTileWeights( float2 uv, out float2 uv1, out float2 uv2, out float2 uv3, out float3 w )
 		{
 			float2 p = uv * 3.4641016f;
@@ -123,7 +110,6 @@ PixelShader =
 		{
 			float3 H = MaliangSafeNormalize( S.V + KeyDir, S.N );
 			float NoL = saturate( dot( S.N, KeyDir ) );
-			float NoH = saturate( dot( S.N, H ) );
 
 			if ( ClothMask > 0.005f )
 			{
@@ -133,34 +119,25 @@ PixelShader =
 				float WeaveThread = 0.86f + 0.28f * ( WeaveN.r * 0.60f + WeaveN.g * 0.40f );
 
 				float SheenRough = lerp( 0.54f, 0.34f, FineSilk );
-				float D_c = MaliangDCharlie( SheenRough, NoH );
-				float V_c = MaliangVNeubelt( S.NdotV, NoL );
-				float E_v = S.BrdfLut.b;
-				float E_l = MaliangSampleBrdfLut( NoL, SheenRough ).b;
+				float DirAlb;
+				float SheenLTC = MaliangAtomSheenLTC( S.N, S.V, KeyDir, SheenRough, DirAlb );
 				float SheenWeight = ( 0.34f + 0.28f * FineSilk ) * ClothMask * ML_CFG_SILK_SHEEN;
 
-				Color *= ( 1.0f - saturate( SheenWeight * max( E_v, E_l ) ) );
+				Color *= ( 1.0f - saturate( SheenWeight * DirAlb ) );
 
 				float3 T1 = normalize( S.T + S.N * ( 0.16f + WeaveShift.x ) + S.B * WeaveShift.y );
 				float3 T2 = normalize( S.B - S.N * ( 0.12f - WeaveShift.y ) );
-				float TdotH1 = dot( T1, H );
-				float TdotH2 = dot( T2, H );
-				float Sin2TH1 = saturate( 1.0f - TdotH1 * TdotH1 );
-				float s2 = Sin2TH1 * Sin2TH1;
-				float s4 = s2 * s2;
-				float WarpLobe = ( s4 * s4 ) * s2 * Sin2TH1;
-				float Sin2TH2 = saturate( 1.0f - TdotH2 * TdotH2 );
-				float w2 = Sin2TH2 * Sin2TH2;
-				float WeftLobe = w2 * w2 * w2;
+				float WarpLobe = MaliangAtomSGGXMicroflake( T1, S.V, KeyDir, lerp( 0.36f, 0.20f, FineSilk ), 1.0f );
+				float WeftLobe = MaliangAtomSGGXMicroflake( T2, S.V, KeyDir, lerp( 0.44f, 0.26f, FineSilk ), 1.0f );
 
 				float3 SilkLUT = MaliangSampleSilkTint( S.NdotV );
 				float3 WarpCol = lerp( DiffuseRGB, DiffuseRGB * SilkLUT * 1.18f + vec3( 0.036f ), 0.34f );
 				float3 WeftCol = lerp( DiffuseRGB, DiffuseRGB * float3( 1.06f, 0.99f, 0.92f ) + vec3( 0.028f ), 0.30f );
-				float3 DirectCharlie = WarpCol * KeyCol * ( D_c * V_c * NoL * ( 0.38f + 0.28f * FineSilk ) * ShadowTerm );
-				float3 DirectAniso = ( WarpCol * WarpLobe * 0.66f + WeftCol * WeftLobe * 0.34f ) * WeaveThread * KeyCol * ( NoL * 0.28f * FineSilk * ShadowTerm );
-				float3 IblSheen = ( DiffuseIBL + DiffuseLight * 0.28f ) * ( E_v * ( 0.34f + 0.22f * FineSilk ) * WeaveThread * S.MicroAO );
+				float3 DirectSheen = WarpCol * KeyCol * ( SheenLTC * ( 0.46f + 0.32f * FineSilk ) * ShadowTerm );
+				float3 DirectAniso = ( WarpCol * WarpLobe * 0.66f + WeftCol * WeftLobe * 0.34f ) * WeaveThread * KeyCol * ( NoL * 0.32f * FineSilk * ShadowTerm );
+				float3 IblSheen = ( DiffuseIBL + DiffuseLight * 0.28f ) * ( DirAlb * ( 0.34f + 0.22f * FineSilk ) * WeaveThread * S.MicroAO );
 
-				Color += ( DirectCharlie + DirectAniso + IblSheen ) * ( ClothMask * ML_CFG_SILK_SHEEN );
+				Color += ( DirectSheen + DirectAniso + IblSheen ) * ( ClothMask * ML_CFG_SILK_SHEEN );
 			}
 
 			float WarmGold = smoothstep( 0.34f, 0.58f, DiffuseRGB.r ) * smoothstep( 0.22f, 0.44f, DiffuseRGB.g ) * smoothstep( 1.28f, 1.75f, DiffuseRGB.r / max( DiffuseRGB.b, 0.04f ) );
@@ -306,9 +283,28 @@ PixelShader =
 				float2 UV0 = Input.UV0;
 				float2 dUVdx = ddx( UV0 );
 				float2 dUVdy = ddy( UV0 );
+				float uvFoot = max( length( dUVdx ), length( dUVdy ) );
 				float3 MaliangT = normalize( Input.Tangent );
 				float3 MaliangB = normalize( Input.Bitangent );
 				float3 MaliangN0 = normalize( Input.Normal );
+
+				#ifdef MALIANG_EYE
+					float3 EyeV0 = MaliangSafeNormalize( CameraPosition - Input.WorldSpacePos, float3( 0.0f, 0.0f, -1.0f ) );
+					float EyeLimbusMask;
+					float3 EyeIrisN;
+					MaliangAtomEyeCorneaRefract( UV0, MaliangN0, MaliangT, MaliangB, EyeV0, 0.44f, ML_CFG_EYE_REFRACT, 1.376f, UV0, EyeLimbusMask, EyeIrisN );
+				#endif
+
+				#ifdef MALIANG_NEAREST_AA
+					UV0 = MaliangAtomNearestUVAA( UV0, dUVdx, dUVdy, float2( 256.0f, 256.0f ), 1.0f );
+				#endif
+
+				#ifdef MALIANG_HOLO_GLITCH
+					float2 HoloUvR, HoloUvG, HoloUvB;
+					float HoloScanMask;
+					MaliangAtomHoloGlitchPrism( UV0, MaliangTime() * ML_CFG_GLOBAL_SPEED, 0.78f, 0.52f, 48.0f, HoloUvR, HoloUvG, HoloUvB, HoloScanMask );
+					UV0 = HoloUvG;
+				#endif
 
 				#ifdef MALIANG_RELIEF_POM
 					float3 PomCamVec = CameraPosition - Input.WorldSpacePos;
@@ -337,6 +333,14 @@ PixelShader =
 					NormalSampleRaw = PdxTex2DGrad( NormalMap, hUV1, dUVdx, dUVdy ) * hW.x
 						+ PdxTex2DGrad( NormalMap, hUV2, dUVdx, dUVdy ) * hW.y
 						+ PdxTex2DGrad( NormalMap, hUV3, dUVdx, dUVdy ) * hW.z;
+				#elif defined( MALIANG_FLOW_UV )
+					float4 flN = PdxTex2D( MaliangNoiseLUT, UV0 * 1.5f );
+					float2 flUV0, flUV1;
+					float flW;
+					MaliangAtomFlowMapDualPhase( UV0, flN.ba, flN.r, MaliangTime() * ML_CFG_GLOBAL_SPEED, 0.14f, 0.28f, float2( 0.24f, 0.20f ), flUV0, flUV1, flW );
+					Diffuse = lerp( PdxTex2DGrad( DiffuseMap, flUV0, dUVdx, dUVdy ), PdxTex2DGrad( DiffuseMap, flUV1, dUVdx, dUVdy ), flW );
+					Properties = lerp( PdxTex2DGrad( PropertiesMap, flUV0, dUVdx, dUVdy ), PdxTex2DGrad( PropertiesMap, flUV1, dUVdx, dUVdy ), flW );
+					NormalSampleRaw = lerp( PdxTex2DGrad( NormalMap, flUV0, dUVdx, dUVdy ), PdxTex2DGrad( NormalMap, flUV1, dUVdx, dUVdy ), flW );
 				#elif defined( ENABLE_TEXTURE_OVERRIDE )
 					Diffuse = ( HasDiffuseMapOverride > 0.5f ) ? PdxTex2D( DiffuseMapOverride, UV0 ) : PdxTex2D( DiffuseMap, UV0 );
 					Properties = ( HasPropertiesMapOverride > 0.5f ) ? PdxTex2D( PropertiesMapOverride, UV0 ) : PdxTex2D( PropertiesMap, UV0 );
@@ -345,6 +349,22 @@ PixelShader =
 					Diffuse = PdxTex2D( DiffuseMap, UV0 );
 					Properties = PdxTex2D( PropertiesMap, UV0 );
 					NormalSampleRaw = PdxTex2D( NormalMap, UV0 );
+				#endif
+
+				#ifdef MALIANG_HOLO_GLITCH
+					Diffuse.r = PdxTex2DGrad( DiffuseMap, HoloUvR, dUVdx, dUVdy ).r;
+					Diffuse.b = PdxTex2DGrad( DiffuseMap, HoloUvB, dUVdx, dUVdy ).b;
+				#endif
+
+				#ifdef MALIANG_SHARPEN_CAS
+					Diffuse.rgb = MaliangAtomFfxCAS5(
+						Diffuse.rgb,
+						PdxTex2DGrad( DiffuseMap, UV0 - dUVdy, dUVdx, dUVdy ).rgb,
+						PdxTex2DGrad( DiffuseMap, UV0 - dUVdx, dUVdx, dUVdy ).rgb,
+						PdxTex2DGrad( DiffuseMap, UV0 + dUVdx, dUVdx, dUVdy ).rgb,
+						PdxTex2DGrad( DiffuseMap, UV0 + dUVdy, dUVdx, dUVdy ).rgb,
+						ML_CFG_SHARPEN_CAS
+					);
 				#endif
 
 				#ifdef MALIANG_VAT_PBR
@@ -370,6 +390,14 @@ PixelShader =
 					float4 MicroWeaveN = PdxTex2D( MaliangNoiseLUT, UV0 * float2( 48.0f, 36.0f ) );
 					float3 WeaveDetailN = MaliangSafeNormalize( float3( ( MicroWeaveN.ba - 0.5f ) * 0.24f, 1.0f ), float3( 0.0f, 0.0f, 1.0f ) );
 					NormalTS = MaliangBlendNormalRNM( NormalTS, WeaveDetailN );
+				#endif
+
+				#ifdef MALIANG_PORCELAIN_CRACKLE
+					float2 CrkN1, CrkN2;
+					float4 Crk1 = MaliangAtomVoronoiCrackle( UV0, ML_CFG_CRACKLE_SCALE, 0.88f, 0.028f, uvFoot, CrkN1 );
+					float4 Crk2 = MaliangAtomVoronoiCrackle( UV0 + float2( 0.37f, 0.61f ), ML_CFG_CRACKLE_SCALE * 2.15f, 0.85f, 0.018f, uvFoot, CrkN2 );
+					float3 CrkDetailN = MaliangSafeNormalize( float3( ( CrkN1 * Crk1.w * 0.42f + CrkN2 * Crk2.w * 0.24f ), 1.0f ), float3( 0.0f, 0.0f, 1.0f ) );
+					NormalTS = MaliangBlendNormalRNM( NormalTS, CrkDetailN );
 				#endif
 
 				#ifdef MALIANG_SKIN
@@ -454,6 +482,14 @@ PixelShader =
 				float3x3 TBN = Create3x3( MaliangT, MaliangB, MaliangN0 );
 				float3 Normal = normalize( mul( NormalTS, TBN ) );
 
+				#ifdef MALIANG_GYROID_CARVE
+					float3 GyrGradN;
+					float GyrD = MaliangAtomGyroidCarving( Input.WorldSpacePos, 0.35f * ML_CFG_GLOBAL_SCALE, 0.28f, 0.32f, GyrGradN );
+					clip( -GyrD );
+					float GyrEdge = 1.0f - smoothstep( 0.0f, 0.14f, -GyrD );
+					Normal = MaliangSafeNormalize( lerp( Normal, GyrGradN, GyrEdge * 0.52f ), Normal );
+				#endif
+
 				#if defined( VARIATIONS_ENABLED ) && !defined( MALIANG_ENGINE_VIC3 ) && !defined( MALIANG_ENGINE_EU5 )
 					float3x3 TBN2 = BuildTangentFrame( Normal, Input.WorldSpacePos, Input.UV1 );
 					float3 LayeredNormal = MaliangSafeNormalize( mul( PatternNormal, TBN2 ), Normal );
@@ -495,6 +531,14 @@ PixelShader =
 				float MicroAO, SpecAO, ConvexEdge;
 				MaliangComputeMicroGeoAndSpecAA( NormalTS, NormalTSMacro, Normal, Input.WorldSpacePos, NdotV, Roughness, MicroAO, SpecAO, ConvexEdge );
 
+				#ifdef MALIANG_WEINGARTEN_AA
+					float WeinH, WeinK;
+					float2 WeinAlpha;
+					MaliangAtomWeingartenTensor( Input.WorldSpacePos, Normal, MaliangT, MaliangB, vec2( Roughness * Roughness ), 0.18f, WeinH, WeinK, WeinAlpha );
+					Roughness = sqrt( saturate( max( WeinAlpha.x, WeinAlpha.y ) ) );
+					ConvexEdge = saturate( ConvexEdge + saturate( WeinH * 0.45f + WeinK * 0.20f ) * 0.35f );
+				#endif
+
 				float3 AlbedoAdj = Diffuse.rgb;
 				float3 MorphEmissive = vec3( 0.0f );
 				if ( ML_CFG_MORPH_MODE > 0 )
@@ -517,6 +561,34 @@ PixelShader =
 					Roughness = saturate( Roughness + 0.22f * SeamCov );
 					MicroAO *= ( 1.0f - 0.42f * SeamCov );
 				#endif
+				#ifdef MALIANG_PORCELAIN_CRACKLE
+					float3 IronWire = float3( 0.055f, 0.052f, 0.058f );
+					float3 GoldThread = float3( 0.72f, 0.54f, 0.22f );
+					AlbedoAdj = lerp( AlbedoAdj, GoldThread, Crk2.w * 0.74f );
+					AlbedoAdj = lerp( AlbedoAdj, IronWire, Crk1.w * 0.88f );
+					Roughness = lerp( min( Roughness, 0.22f ), 0.62f, saturate( Crk1.w + Crk2.w * 0.55f ) );
+					SpecRaw = max( SpecRaw, 0.28f );
+				#endif
+				#ifdef MALIANG_TOPCOAT_ACCUM
+					float TopN = PdxTex2D( MaliangNoiseLUT, UV0 * 3.6f ).r;
+					#ifdef MALIANG_TOPCOAT_DUST
+						float3 TopCol = float3( 0.56f, 0.48f, 0.38f );
+						float TopRough = 0.88f;
+						float TopSlope = 0.24f;
+						float TopCrev = 0.45f;
+					#elif defined( MALIANG_TOPCOAT_MOSS )
+						float3 TopCol = float3( 0.16f, 0.34f, 0.14f );
+						float TopRough = 0.82f;
+						float TopSlope = 0.18f;
+						float TopCrev = 0.55f;
+					#else
+						float3 TopCol = float3( 0.90f, 0.94f, 0.98f );
+						float TopRough = 0.34f;
+						float TopSlope = 0.32f;
+						float TopCrev = 0.28f;
+					#endif
+					MaliangAtomTopCoatAccum( float3( 0.0f, 1.0f, 0.0f ), TopSlope, ML_CFG_TOPCOAT_COVERAGE, TopCrev, Properties.r, 0.26f, TopN, MicroAO, TopCol, TopRough, 0.55f, AlbedoAdj, Roughness, Metalness, Normal );
+				#endif
 
 				float WetEff = saturate( ML_CFG_WETNESS );
 				#ifdef MALIANG_WET_SURFACE
@@ -526,7 +598,7 @@ PixelShader =
 				float WetCoatR = 0.10f;
 				if ( WetEff > 0.01f )
 				{
-					MaliangAtomWetness( WetEff, Metalness, AlbedoAdj, Roughness, SpecRaw, WetCoatW, WetCoatR );
+					MaliangAtomWetness( WetEff, Metalness, NdotV, AlbedoAdj, Roughness, SpecRaw, WetCoatW, WetCoatR );
 				}
 
 				SMaterialProperties Mat = GetMaterialProperties( AlbedoAdj, Normal, Roughness, SpecRaw, Metalness );
@@ -565,6 +637,12 @@ PixelShader =
 					}
 				#endif
 
+				#ifdef MALIANG_ANALYTIC_THINFILM
+					float TfNoise = PdxTex2D( MaliangNoiseLUT, UV0 * 2.4f ).r;
+					float3 F_tf = MaliangAtomAiryThinFilmRGB( NdotV, 1.52f, 340.0f + 260.0f * TfNoise, S.F0 );
+					S.F0 = saturate( lerp( S.F0, F_tf, 0.72f * ML_CFG_SCALE_IRID ) );
+				#endif
+
 				float3 DiffuseIBL, SpecularIBL, DirectMS;
 				MaliangEvalUnifiedIBL( S, LP, DiffuseIBL, SpecularIBL, DirectMS );
 
@@ -591,6 +669,14 @@ PixelShader =
 					SpecularLight *= PomVis;
 				#endif
 
+				#ifdef MALIANG_BODY_AO_SHADOW
+					float2 BodyOcc = MaliangAtomBodyAnalyticAOShadow( Input.WorldSpacePos, Normal, KeyDir, 0.0f, 6.0f );
+					DiffuseIBL *= BodyOcc.x;
+					SpecularIBL *= BodyOcc.x;
+					DiffuseLight *= BodyOcc.y;
+					SpecularLight *= BodyOcc.y;
+				#endif
+
 				float3 Color = DiffuseIBL + SpecularIBL + DiffuseLight + SpecularLight + TranslLight;
 				float3 SsaoTint = vec3( 0.0f );
 
@@ -607,7 +693,9 @@ PixelShader =
 				#ifdef MALIANG_EYE
 					float3 EyeReflDir = reflect( -V, Normal );
 					float3 EyeEnvRefl = PdxTexCubeLod( EnvironmentMap, mul( CastTo3x3( LP._CubemapYRotation ), EyeReflDir ), 0.5f ).rgb * LP._CubemapIntensity;
-					MaliangCoreEyeEnhance( Normal, V, KeyDir, KeyCol, LP._ShadowTerm, Diffuse.rgb, IrisMask, EyeEnvRefl, ML_CFG_EYE_OPTICS, Color );
+					float3 EyeShadeN = MaliangSafeNormalize( lerp( Normal, EyeIrisN, 0.35f ), Normal );
+					MaliangCoreEyeEnhance( EyeShadeN, V, KeyDir, KeyCol, LP._ShadowTerm, Diffuse.rgb, IrisMask, EyeEnvRefl, ML_CFG_EYE_OPTICS, Color );
+					Color *= lerp( 1.0f, 0.84f, EyeLimbusMask * saturate( ML_CFG_EYE_OPTICS ) );
 					OpacAlpha = 1.0f;
 					SsaoTint = PdxTex2D( SSAOColorMap, UV0 ).rgb * MaliangGetEyePalette();
 				#endif
@@ -705,6 +793,28 @@ PixelShader =
 					Color = WetSlab.Radiance;
 				}
 
+				#ifdef MALIANG_PORCELAIN_CRACKLE
+					SMaliangSlab GlazeDual = MaliangSlabDualSpecular( Normal, V, KeyDir, KeyCol, float3( 0.052f, 0.052f, 0.052f ), 0.09f, 0.36f, 0.28f, 0.92f * ML_CFG_CLEARCOAT, LP._ShadowTerm );
+					SMaliangSlab GlazeCoat = MaliangSlabEvalClearcoat( S, S.GeoN, KeyDir, KeyCol, LP, 0.08f, 0.58f * ML_CFG_CLEARCOAT );
+					SMaliangSlab GeSlab = MaliangSlabLayer( MaliangSlabMix( GlazeCoat, GlazeDual, 0.45f ), MaliangSlabBase( Color, Roughness, 0.42f ) );
+					Color = GeSlab.Radiance;
+				#endif
+
+				#ifdef MALIANG_DIFFRACTION
+					float3 DiffIrr = MaliangAtomDiffractionGrating( Normal, MaliangT, MaliangB, KeyDir, V, ML_CFG_DIFFRACTION_PITCH, 0.65f, Roughness );
+					Color += DiffIrr * ( KeyCol * LP._ShadowTerm + DiffuseIBL * 0.55f ) * ( 0.85f * ML_CFG_SCALE_IRID );
+				#endif
+
+				#ifdef MALIANG_THIN_WALLED
+					SMaliangSlab ThinS = MaliangSlabThinWalled( Normal, V, KeyDir, KeyCol, DiffuseIBL, AlbedoAdj, float3( 0.96f, 0.78f, 0.52f ), 0.04f, 0.74f, Roughness, LP._ShadowTerm );
+					Color = lerp( Color, ThinS.Radiance, 0.78f );
+				#endif
+
+				#ifdef MALIANG_BURLEY_SSS
+					float3 BurleyAdd = MaliangAtomBurleySSS( Normal, V, KeyDir, AlbedoAdj, float3( 0.92f, 0.36f, 0.22f ), max( 0.25f + ConvexEdge * 2.2f, 0.20f ), lerp( 0.24f, 0.88f, Properties.r ) );
+					Color += BurleyAdd * ( KeyCol * lerp( 0.38f, 1.0f, LP._ShadowTerm ) + DiffuseIBL * 0.28f ) * ( 0.58f * ML_CFG_SKIN_SSS );
+				#endif
+
 				#ifdef MALIANG_HAIR
 					float HairStrandMask = smoothstep( 0.01f, 0.25f, HairTintMask );
 					MaliangApplyHairFeather( S, UV0, Diffuse.rgb, KeyDir, KeyCol, LP._ShadowTerm, DiffuseIBL, HairStrandMask, Color );
@@ -723,7 +833,55 @@ PixelShader =
 					SsaoTint = Diffuse.rgb * ( 0.12f * FurStrandMask );
 				#endif
 
+				#ifdef MALIANG_NORMAL_R_EMISSIVE
+					float EmissMaskR = saturate( NormalSampleRaw.r );
+					Color += MaliangAtomPeakGlow( Diffuse.rgb, 0.72f ) * ( EmissMaskR * 1.45f * ML_CFG_GLOBAL_GLOW );
+				#endif
+
 				Color += MorphEmissive + DissolveEmissive;
+
+				#ifdef MALIANG_GUOFENG_INK
+					float4 InkPulp = PdxTex2D( MaliangNoiseLUT, UV0 * 5.2f );
+					float4 InkBristle = PdxTex2D( MaliangNoiseLUT, UV0 * float2( 22.0f, 5.5f ) );
+					float InkLuma = saturate( dot( Color, float3( 0.2126f, 0.7152f, 0.0722f ) ) );
+					SMaliangSlab InkLayer = MaliangAtomGuofengInkSlab( InkLuma, NdotV, InkPulp.r, InkBristle.g, 0.44f, 0.54f, 0.84f );
+					SMaliangSlab InkFinal = MaliangSlabLayer( InkLayer, MaliangSlabBase( Color * float3( 0.96f, 0.93f, 0.86f ), Roughness, 0.35f ) );
+					Color = InkFinal.Radiance;
+				#endif
+
+				#ifdef MALIANG_CEL_TOON
+					#ifdef MALIANG_CEL_HAIR
+						float CelRingH = 0.52f;
+						float CelRingShift = ( PdxTex2D( MaliangNoiseLUT, UV0 * float2( 16.0f, 3.0f ) ).r - 0.5f ) * 0.14f;
+					#else
+						float CelRingH = 0.85f;
+						float CelRingShift = 0.0f;
+					#endif
+					float3 CelRimSpec;
+					float3 CelBand = MaliangAtomCelTerminator( Normal, KeyDir, V, LP._ShadowTerm, ML_CFG_CEL_THRESH, 0.045f, float3( 0.42f, 0.40f, 0.56f ), float3( 0.96f, 0.38f, 0.22f ), CelRingH, CelRingShift, CelRimSpec );
+					Color = AlbedoAdj * CelBand * ( KeyCol * 0.65f + DiffuseIBL * 0.75f + vec3( 0.25f ) ) + CelRimSpec * ( KeyCol * 0.45f + vec3( 0.18f ) );
+				#endif
+
+				#ifdef MALIANG_HALFTONE
+					#ifdef MALIANG_WOODBLOCK
+						float HtMix = 0.82f;
+					#else
+						float HtMix = 0.0f;
+					#endif
+					Color = MaliangAtomCMYKHalftone( Color, UV0, 88.0f, uvFoot, HtMix );
+				#endif
+
+				#ifdef MALIANG_HEX_SHIELD
+					float4 HexF = MaliangAtomHexForcefield( UV0, 14.0f * ML_CFG_GLOBAL_SCALE, 0.048f, uvFoot, length( UV0 - float2( 0.5f, 0.5f ) ), frac( MaliangTime() * 0.45f * ML_CFG_GLOBAL_SPEED ), 0.95f, 0.14f );
+					float HexRim = ( 1.0f - NdotV ) * ( 1.0f - NdotV );
+					float3 HexCol = float3( 0.18f, 0.78f, 1.00f ) * ( HexF.x * ( 0.45f + 1.35f * HexF.y ) + HexF.z * 0.90f + HexRim * 0.75f );
+					Color += HexCol * ML_CFG_GLOBAL_GLOW;
+				#endif
+
+				#ifdef MALIANG_HOLO_GLITCH
+					float HoloRim = ( 1.0f - NdotV ) * ( 1.0f - NdotV );
+					Color = Color * HoloScanMask + float3( 0.12f, 0.52f, 0.78f ) * ( HoloRim * 0.75f * HoloScanMask * ML_CFG_GLOBAL_GLOW );
+				#endif
 
 				#ifdef MALIANG_INK_OUTLINE
 					float4 InkN = PdxTex2D( MaliangNoiseLUT, UV0 * float2( 16.0f, 9.0f ) );
