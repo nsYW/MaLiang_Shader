@@ -19,32 +19,90 @@ GAME_FOLDERS = {
     "eu5": "Europa Universalis V",
 }
 
-DIRECTIVE_RE = re.compile(r"^#(if|ifdef|ifndef|elif|else|endif|define|undef|pragma)\b")
+DIRECTIVE_RE = re.compile(r"^#(if|ifdef|ifndef|elif|else|endif|define|undef|pragma|include|line|error)\b")
 
 
 def strip_comments(txt: str) -> str:
-    txt = re.sub(r"/\*.*?\*/", "", txt, flags=re.S)
-    out: list[str] = []
-    for raw in txt.splitlines():
-        s = raw.lstrip()
-        is_dir = bool(DIRECTIVE_RE.match(s))
-        in_str = False
-        cut = len(raw)
-        i = 0
-        while i < len(raw):
-            ch = raw[i]
-            if ch == '"' and (i == 0 or raw[i - 1] != "\\"):
-                in_str = not in_str
-            elif not in_str:
-                if ch == "/" and i + 1 < len(raw) and raw[i + 1] == "/":
-                    cut = i
-                    break
-                if ch == "#" and not (is_dir and i == len(raw) - len(s)):
-                    if not is_dir:
-                        cut = i
-                        break
+    """State-machine lexer stripping /* */, //, and non-directive # comments while preserving strings & preprocessor directives."""
+    out_chars: list[str] = []
+    i, n = 0, len(txt)
+    line_start = True
+    in_directive = False
+    in_str = False
+    while i < n:
+        ch = txt[i]
+        nxt = txt[i + 1] if i + 1 < n else ""
+        if in_str:
+            out_chars.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out_chars.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            elif ch == "\n":
+                in_str = False
+                line_start = True
+                in_directive = False
             i += 1
-        line = raw[:cut].rstrip()
+            continue
+        if ch == "\n":
+            out_chars.append("\n")
+            line_start = True
+            in_directive = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            line_start = False
+            out_chars.append(ch)
+            i += 1
+            continue
+        if ch == "/" and nxt == "*":
+            i += 2
+            while i < n - 1 and not (txt[i] == "*" and txt[i + 1] == "/"):
+                if txt[i] == "\n":
+                    out_chars.append("\n")
+                    line_start = True
+                    in_directive = False
+                i += 1
+            i = min(i + 2, n)
+            continue
+        if ch == "/" and nxt == "/":
+            i += 2
+            while i < n and txt[i] != "\n":
+                i += 1
+            continue
+        if ch == "#":
+            if line_start:
+                rest_end = txt.find("\n", i)
+                rest = txt[i : rest_end if rest_end != -1 else n]
+                if DIRECTIVE_RE.match(rest):
+                    in_directive = True
+                    line_start = False
+                    out_chars.append(ch)
+                    i += 1
+                    continue
+                while i < n and txt[i] != "\n":
+                    i += 1
+                continue
+            elif in_directive:
+                out_chars.append(ch)
+                i += 1
+                continue
+            else:
+                while i < n and txt[i] != "\n":
+                    i += 1
+                continue
+        if not ch.isspace():
+            line_start = False
+        out_chars.append(ch)
+        i += 1
+
+    cleaned = "".join(out_chars)
+    out: list[str] = []
+    for raw in cleaned.splitlines():
+        line = raw.rstrip()
         if line or (out and out[-1]):
             out.append(line)
     while out and not out[-1]:
@@ -409,11 +467,11 @@ def patch_gui_portrait(txt: str) -> str:
     return patch_maincode(txt, "PixelShader", _edit, "gui_portrait")
 
 
-# ---------------- B1 Vic3 / EU5 Portrait Patcher ----------------
+# ---------------- B1 Vic3 / EU5 Portrait Patchers ----------------
 
-def patch_vic3_eu5_portrait(txt: str) -> str:
+def _patch_jomini_portrait(txt: str, label: str, patch_coa: bool = False) -> str:
     txt = strip_comments(txt)
-    txt = add_includes(txt, ("maliang/maliang_user_config.fxh", "maliang/maliang_vanilla_core.fxh"), "portrait")
+    txt = add_includes(txt, ("maliang/maliang_user_config.fxh", "maliang/maliang_vanilla_core.fxh"), label)
     helper = (
         "\t\tfloat3 MaliangPortraitWorldNormal( in VS_OUTPUT_PDXMESHPORTRAIT Input, float3 NormalSample )\n"
         "\t\t{\n"
@@ -427,7 +485,7 @@ def patch_vic3_eu5_portrait(txt: str) -> str:
         txt,
         r"(float3\s+CommonPixelShader\s*\()",
         lambda m: helper + "\t\t" + m.group(1),
-        "portrait::helpers",
+        f"{label}::helpers",
     )
     txt = sub_once(
         txt,
@@ -445,7 +503,7 @@ def patch_vic3_eu5_portrait(txt: str) -> str:
             "\t\t\t\tMaliangCoreSkinEnhance( Normal, LightingProps._ToCameraDir, MlKeyDir, MlKeyCol, MlKeyShadow, Diffuse.rgb, MaterialProps._PerceptualRoughness, SssMask, DiffuseIBL, ML_CFG_VANILLA_PORTRAIT * ML_CFG_SKIN_SSS, ML_CFG_VANILLA_PORTRAIT * ML_CFG_SKIN_PORE_SHEEN, Color );\n"
             "\t\t\t#endif"
         ),
-        "portrait::CommonPixelShader::SSS",
+        f"{label}::CommonPixelShader::SSS",
         flags=re.S,
     )
     txt = patch_maincode(
@@ -455,9 +513,9 @@ def patch_vic3_eu5_portrait(txt: str) -> str:
             b,
             r"(float3\s+Color\s*=\s*CommonPixelShader\s*\([^;]+;)",
             r"\1\n\t\t\t\tColor = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 0.06f, ML_CFG_TONEGUARD_CEIL + 0.12f, ML_CFG_VANILLA_TONEGUARD );",
-            "portrait::PS_skin",
+            f"{label}::PS_skin",
         ),
-        "portrait",
+        label,
     )
     txt = patch_maincode(
         txt,
@@ -477,9 +535,9 @@ def patch_vic3_eu5_portrait(txt: str) -> str:
                 "\t\t\t\tMaliangCoreEyeEnhance( EyeNormal, EyeLP._ToCameraDir, EyeKeyDir, EyeKeyCol, EyeKeyShadow, Diffuse.rgb, ColorMaskStrength, EyeEnvRefl, ML_CFG_VANILLA_PORTRAIT * ML_CFG_EYE_OPTICS, Color );\n"
                 "\t\t\t\tColor = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 0.08f, ML_CFG_TONEGUARD_CEIL + 0.16f, ML_CFG_VANILLA_TONEGUARD );"
             ),
-            "portrait::PS_eye",
+            f"{label}::PS_eye",
         ),
-        "portrait",
+        label,
     )
 
     def _att_patch(b: str) -> str:
@@ -501,12 +559,12 @@ def patch_vic3_eu5_portrait(txt: str) -> str:
                 "\t\t\t\tMaliangCoreClothEnhance( AttNormal, AttLP._ToCameraDir, AttKeyDir, AttKeyCol, AttKeyShadow, Diffuse.rgb, AttRough, saturate( Properties.b ), AttMicroAO, AttDiffIBL, ML_CFG_VANILLA_PORTRAIT * ML_CFG_VANILLA_CLOTH_PBR, Color );\n"
                 "\t\t\t\tColor = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 0.06f, ML_CFG_TONEGUARD_CEIL + 0.12f, ML_CFG_VANILLA_TONEGUARD );"
             ),
-            "portrait::PS_attachment",
+            f"{label}::PS_attachment",
         )
 
-    txt = patch_maincode(txt, "PS_attachment", _att_patch, "portrait")
-    if re.search(r"\bMainCode\s+PS_attachment_coa\s*\{", txt):
-        txt = patch_maincode(txt, "PS_attachment_coa", _att_patch, "portrait")
+    txt = patch_maincode(txt, "PS_attachment", _att_patch, label)
+    if patch_coa:
+        txt = patch_maincode(txt, "PS_attachment_coa", _att_patch, label)
 
     def _hair_patch(b: str) -> str:
         b = sub_once(
@@ -524,17 +582,17 @@ def patch_vic3_eu5_portrait(txt: str) -> str:
                 "\t\t\t\tMaliangCoreHairEnhance( HairNormal, Input.Bitangent, HairLP._ToCameraDir, HairKeyDir, HairKeyCol, HairKeyShadow, Diffuse.rgb, saturate( Properties.a ), StrandMask, HairDiffIBL, UV0, ML_CFG_VANILLA_PORTRAIT * ML_CFG_VANILLA_HAIR_FIX * ML_CFG_HAIR_SHEEN, Color );\n"
                 "\t\t\t\tColor = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 0.06f, ML_CFG_TONEGUARD_CEIL + 0.12f, ML_CFG_VANILLA_TONEGUARD );"
             ),
-            "portrait::PS_hair",
+            f"{label}::PS_hair",
         )
         return sub_once(
             b,
             r"#ifdef\s+HAIR_TRANSPARENCY_HACK\s+clip\s*\(\s*Diffuse\.a\s*-\s*0\.5f?\s*\)\s*;\s*#endif",
             _hair_hack_block("UV0").lstrip(),
-            "portrait::PS_hair::hack",
+            f"{label}::PS_hair::hack",
             flags=re.S,
         )
 
-    txt = patch_maincode(txt, "PS_hair", _hair_patch, "portrait")
+    txt = patch_maincode(txt, "PS_hair", _hair_patch, label)
     txt = patch_maincode(
         txt,
         "PS_hair_double_sided",
@@ -552,11 +610,19 @@ def patch_vic3_eu5_portrait(txt: str) -> str:
                 "\t\t\t\tMaliangCoreHairEnhance( HairNormal, Input.Bitangent, HairLP._ToCameraDir, HairKeyDir, HairKeyCol, HairKeyShadow, Diffuse.rgb, saturate( Properties.a ), 1.0f, HairDiffIBL, UV0, ML_CFG_VANILLA_PORTRAIT * ML_CFG_VANILLA_HAIR_FIX * ML_CFG_HAIR_SHEEN * 0.85f, Color );\n"
                 "\t\t\t\tColor = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 0.06f, ML_CFG_TONEGUARD_CEIL + 0.12f, ML_CFG_VANILLA_TONEGUARD );"
             ),
-            "portrait::PS_hair_double_sided",
+            f"{label}::PS_hair_double_sided",
         ),
-        "portrait",
+        label,
     )
     return txt
+
+
+def patch_vic3_portrait(txt: str) -> str:
+    return _patch_jomini_portrait(txt, "vic3::portrait", patch_coa=False)
+
+
+def patch_eu5_portrait(txt: str) -> str:
+    return _patch_jomini_portrait(txt, "eu5::portrait", patch_coa=True)
 
 
 # ---------------- B1 CK3 Portrait & Royal Court Patchers ----------------
@@ -834,7 +900,6 @@ def patch_ck3_court(txt: str) -> str:
                 "\t\t\t\tfloat AttMicroAO;\n"
                 "\t\t\t\tfloat AttRough = saturate( Properties.a );\n"
                 "\t\t\t\tMaliangCoreSpecAA( AttNormal, NormalSample, AttRough, AttMicroAO );\n"
-                "\t\t\t\tProperties.a = AttRough;\n"
                 "\t\t\t\tfloat3 Color = CommonPixelShaderColor( Diffuse, Properties, AttNormal, Input, AppliedHover );\n"
                 "\t\t\t\tSLightingProperties AttLP = GetSunLightingProperties( Input.WorldSpacePos, ShadowTexture );\n"
                 + _court_shadow_arr("AttShadows")
@@ -919,7 +984,7 @@ def patch_ck3_court(txt: str) -> str:
                 "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, Shadows, LightingProps, AhKeyDir, AhKeyCol, AhKeyShadow );\n"
                 "\t\t\t\tfloat3 AhDiffIBL = PdxTexCubeLod( EnvironmentMap, mul( CastTo3x3( LightingProps._CubemapYRotation ), Normal ), ( PDX_NumMips - 1.0f - PDX_MipOffset ) ).rgb * LightingProps._CubemapIntensity;\n"
                 "\t\t\t\tMaliangCoreHairEnhance( Normal, T, LightingProps._ToCameraDir, AhKeyDir, AhKeyCol, AhKeyShadow, HairBaseDiffuse, saturate( Properties.a ), smoothstep( 0.01f, 0.25f, ColorMaskStrength ), AhDiffIBL, DIFFUSE_UV_SET, ML_CFG_VANILLA_PORTRAIT * ML_CFG_VANILLA_HAIR_FIX * ML_CFG_HAIR_SHEEN * 0.25f, Color );\n"
-                "\t\t\t\tMaliangCoreCourtRelight( Normal, LightingProps._ToCameraDir, HairBaseDiffuse, saturate( Properties.a ), 0.0f, AhDiffIBL, ML_CFG_COURT_AMBIENT_LIFT * 0.75f, Color );\n"
+                "\t\t\t\tMaliangCoreCourtRelight( Normal, LightingProps._ToCameraDir, HairBaseDiffuse, saturate( Properties.a ), 0.0f, AhDiffIBL * HairBaseDiffuse, ML_CFG_COURT_AMBIENT_LIFT * 0.75f, Color );\n"
                 "\t\t\t\tColor = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 2.80f, ML_CFG_TONEGUARD_CEIL + 7.20f, ML_CFG_VANILLA_TONEGUARD );"
             ),
             "ck3::court::PS_anisotropic_hair",
@@ -970,7 +1035,6 @@ def patch_ck3_court(txt: str) -> str:
                 "\t\t\t\tfloat CourtMicroAO;\n"
                 "\t\t\t\tfloat CourtRough = saturate( Properties.a );\n"
                 "\t\t\t\tMaliangCoreSpecAA( CourtNormal, NormalSample, CourtRough, CourtMicroAO );\n"
-                "\t\t\t\tProperties.a = CourtRough;\n"
                 "\t\t\t\tfloat3 Color = CommonPixelShaderColor( Diffuse, Properties, CourtNormal, Input, HoverMult );\n"
                 "\t\t\t\tColor *= lerp( 1.0f, CourtMicroAO, 0.16f * ML_CFG_VANILLA_PORTRAIT );\n"
                 "\t\t\t\tColor = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 2.80f, ML_CFG_TONEGUARD_CEIL + 7.20f, ML_CFG_VANILLA_TONEGUARD );"
@@ -1232,7 +1296,7 @@ ENGINE_PATCHES: dict[str, dict[str, tuple[str, tuple[tuple[str, str, Callable[[s
     "vic3": {
         "B1": (
             "Portrait PBR (jomini/portrait.shader)",
-            (("jomini/gfx/FX/jomini/portrait.shader", "gfx/FX/jomini/portrait.shader", patch_vic3_eu5_portrait),),
+            (("jomini/gfx/FX/jomini/portrait.shader", "gfx/FX/jomini/portrait.shader", patch_vic3_portrait),),
         ),
         "B3": (
             "Water & River Beer-Lambert Optics (pdxwater.shader, river_surface.shader)",
@@ -1256,7 +1320,7 @@ ENGINE_PATCHES: dict[str, dict[str, tuple[str, tuple[tuple[str, str, Callable[[s
     "eu5": {
         "B1": (
             "Portrait PBR + CoA (loading_screen/gfx/FX/jomini/portrait.shader)",
-            (("jomini/loading_screen/gfx/FX/jomini/portrait.shader", "loading_screen/gfx/FX/jomini/portrait.shader", patch_vic3_eu5_portrait),),
+            (("jomini/loading_screen/gfx/FX/jomini/portrait.shader", "loading_screen/gfx/FX/jomini/portrait.shader", patch_eu5_portrait),),
         ),
         "B3": (
             "Water & River Optics (main_menu/gfx/FX/pdxwater.shader, river_surface.shader)",
@@ -1290,6 +1354,22 @@ def find_game_dir(engine: str, explicit: str | None = None) -> Path:
     folder = GAME_FOLDERS[engine]
     steam_roots: list[Path] = []
     if os.name == "nt":
+        try:
+            import winreg
+            for hive, subkey, val_name in (
+                (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
+                (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+                (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"),
+            ):
+                try:
+                    with winreg.OpenKey(hive, subkey) as k:
+                        sp, _ = winreg.QueryValueEx(k, val_name)
+                        if sp:
+                            steam_roots.append(Path(sp))
+                except OSError:
+                    pass
+        except ImportError:
+            pass
         for base in (Path(r"C:\Program Files (x86)\Steam"), Path(r"C:\Program Files\Steam")):
             steam_roots.append(base)
         for drv in "CDEFGH":

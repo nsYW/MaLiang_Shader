@@ -11,7 +11,6 @@ bl_info = {
 import math
 import random
 import bpy
-import bmesh
 from mathutils import Vector
 
 INV_SQRT2 = 1.0 / math.sqrt(2.0)
@@ -108,7 +107,7 @@ class MALIANG_OT_GenBillboards(bpy.types.Operator):
                 verts.append((cx + kx * 0.08, cy, cz + ky * 0.08))
                 uv0_l.append((u0, v0))
                 uv1_l.append((base_u1 + kx * 0.0004, base_v1 + ky * 0.0004))
-                nrm_l.append((kx * INV_SQRT2, ky * INV_SQRT2, 0.0))
+                nrm_l.append((kx * INV_SQRT2, 0.0, ky * INV_SQRT2))
             faces.append((bi, bi + 1, bi + 2, bi + 3))
 
         mesh = bpy.data.meshes.new("MaLiang_Billboard_Cloud")
@@ -141,7 +140,6 @@ class MALIANG_OT_GenPlexus(bpy.types.Operator):
             anchors = [src.matrix_world @ v.co for v in src.data.vertices]
             prefix = src.name
         else:
-            rng = random.Random(7)
             anchors = [
                 Vector((math.cos(i * 2.399963) * 40.0, math.sin(i * 2.399963) * 40.0, 85.0 + 90.0 * (i / 28.0)))
                 for i in range(28)
@@ -186,7 +184,7 @@ class MALIANG_OT_GenPlexus(bpy.types.Operator):
                 nv.append((p.x + kx * 0.08, p.y, p.z + ky * 0.08))
                 nu0.append((u0, v0))
                 nu1.append((bu1 + kx * 0.0004, s.px_node_size + ky * 0.0004))
-                nn.append((kx * INV_SQRT2, ky * INV_SQRT2, 0.0))
+                nn.append((kx * INV_SQRT2, 0.0, ky * INV_SQRT2))
             nf.append((bi, bi + 1, bi + 2, bi + 3))
         _spawn(f"{prefix}_PlexusNodes", nv, nf, nu0, nu1, nn)
 
@@ -206,7 +204,37 @@ class MALIANG_OT_GenPlexus(bpy.types.Operator):
         if ef:
             _spawn(f"{prefix}_PlexusEdges", ev, ef, eu0, eu1, en)
 
-        self.report({"INFO"}, f"Generated Plexus web: {n} nodes, {len(edges)} edges")
+        # Facets (triangles from 3-cliques in adjacency graph)
+        fv, ff, fu0, fu1, fn = [], [], [], [], []
+        seen_tris = set()
+        for ia in range(n):
+            for ib in adj[ia]:
+                if ib <= ia:
+                    continue
+                for ic in adj[ia].intersection(adj[ib]):
+                    if ic <= ib:
+                        continue
+                    tri = (ia, ib, ic)
+                    if tri in seen_tris:
+                        continue
+                    seen_tris.add(tri)
+                    pts = (anchors[ia], anchors[ib], anchors[ic])
+                    barys = ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0))
+                    bi = len(fv)
+                    for k in range(3):
+                        p0, p1, p2 = pts[k], pts[(k + 1) % 3], pts[(k + 2) % 3]
+                        v1 = p1 - p0
+                        v2 = p2 - p0
+                        d1 = v1.normalized() if v1.length > 1e-6 else Vector((1.0, 0.0, 0.0))
+                        fv.append((p0.x, p0.y, p0.z))
+                        fu0.append(barys[k])
+                        fu1.append((v1.length, v2.length))
+                        fn.append((d1.x, d1.y, d1.z))
+                    ff.append((bi, bi + 1, bi + 2))
+        if ff:
+            _spawn(f"{prefix}_PlexusFacets", fv, ff, fu0, fu1, fn)
+
+        self.report({"INFO"}, f"Generated Plexus web: {n} nodes, {len(edges)} edges, {len(ff)} facets")
         return {"FINISHED"}
 
 

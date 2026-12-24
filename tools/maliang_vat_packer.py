@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import glob
 import math
+import re
 import struct
 import sys
 from pathlib import Path
@@ -59,6 +60,31 @@ def _float_to_half(val: float) -> int:
     return sign | (exp << 10) | ((mant + 0x00001000) >> 13)
 
 
+def _natural_key(path: str | Path) -> list:
+    return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", str(path))]
+
+
+def compute_vertex_normals(
+    verts: list[tuple[float, float, float]],
+    tris: list[tuple[int, int, int]],
+) -> list[tuple[float, float, float]]:
+    acc = [[0.0, 0.0, 0.0] for _ in range(len(verts))]
+    for ia, ib, ic in tris:
+        p0, p1, p2 = verts[ia], verts[ib], verts[ic]
+        e1 = (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
+        e2 = (p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2])
+        nx = e1[1] * e2[2] - e1[2] * e2[1]
+        ny = e1[2] * e2[0] - e1[0] * e2[2]
+        nz = e1[0] * e2[1] - e1[1] * e2[0]
+        for idx in (ia, ib, ic):
+            acc[idx][0] += nx; acc[idx][1] += ny; acc[idx][2] += nz
+    out: list[tuple[float, float, float]] = []
+    for nx, ny, nz in acc:
+        l = math.sqrt(nx * nx + ny * ny + nz * nz)
+        out.append((nx / l, ny / l, nz / l) if l > 1e-8 else (0.0, 0.0, 1.0))
+    return out
+
+
 def read_obj_positions(path: Path) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]]]:
     verts: list[tuple[float, float, float]] = []
     tris: list[tuple[int, int, int]] = []
@@ -68,7 +94,10 @@ def read_obj_positions(path: Path) -> tuple[list[tuple[float, float, float]], li
             p = s.split()
             verts.append((float(p[1]), float(p[2]), float(p[3])))
         elif s.startswith("f "):
-            idx = [int(tok.split("/")[0]) - 1 for tok in s.split()[1:]]
+            idx = []
+            for tok in s.split()[1:]:
+                vi = int(tok.split("/")[0])
+                idx.append((len(verts) + vi) if vi < 0 else (vi - 1))
             for k in range(1, len(idx) - 1):
                 tris.append((idx[0], idx[k], idx[k + 1]))
     return verts, tris
@@ -78,10 +107,15 @@ def write_vat_dds(
     frames_disp: list[list[tuple[float, float, float]]],
     out_path: Path,
     hdr16f: bool = False,
+    frames_normals: list[list[tuple[float, float, float]]] | None = None,
 ) -> tuple[float, int, int]:
-    """Write displacement frames [frame][vert] = (dx, dy, dz) into DDS VAT; returns (max_amp, width, height)."""
+    """Write displacement frames [frame][vert] = (dx, dy, dz) (and optional interleaved normals) into DDS VAT."""
     n_frames = len(frames_disp)
     n_verts = len(frames_disp[0])
+    dual_row = frames_normals is not None
+    tex_h = n_frames * 2 if dual_row else n_frames
+    if n_verts > 16384 or tex_h > 16384:
+        raise ValueError(f"VAT texture size {n_verts}x{tex_h} exceeds GPU 2D texture limit 16384.")
     max_abs = 1e-5
     for fr in frames_disp:
         if len(fr) != n_verts:
@@ -96,13 +130,13 @@ def write_vat_dds(
         pitch = n_verts * 8
         header = struct.pack(
             "<4s7I44s8I5I",
-            DDS_MAGIC, 124, flags, n_frames, n_verts, pitch, 0, 1, b"\x00" * 44,
+            DDS_MAGIC, 124, flags, tex_h, n_verts, pitch, 0, 1, b"\x00" * 44,
             32, DDPF_FOURCC, D3DFMT_A16B16G16R16F, 0, 0, 0, 0, 0,
             DDSCAPS_TEXTURE, 0, 0, 0, 0,
         )
-        pix = bytearray(n_frames * n_verts * 8)
+        pix = bytearray(tex_h * n_verts * 8)
         off = 0
-        for fr in frames_disp:
+        for fi, fr in enumerate(frames_disp):
             for dx, dy, dz in fr:
                 struct.pack_into(
                     "<4H", pix, off,
@@ -112,18 +146,28 @@ def write_vat_dds(
                     _float_to_half(1.0),
                 )
                 off += 8
+            if dual_row:
+                for nx, ny, nz in frames_normals[fi]:
+                    struct.pack_into(
+                        "<4H", pix, off,
+                        _float_to_half(nx),
+                        _float_to_half(ny),
+                        _float_to_half(nz),
+                        _float_to_half(1.0),
+                    )
+                    off += 8
     else:
         pitch = n_verts * 4
         header = struct.pack(
             "<4s7I44s8I5I",
-            DDS_MAGIC, 124, flags, n_frames, n_verts, pitch, 0, 1, b"\x00" * 44,
+            DDS_MAGIC, 124, flags, tex_h, n_verts, pitch, 0, 1, b"\x00" * 44,
             32, DDPF_RGB | DDPF_ALPHAPIXELS, 0, 32,
             0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000,
             DDSCAPS_TEXTURE, 0, 0, 0, 0,
         )
-        pix = bytearray(n_frames * n_verts * 4)
+        pix = bytearray(tex_h * n_verts * 4)
         off = 0
-        for fr in frames_disp:
+        for fi, fr in enumerate(frames_disp):
             for dx, dy, dz in fr:
                 r = max(0, min(255, int(round((dx * inv_amp * 0.5 + 0.5) * 255.0))))
                 g = max(0, min(255, int(round((dy * inv_amp * 0.5 + 0.5) * 255.0))))
@@ -133,10 +177,20 @@ def write_vat_dds(
                 pix[off + 2] = r
                 pix[off + 3] = 255
                 off += 4
+            if dual_row:
+                for nx, ny, nz in frames_normals[fi]:
+                    r = max(0, min(255, int(round((nx * 0.5 + 0.5) * 255.0))))
+                    g = max(0, min(255, int(round((ny * 0.5 + 0.5) * 255.0))))
+                    b = max(0, min(255, int(round((nz * 0.5 + 0.5) * 255.0))))
+                    pix[off] = b
+                    pix[off + 1] = g
+                    pix[off + 2] = r
+                    pix[off + 3] = 255
+                    off += 4
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_bytes(header + bytes(pix))
-    return max_abs, n_verts, n_frames
+    return max_abs, n_verts, tex_h
 
 
 def bake_obj_sequence(
@@ -144,40 +198,60 @@ def bake_obj_sequence(
     out_dds: Path,
     out_mesh: Path | None = None,
     hdr16f: bool = False,
+    dual_row: bool = False,
 ) -> tuple[float, int, int]:
-    """Bake a sequence of matching-topology OBJ frames into VAT DDS + UV1-packed mesh."""
+    """Bake a sequence of matching-topology OBJ frames into VAT DDS + UV1-packed .mesh/.glb/.obj."""
     if len(obj_paths) < 2:
         raise ValueError("Need at least 2 OBJ frames to bake a VAT sequence.")
+    raw_v0, raw_vt0, raw_vn0, faces_raw0 = packer.load_obj_geometry(obj_paths[0])
     rest_v, tris = read_obj_positions(obj_paths[0])
     n_verts = len(rest_v)
+
+    uv0_by_v: dict[int, tuple[float, float]] = {}
+    vn_by_v: dict[int, tuple[float, float, float]] = {}
+    for tri in faces_raw0:
+        for vi, ti, ni in tri:
+            if vi not in uv0_by_v and 0 <= ti < len(raw_vt0):
+                uv0_by_v[vi] = raw_vt0[ti]
+            if vi not in vn_by_v and 0 <= ni < len(raw_vn0):
+                vn_by_v[vi] = raw_vn0[ni]
+
     frames_disp: list[list[tuple[float, float, float]]] = []
+    frames_nrm: list[list[tuple[float, float, float]]] = []
     for p in obj_paths:
         fv, _ = read_obj_positions(p)
         if len(fv) != n_verts:
             raise ValueError(f"{p} has {len(fv)} vertices, expected {n_verts}")
         frames_disp.append([(fv[i][0] - rest_v[i][0], fv[i][1] - rest_v[i][1], fv[i][2] - rest_v[i][2]) for i in range(n_verts)])
+        if dual_row:
+            frames_nrm.append(compute_vertex_normals(fv, tris))
 
-    max_amp, w, h = write_vat_dds(frames_disp, out_dds, hdr16f=hdr16f)
+    max_amp, w, h = write_vat_dds(frames_disp, out_dds, hdr16f=hdr16f, frames_normals=frames_nrm if dual_row else None)
 
     if out_mesh is not None:
         ys = [v[1] for v in rest_v]
         y_min, y_span = min(ys), max(max(ys) - min(ys), 1e-4)
+        fallback_n = compute_vertex_normals(rest_v, tris)
         uv0s: list[tuple[float, float]] = []
         uv1s: list[tuple[float, float]] = []
-        normals = [(0.0, 0.0, 1.0)] * n_verts
-        tangents4 = [(1.0, 0.0, 0.0, 1.0)] * n_verts
+        normals = [vn_by_v.get(i, fallback_n[i]) for i in range(n_verts)]
         for i, (_vx, vy, _vz) in enumerate(rest_v):
             vat_u = (i + 0.5) / n_verts
             tint_w = (vy - y_min) / y_span
-            uv0 = (vat_u, tint_w)
+            uv0 = uv0_by_v.get(i, (vat_u, tint_w))
             uv1 = (vat_u, pack_quant_8x2(tint_w, 0.5))
             uv0s.append(uv0)
             uv1s.append((uv1[0] + (uv0[0] - 0.5) * 0.02, uv1[1] + (uv0[1] - 0.5) * 0.02))
         faces_1based = [(a + 1, b + 1, c + 1) for a, b, c in tris]
-        if out_mesh.suffix.lower() == ".glb":
+        tangents4 = packer.compute_uv_tangents(rest_v, uv0s, normals, faces_1based)
+        ext = out_mesh.suffix.lower()
+        if ext == ".mesh":
+            sub = packer.build_pdxmesh_submesh(rest_v, uv0s, uv1s, normals, faces_1based, "maliang_vfx_vat_cloth", tangents4=tangents4, bounds_pad=max_amp)
+            packer.write_pdxmesh(out_mesh, f"{out_mesh.stem}Shape", [sub])
+        elif ext == ".glb":
             packer.write_glb(out_mesh, [("maliang_vfx_vat_cloth", rest_v, uv0s, uv1s, normals, faces_1based, tangents4)])
         else:
-            packer.write_obj_and_meta(out_mesh, rest_v, uv0s, uv1s, normals, faces_1based, tangents4, {"vat_amp": max_amp, "vat_frames": h})
+            packer.write_obj_and_meta(out_mesh, rest_v, uv0s, uv1s, normals, faces_1based, tangents4, {"vat_amp": max_amp, "vat_frames": len(obj_paths), "vat_dual_row": dual_row})
     return max_amp, w, h
 
 
@@ -248,21 +322,28 @@ def main() -> int:
     p_seq = sub.add_parser("bake-seq", help="Bake an OBJ frame sequence (e.g. frames/cloth_*.obj) into VAT .dds + mesh")
     p_seq.add_argument("pattern", help="Glob pattern for sorted OBJ frames (e.g. sim/cloth_*.obj)")
     p_seq.add_argument("-o", "--out-dds", required=True, help="Output VAT .dds path")
-    p_seq.add_argument("--out-mesh", help="Optional output UV1-packed .glb or .obj rest mesh")
+    p_seq.add_argument("--out-mesh", help="Optional output UV1-packed .mesh, .glb, or .obj rest mesh")
     p_seq.add_argument("--hdr16f", action="store_true", help="Write RGBA16F HDR VAT (use with MALIANG_VAT_HDR)")
+    p_seq.add_argument("--dual-row", action="store_true", help="Interleave frame normals in odd rows (use with MALIANG_VAT_DUAL_ROW)")
 
     p_demo = sub.add_parser("demo-cloth", help="Generate a ready-to-test looping silk banner VAT .dds + .glb")
     p_demo.add_argument("-o", "--out-dds", required=True, help="Output VAT .dds path")
     p_demo.add_argument("--out-glb", required=True, help="Output UV1-packed .glb mesh path")
     p_demo.add_argument("--hdr16f", action="store_true", help="Write RGBA16F HDR VAT")
 
-    sub.add_parser("self-test", help="Verify 8+8-bit packing, RGBA8/RGBA16F DDS VAT baking, and GLB export")
+    sub.add_parser("self-test", help="Verify 8+8-bit packing, RGBA8/RGBA16F DDS VAT baking, and .mesh/GLB export")
 
     ns = ap.parse_args()
     if ns.cmd == "bake-seq":
-        paths = [Path(p) for p in sorted(glob.glob(ns.pattern))]
-        amp, w, h = bake_obj_sequence(paths, Path(ns.out_dds), Path(ns.out_mesh) if ns.out_mesh else None, hdr16f=ns.hdr16f)
-        print(f"Baked VAT {ns.out_dds} ({w} verts x {h} frames, ML_OV_VAT_AMP={amp:.3f}f, fmt={'RGBA16F' if ns.hdr16f else 'RGBA8'})")
+        paths = [Path(p) for p in sorted(glob.glob(ns.pattern), key=_natural_key)]
+        amp, w, h = bake_obj_sequence(paths, Path(ns.out_dds), Path(ns.out_mesh) if ns.out_mesh else None, hdr16f=ns.hdr16f, dual_row=ns.dual_row)
+        extra_defs = ['"MALIANG_VAT_DEFORM"', '"MALIANG_VAT_PBR"', f'"ML_OV_VAT_AMP {amp:.3f}f"']
+        if ns.hdr16f:
+            extra_defs.append('"MALIANG_VAT_HDR"')
+        if ns.dual_row:
+            extra_defs.append('"MALIANG_VAT_DUAL_ROW"')
+        print(f"Baked VAT {ns.out_dds} ({w} verts x {h} rows, frames={len(paths)}, fmt={'RGBA16F' if ns.hdr16f else 'RGBA8'}, dual_row={ns.dual_row})")
+        print("Defines snippet: Defines = { " + " ".join(extra_defs) + " }")
         return 0
     if ns.cmd == "demo-cloth":
         amp, w, h = generate_demo_cloth_vat(Path(ns.out_dds), Path(ns.out_glb), hdr16f=ns.hdr16f)
@@ -287,14 +368,17 @@ def main() -> int:
         assert (tmp / "cloth.glb").read_bytes()[:4] == b"glTF"
         assert amp8 > 1.0 and abs(amp8 - amp16) < 1e-4
 
-        # 3. Verify OBJ sequence baking
+        # 3. Verify natural sorting, OBJ sequence baking, binary .mesh & dual-row HDR16F
+        assert sorted(["f10.obj", "f2.obj", "f1.obj"], key=_natural_key) == ["f1.obj", "f2.obj", "f10.obj"]
         obj0 = tmp / "f00.obj"
         obj1 = tmp / "f01.obj"
-        obj0.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", encoding="utf-8")
+        obj0.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0.1 0.2\nvt 0.8 0.2\nvt 0.1 0.9\nf 1/1 2/2 3/3\n", encoding="utf-8")
         obj1.write_text("v 0 2 0\nv 1 3 0\nv 0 1 4\nf 1 2 3\n", encoding="utf-8")
-        amp_s, ws, hs = bake_obj_sequence([obj0, obj1], tmp / "seq.dds", tmp / "seq.glb")
-        assert ws == 3 and hs == 2 and abs(amp_s - 4.0) < 1e-5
-    print("maliang_vat_packer.py SELF-TEST PASS: 8+8-bit packing, RGBA8/RGBA16F VAT DDS, OBJ sequence & GLB verified.")
+        amp_s, ws, hs = bake_obj_sequence([obj0, obj1], tmp / "seq.dds", tmp / "seq.mesh", hdr16f=True, dual_row=True)
+        assert ws == 3 and hs == 4 and abs(amp_s - 4.0) < 1e-5
+        assert (tmp / "seq.mesh").read_bytes()[:4] == b"@@b@"
+        assert (tmp / "seq.dds").stat().st_size == 128 + ws * hs * 8
+    print("maliang_vat_packer.py SELF-TEST PASS: 8+8-bit packing, RGBA8/RGBA16F dual-row VAT DDS, natural sort, binary .mesh & GLB verified.")
     return 0
 
 

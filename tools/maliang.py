@@ -100,6 +100,13 @@ ALIASES = {
     "hopf": "maliang_vfx_hopf_cage",
     "hyperbolic": "maliang_vfx_hyperbolic_mirror",
     "goursat": "maliang_vfx_goursat_crystal",
+    "volumetric_cloud": "maliang_vfx_volumetric_cloud",
+    "vol_cloud": "maliang_vfx_volumetric_cloud",
+    "vol_gold": "maliang_vfx_volumetric_cloud_gold",
+    "vol_ziqi": "maliang_vfx_volumetric_cloud_ziqi",
+    "vol_ink": "maliang_vfx_volumetric_cloud_ink",
+    "vol_body": "maliang_vfx_volumetric_cloud_body",
+    "vol_vortex": "maliang_vfx_volumetric_cloud_vortex",
 }
 
 TRACK_B_PREFIXES = ("ML_CFG_BLOOM_", "ML_CFG_VANILLA_", "ML_CFG_WATER_", "ML_CFG_GRADE_")
@@ -252,7 +259,87 @@ def collect_shader_symbols(fxh_files: list[Path]) -> tuple[set[str], set[str], s
     return valid_vs, valid_ps, valid_states, bodies
 
 
+def _prune_inactive_ifdefs(body: str, active_defs: set[str]) -> str:
+    """Prune trivially inactive #ifdef/#elif/#else branches controlled by MALIANG_* feature macros."""
+    lines = body.splitlines()
+    out: list[str] = []
+    # Stack entries: (parent_active, cur_active, any_taken, trackable)
+    stack: list[tuple[bool, bool, bool, bool]] = []
+
+    def eval_cond(expr: str) -> bool | None:
+        # Evaluate simple MALIANG_* defined(...) / !defined(...) expressions
+        toks = re.findall(r"MALIANG_\w+", expr)
+        if not toks or any(k in expr for k in ("PDX_", "VARIATIONS_", "COA_", "ENABLE_", "ML_CFG_", "ML_OV_")):
+            return None
+        py_expr = expr
+        py_expr = re.sub(r"defined\s*\(\s*(\w+)\s*\)", lambda m: "True" if m.group(1) in active_defs else "False", py_expr)
+        py_expr = re.sub(r"\b(MALIANG_\w+)\b", lambda m: "True" if m.group(1) in active_defs else "False", py_expr)
+        py_expr = py_expr.replace("&&", " and ").replace("||", " or ").replace("!", " not ")
+        if not re.fullmatch(r"[\s()TrueFalseandornot]+", py_expr):
+            return None
+        try:
+            return bool(eval(py_expr, {"__builtins__": {}}, {}))
+        except Exception:
+            return None
+
+    for line in lines:
+        s = line.strip()
+        parent_on = all(st[1] for st in stack)
+        if s.startswith("#ifdef "):
+            mac = s.split()[1]
+            if mac.startswith("MALIANG_"):
+                cond = mac in active_defs
+                stack.append((parent_on, parent_on and cond, cond, True))
+            else:
+                stack.append((parent_on, parent_on, True, False))
+            continue
+        if s.startswith("#ifndef "):
+            mac = s.split()[1]
+            if mac.startswith("MALIANG_"):
+                cond = mac not in active_defs
+                stack.append((parent_on, parent_on and cond, cond, True))
+            else:
+                stack.append((parent_on, parent_on, True, False))
+            continue
+        if s.startswith("#if "):
+            ev = eval_cond(s[4:].strip())
+            if ev is not None:
+                stack.append((parent_on, parent_on and ev, ev, True))
+            else:
+                stack.append((parent_on, parent_on, True, False))
+            continue
+        if s.startswith("#elif "):
+            if stack:
+                p_on, _, taken, track = stack.pop()
+                if track:
+                    ev = eval_cond(s[6:].strip())
+                    if ev is None:
+                        stack.append((p_on, p_on and (not taken), True, False))
+                    else:
+                        cur = p_on and (not taken) and ev
+                        stack.append((p_on, cur, taken or ev, True))
+                else:
+                    stack.append((p_on, p_on, True, False))
+            continue
+        if s.startswith("#else"):
+            if stack:
+                p_on, _, taken, track = stack.pop()
+                if track:
+                    stack.append((p_on, p_on and (not taken), True, True))
+                else:
+                    stack.append((p_on, p_on, True, False))
+            continue
+        if s.startswith("#endif"):
+            if stack:
+                stack.pop()
+            continue
+        if parent_on:
+            out.append(line)
+    return "\n".join(out)
+
+
 def reachable_knobs(eff: dict, bodies: dict[str, str]) -> set[str]:
+    active_defs = {d.split()[0] for d in eff.get("defines", [])}
     seen: set[str] = set()
     stack = [eff[k] for k in ("VertexShader", "PixelShader") if k in eff]
     found: set[str] = set()
@@ -261,7 +348,7 @@ def reachable_knobs(eff: dict, bodies: dict[str, str]) -> set[str]:
         if cur in seen or cur not in bodies:
             continue
         seen.add(cur)
-        body = bodies[cur]
+        body = _prune_inactive_ifdefs(bodies[cur], active_defs)
         found.update(re.findall(r"\bML_CFG_\w+\b", body))
         for callee in re.findall(r"\b(Maliang\w+)\s*\(", body):
             if callee not in seen:
@@ -595,10 +682,38 @@ def cmd_grade(args: argparse.Namespace) -> int:
     if args.strength is not None:
         kb = resolve_knob("GRADE_STRENGTH", knob_map)
         updates[kb["name"]] = (kb["kind"], format_hlsl_val(str(args.strength), kb["type"], kb["default"]))
-    cfg_path.write_text(update_config_text(cfg_path.read_text(encoding="utf-8"), updates), encoding="utf-8")
+    if args.dry_run:
+        print(f"[DRY-RUN] Would apply 3D color grade preset '{key}' ({desc}) to {cfg_path}:")
+        for k, (_, v) in updates.items():
+            print(f"  {k:28s} = {v}")
+        return 0
+    cfg_path.write_text(update_config_text(cfg_path.read_text(encoding="utf-8"), updates), encoding="utf-8", newline="\n")
     print(f"Applied 3D color grade preset '{key}' ({desc}) -> {cfg_path}")
     print("Run 'reloadfx all' in game console (ensure Track B module B5 is installed).")
     return 0
+
+
+def _check_shader_static_ub(path: Path, txt: str, errors: list[str]) -> None:
+    if "//" in txt or "/*" in txt:
+        errors.append(f"[COMMENT] {path}: contains // or /* comment")
+    for i, line in enumerate(txt.splitlines(), 1):
+        s = line.lstrip()
+        if s.startswith("#") and not patcher.DIRECTIVE_RE.match(s):
+            errors.append(f"[HASH_COMMENT] {path}:{i}: {s[:60]}")
+        for sm in re.finditer(r"\bsmoothstep\s*\(\s*(-?\d+(?:\.\d+)?f?)\s*,\s*(-?\d+(?:\.\d+)?f?)\s*,", line):
+            try:
+                e0 = float(sm.group(1).rstrip("fF"))
+                e1 = float(sm.group(2).rstrip("fF"))
+                if e0 > e1:
+                    errors.append(f"[SPIRV_UB] {path}:{i}: reversed smoothstep({sm.group(1)}, {sm.group(2)}, ...)")
+            except ValueError:
+                pass
+    if re.search(r"\bpow\s*\(\s*-", txt):
+        errors.append(f"[SPIRV_UB] {path}: negative literal base in pow()")
+    if path.name not in ("maliang_math.fxh", "maliang_vanilla_core.fxh", "maliang_atom_field.fxh"):
+        for i, line in enumerate(txt.splitlines(), 1):
+            if re.search(r"\bpow\s*\(", line):
+                errors.append(f"[SPIRV_POW] {path}:{i}: raw pow() — use MaliangSafePow() to avoid zero-base NaN in SPIR-V/Metal")
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -620,16 +735,9 @@ def cmd_audit(args: argparse.Namespace) -> int:
     all_files = shader_files + fxh_files + tpl_files + preset_files
     for p in all_files:
         txt = p.read_text(encoding="utf-8")
-        if "//" in txt or "/*" in txt:
-            errors.append(f"[COMMENT] {p}: contains // or /* comment")
-        for i, line in enumerate(txt.splitlines(), 1):
-            s = line.lstrip()
-            if s.startswith("#") and not patcher.DIRECTIVE_RE.match(s):
-                errors.append(f"[HASH_COMMENT] {p}:{i}: {s[:60]}")
-        if re.search(r"\bpow\s*\(\s*-", txt):
-            errors.append(f"[SPIRV_UB] {p}: negative literal base in pow()")
+        _check_shader_static_ub(p, txt, errors)
 
-    # 2. Knob liveness across Track A + Track B patcher
+    # 2. Knob liveness across Track A + Track B patcher (word-boundary scan)
     knobs = parse_knobs(ml_dir / "maliang_user_config.fxh")
     knob_names = {k["name"] for k in knobs}
     ov_names = {k["ov"] for k in knobs if k["ov"]}
@@ -638,14 +746,31 @@ def cmd_audit(args: argparse.Namespace) -> int:
     if patcher_py.exists():
         corpus += "\n" + patcher_py.read_text(encoding="utf-8")
 
-    unused = sorted(n for n in knob_names if n not in corpus)
+    unused = sorted(n for n in knob_names if not re.search(rf"\b{re.escape(n)}\b", corpus))
     if unused:
         errors.append(f"[UNUSED_KNOBS] {len(unused)} unused: {unused}")
 
-    # 3. Validate Effects, shader entrypoints, states, and live ML_OV_* reachability
+    # 3. Validate Effects, duplicate Effect names, preset Includes, entrypoints, states, and live ML_OV_* reachability
     valid_vs, valid_ps, valid_states, bodies = collect_shader_symbols(fxh_files)
+    maliang_incs = parse_shader_includes(fx_dir / "maliang.shader")
     total_effects = 0
     for sp in [fx_dir / "maliang.shader"] + preset_files:
+        sp_txt = sp.read_text(encoding="utf-8")
+        raw_names = re.findall(r"\bEffect\s+(\w+)\s*\{", sp_txt)
+        seen_en: set[str] = set()
+        for rn in raw_names:
+            if rn in seen_en:
+                errors.append(f"[DUP_EFFECT] {sp.name}: duplicate Effect '{rn}'")
+            seen_en.add(rn)
+        if sp in preset_files:
+            p_incs = parse_shader_includes(sp)
+            for inc in p_incs:
+                if inc.startswith("maliang/") and not (fx_dir / inc).exists():
+                    errors.append(f"[BAD_INCLUDE] {sp.name}: missing include '{inc}'")
+            if set(p_incs) != set(maliang_incs):
+                missing_i = [x for x in maliang_incs if x not in p_incs]
+                if missing_i:
+                    errors.append(f"[SYNC_INCLUDE] {sp.name}: out-of-sync Includes missing {missing_i}")
         effs = parse_effects(sp)
         total_effects += len(effs)
         for en, e in effs.items():
@@ -666,6 +791,16 @@ def cmd_audit(args: argparse.Namespace) -> int:
                         errors.append(f"[BAD_OV] {sp.name}::{en}: unknown local override '{tok}'")
                     elif ("ML_CFG_" + tok[6:]) not in reach:
                         errors.append(f"[DEAD_OV] {sp.name}::{en}: '{tok}' is not read by {vs}/{ps}")
+
+    for map_sp in [p for p in (shader_files + tpl_files) if "maliang_map" in p.name]:
+        m_txt = map_sp.read_text(encoding="utf-8")
+        m_names = re.findall(r"\bEffect\s+(\w+)\s*\{", m_txt)
+        total_effects += len(m_names)
+        seen_mn: set[str] = set()
+        for mn in m_names:
+            if mn in seen_mn:
+                errors.append(f"[DUP_EFFECT] {map_sp.name}: duplicate Effect '{mn}'")
+            seen_mn.add(mn)
 
     print(f"Audited {len(all_files)} shader/fxh/template/preset files | {len(knobs)} live knobs | {total_effects} Effects")
     if errors:
@@ -701,7 +836,8 @@ DEFAULT_BENCH_EFFECTS = [
 
 
 def _find_hlsl_compiler(engine: str) -> tuple[str, Path]:
-    tool = "dxc" if engine == "eu5" else "fxc"
+    key = engine.lower()
+    tool = "dxc" if key in ("eu5", "dxc") else "fxc"
     found = shutil.which(tool)
     if found:
         return tool, Path(found)
@@ -1118,16 +1254,28 @@ def cmd_check_mod(args: argparse.Namespace) -> int:
     if not mod_dir.exists():
         raise SystemExit(f"Error: mod directory not found: {mod_dir}")
     engine = args.engine.lower()
-    fx_root = (mod_dir / "loading_screen" / "gfx" / "FX") if engine == "eu5" else (mod_dir / "gfx" / "FX")
+    fx_roots = (
+        [mod_dir / "loading_screen" / "gfx" / "FX", mod_dir / "main_menu" / "gfx" / "FX", mod_dir / "in_game" / "gfx" / "FX"]
+        if engine == "eu5"
+        else [mod_dir / "gfx" / "FX"]
+    )
+    fx_root = fx_roots[0]
     repo_fx = resolve_fx_dir(args.fx_dir)
+    root = repo_root()
 
     valid_effects: dict[str, dict] = {}
-    for base_sp in (repo_fx / "maliang.shader", repo_fx / "maliang_map.shader"):
+    base_shaders = [repo_fx / "maliang.shader", repo_fx / "maliang_map.shader"]
+    if engine != "ck3" and (root / "docs" / f"maliang_map_{engine}.shader").exists():
+        base_shaders.append(root / "docs" / f"maliang_map_{engine}.shader")
+    if (root / "presets").exists():
+        base_shaders.extend(sorted((root / "presets").glob("*.shader")))
+    for base_sp in base_shaders:
         if base_sp.exists():
             valid_effects.update(parse_effects(base_sp))
-    if fx_root.exists():
-        for sp in sorted(fx_root.glob("*.shader")):
-            valid_effects.update(parse_effects(sp))
+    for fr in fx_roots:
+        if fr.exists():
+            for sp in sorted(fr.glob("*.shader")):
+                valid_effects.update(parse_effects(sp))
 
     issues: list[str] = []
     warnings: list[str] = []
@@ -1139,23 +1287,38 @@ def cmd_check_mod(args: argparse.Namespace) -> int:
     elif present_a < len(track_a_core):
         issues.append(f"Incomplete Track A core in {fx_root}: found {present_a}/{len(track_a_core)} core files.")
 
-    models_dir = mod_dir / "gfx" / "models"
-    asset_files = sorted(models_dir.rglob("*.asset")) if models_dir.exists() else []
-    mesh_files = sorted(models_dir.rglob("*.mesh")) if models_dir.exists() else []
+    model_roots = (
+        [mod_dir / "in_game" / "gfx" / "models", mod_dir / "main_menu" / "gfx" / "models", mod_dir / "loading_screen" / "gfx" / "models", mod_dir / "gfx" / "models"]
+        if engine == "eu5"
+        else [mod_dir / "gfx" / "models"]
+    )
+    asset_files: list[Path] = []
+    mesh_files: list[Path] = []
+    for mr in model_roots:
+        if mr.exists():
+            asset_files.extend(sorted(mr.rglob("*.asset")))
+            mesh_files.extend(sorted(mr.rglob("*.mesh")))
 
     asset_refs = 0
     for af in asset_files:
         txt = af.read_text(encoding="utf-8", errors="replace")
         for ln, line in enumerate(txt.splitlines(), 1):
             code_part = line.split("#", 1)[0]
-            for sm in re.finditer(r'\bshader\s*=\s*"(maliang_\w+)"', code_part):
+            for sm in re.finditer(r'\bshader\s*=\s*"((?:maliang_|fx_)\w+)"', code_part):
                 sh = sm.group(1)
                 asset_refs += 1
                 if sh not in valid_effects:
                     sugg = difflib.get_close_matches(sh, list(valid_effects), n=3)
                     issues.append(f"[ASSET_BAD_SHADER] {af.relative_to(mod_dir)}:{ln}: unknown '{sh}'" + (f" (did you mean {', '.join(sugg)}?)" if sugg else ""))
 
-    uv1_needed_vs = {"VS_maliang_billboard", "VS_maliang_orbit_quad", "VS_maliang_vortex", "VS_maliang_plexus_nodes", "VS_maliang_plexus_edges", "VS_maliang_plexus_facets", "VS_maliang_aux_burst", "VS_maliang_trail", "VS_maliang_form", "VS_maliang_blackhole_stream", "VS_maliang_getcolor"}
+    uv1_needed_vs = {
+        "VS_maliang_billboard", "VS_maliang_orbit_quad", "VS_maliang_vortex",
+        "VS_maliang_plexus_nodes", "VS_maliang_plexus_edges", "VS_maliang_plexus_facets",
+        "VS_maliang_aux_burst", "VS_maliang_trail", "VS_maliang_form",
+        "VS_maliang_blackhole_stream", "VS_maliang_getcolor",
+        "VS_maliang_lightning", "VS_maliang_vortex_shell", "VS_maliang_flame_tongue",
+        "VS_maliang_tao_knot",
+    }
     mesh_refs = 0
     for mf in mesh_files:
         try:
@@ -1168,7 +1331,7 @@ def cmd_check_mod(args: argparse.Namespace) -> int:
             continue
         for idx, sub in enumerate(subs):
             sh = sub["shader"]
-            if not sh.startswith("maliang_"):
+            if not (sh.startswith("maliang_") or sh.startswith("fx_")):
                 continue
             mesh_refs += 1
             if sh not in valid_effects:
@@ -1177,7 +1340,7 @@ def cmd_check_mod(args: argparse.Namespace) -> int:
                 continue
             eff = valid_effects[sh]
             defs_set = {d.split()[0] for d in eff["defines"]}
-            needs_uv1 = (eff.get("VertexShader") in uv1_needed_vs) or bool(defs_set & {"MALIANG_CLOTH_DYN", "MALIANG_VAT_DEFORM"})
+            needs_uv1 = (eff.get("VertexShader") in uv1_needed_vs) or bool(defs_set & {"MALIANG_CLOTH_DYN", "MALIANG_VAT_DEFORM", "MALIANG_SHATTER_FX"})
             if needs_uv1 and not sub["has_u1"]:
                 issues.append(f"[MESH_NO_UV1] {mf.relative_to(mod_dir)}#sub{idx} ({sh}): missing UV1 channel required by shader")
             if eff.get("PixelShader") == "PS_maliang_pbr" and not sub["has_ta"]:
@@ -1236,17 +1399,18 @@ COMPOSE_BASES: dict[str, dict] = {
     "saber_thunder":     {"desc": "Analytic SDF cyan-violet electric thunder blade", "vs": "VS_maliang_standard", "ps": "PS_maliang_saber_blade", "defs": ["MALIANG_SABER_THUNDER"], "blend": "maliang_rt_additive", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
     "mir":               {"desc": "Faceted low-poly fractal terrain + contour glow", "vs": "VS_maliang_mir_surface", "ps": "PS_maliang_mir_surface", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
     "shine":             {"desc": "6-step radial volumetric god-ray halo", "vs": "VS_maliang_standard", "ps": "PS_maliang_shine_rays", "defs": [], "blend": "maliang_rt_additive", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
-    "tao":               {"desc": "(3,5) torus-knot RMF extruded spirit PBR tube", "vs": "VS_maliang_tao_knot", "ps": "PS_maliang_vfx_3d", "defs": ["MALIANG_SPIRIT_PBR", "MALIANG_UV1_EMBED"], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_rw", "shadow": False},
-    "ray_banner":        {"desc": "4-step Newton-Raphson 3D ray-traced waving banner on a single quad", "vs": "VS_maliang_standard", "ps": "PS_maliang_ray_banner", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_rw", "shadow": False},
-    "liquid_vessel":     {"desc": "Single-pass sloshing liquid/wine vessel + meniscus + caustics", "vs": "VS_maliang_standard", "ps": "PS_maliang_liquid_vessel", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_rw", "shadow": False},
-    "interior_room":     {"desc": "Single-pass parallax 3D room interior + triplanar RNM", "vs": "VS_maliang_standard", "ps": "PS_maliang_interior_room", "defs": [], "blend": "maliang_rt_opaque", "rs": "maliang_back_cull", "ds": "maliang_depth_rw", "shadow": False},
-    "gem_fire":          {"desc": "Convex dodecahedron 2-bounce TIR gem ray-trace + Cauchy spectral fire", "vs": "VS_maliang_standard", "ps": "PS_maliang_gem_fire", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_back_cull", "ds": "maliang_depth_rw", "shadow": False},
-    "pocket_universe":   {"desc": "8-slice IGN blue-noise fractal pocket universe + curl nebula orb", "vs": "VS_maliang_standard", "ps": "PS_maliang_pocket_universe", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_back_cull", "ds": "maliang_depth_rw", "shadow": False},
+    "tao":               {"desc": "(3,5) torus-knot RMF extruded spirit PBR tube", "vs": "VS_maliang_tao_knot", "ps": "PS_maliang_vfx_3d", "defs": ["MALIANG_SPIRIT_PBR", "MALIANG_UV1_EMBED"], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "ray_banner":        {"desc": "4-step Newton-Raphson 3D ray-traced waving banner on a single quad", "vs": "VS_maliang_standard", "ps": "PS_maliang_ray_banner", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "liquid_vessel":     {"desc": "Single-pass sloshing liquid/wine vessel + meniscus + caustics", "vs": "VS_maliang_standard", "ps": "PS_maliang_liquid_vessel", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "interior_room":     {"desc": "Single-pass parallax 3D room interior + triplanar RNM", "vs": "VS_maliang_standard", "ps": "PS_maliang_interior_room", "defs": [], "blend": "maliang_rt_opaque", "rs": "maliang_back_cull", "ds": "maliang_depth_rw", "shadow": True},
+    "gem_fire":          {"desc": "Convex dodecahedron 2-bounce TIR gem ray-trace + Cauchy spectral fire", "vs": "VS_maliang_standard", "ps": "PS_maliang_gem_fire", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_back_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "pocket_universe":   {"desc": "8-slice IGN blue-noise fractal pocket universe + curl nebula orb", "vs": "VS_maliang_standard", "ps": "PS_maliang_pocket_universe", "defs": [], "blend": "maliang_rt_alpha", "rs": "maliang_back_cull", "ds": "maliang_depth_ro", "shadow": False},
     "optical_flare":     {"desc": "Anamorphic lens streak + starburst + RGB chromatic ghosting flare", "vs": "VS_maliang_standard", "ps": "PS_maliang_optical_flare", "defs": [], "blend": "maliang_rt_additive", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
     "droste_runes":      {"desc": "Conformal Droste spiral + exact quadratic Bezier runes + Dash SDF", "vs": "VS_maliang_standard", "ps": "PS_maliang_sacred_geometry", "defs": [], "blend": "maliang_rt_additive", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
     "hopf_cage":         {"desc": "4D S^3 Hopf fibration linked Villarceau circle orbital aura", "vs": "VS_maliang_standard", "ps": "PS_maliang_sacred_geometry", "defs": ["MALIANG_GEO_HOPF"], "blend": "maliang_rt_additive", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
-    "hyperbolic_mirror": {"desc": "Poincare disk {7,3} non-Euclidean hyperbolic bronze mirror tessellation", "vs": "VS_maliang_standard", "ps": "PS_maliang_sacred_geometry", "defs": ["MALIANG_GEO_HYPERBOLIC"], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_rw", "shadow": False},
-    "goursat_crystal":   {"desc": "Algebraic quartic Goursat crystal ray-trace + Beer-Lambert refraction", "vs": "VS_maliang_standard", "ps": "PS_maliang_sacred_geometry", "defs": ["MALIANG_GEO_GOURSAT"], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_rw", "shadow": False},
+    "hyperbolic_mirror": {"desc": "Poincare disk {7,3} non-Euclidean hyperbolic bronze mirror tessellation", "vs": "VS_maliang_standard", "ps": "PS_maliang_sacred_geometry", "defs": ["MALIANG_GEO_HYPERBOLIC"], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "goursat_crystal":   {"desc": "Algebraic quartic Goursat crystal ray-trace + Beer-Lambert refraction", "vs": "VS_maliang_standard", "ps": "PS_maliang_sacred_geometry", "defs": ["MALIANG_GEO_GOURSAT"], "blend": "maliang_rt_alpha", "rs": "maliang_no_cull", "ds": "maliang_depth_ro", "shadow": False},
+    "volumetric_cloud":  {"desc": "3D ray-marched volumetric cloud/fog proxy with curl turbulence & HG phase", "vs": "VS_maliang_vol_proxy", "ps": "PS_maliang_vol_cloud", "defs": [], "blend": "maliang_rt_premul", "rs": "maliang_front_cull", "ds": "maliang_depth_ro", "shadow": False},
 }
 
 COMPOSE_LAYERS: dict[str, dict] = {
@@ -1321,6 +1485,17 @@ def cmd_compose(args: argparse.Namespace) -> int:
             raise SystemExit(f"Error: unknown layer atom '{k}'. Run 'maliang.py compose --list-atoms'.")
 
     primary = COMPOSE_BASES[base_keys[0]]
+    for bk in base_keys[1:]:
+        b_other = COMPOSE_BASES[bk]
+        if b_other["vs"] != primary["vs"] or b_other["ps"] != primary["ps"]:
+            raise SystemExit(
+                f"Error: incompatible bases '{base_keys[0]}' ({primary['vs']}/{primary['ps']}) and "
+                f"'{bk}' ({b_other['vs']}/{b_other['ps']}) cannot be merged into one Effect."
+            )
+    if dom_keys and primary["vs"] != "VS_maliang_standard":
+        raise SystemExit(f"Error: domain atoms ({', '.join(dom_keys)}) require VS_maliang_standard, but base '{base_keys[0]}' uses {primary['vs']}.")
+    if lay_keys and primary["ps"] != "PS_maliang_pbr":
+        raise SystemExit(f"Error: PBR layer atoms ({', '.join(lay_keys)}) require PS_maliang_pbr, but base '{base_keys[0]}' uses {primary['ps']}.")
     eff: dict = {"VertexShader": primary["vs"], "PixelShader": primary["ps"]}
     for k in ("blend", "rs", "ds"):
         field = {"blend": "BlendState", "rs": "RasterizerState", "ds": "DepthStencilState"}[k]
@@ -1381,12 +1556,25 @@ def cmd_compose(args: argparse.Namespace) -> int:
 
     blocks = [render_effect_block(args.name, eff, defines)]
     want_shadow = args.with_shadow if args.with_shadow is not None else primary.get("shadow", False)
+    clip_macros = {"MALIANG_IGN_GAUZE", "MALIANG_BURN_DISSOLVE", "MALIANG_DISSOLVE_ANIM", "MALIANG_DISSOLVE_JADE", "MALIANG_GYROID_CARVE"}
+    has_shadow_clip = bool({d.split()[0] for d in defines} & clip_macros)
     if want_shadow:
-        sh_eff = {
-            "VertexShader": "VS_maliang_shadow" if custom_sh_vs else "VertexPdxMeshStandardShadow",
-            "PixelShader": "PixelPdxMeshStandardShadow",
-            "RasterizerState": "maliang_shadow_rs",
-        }
+        if has_shadow_clip:
+            sh_eff = {
+                "VertexShader": "VS_maliang_shadow_clip",
+                "PixelShader": "PS_maliang_shadow_clip",
+                "RasterizerState": "maliang_shadow_rs",
+            }
+            shadow_defs = [x for x in shadow_defs if x != "PDXMESH_DISABLE_DITHERED_OPACITY"]
+            for d in defines:
+                if d.split()[0] in clip_macros and d not in shadow_defs:
+                    shadow_defs.append(d)
+        else:
+            sh_eff = {
+                "VertexShader": "VS_maliang_shadow" if custom_sh_vs else "VertexPdxMeshStandardShadow",
+                "PixelShader": "PixelPdxMeshStandardShadow",
+                "RasterizerState": "maliang_shadow_rs",
+            }
         sh_reach = reachable_knobs(sh_eff, bodies)
         for d in defines:
             tok = d.split()[0]
@@ -1461,6 +1649,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_grd.add_argument("preset", nargs="?", help=f"Preset name ({', '.join(GRADE_PRESETS)})")
     p_grd.add_argument("--list", dest="list_presets", action="store_true", help="List available 3D grading presets")
     p_grd.add_argument("--strength", type=float, help="Optional master GRADE_STRENGTH override (0.0..1.0)")
+    p_grd.add_argument("--dry-run", action="store_true", help="Preview knob changes without modifying config file")
     p_grd.set_defaults(func=cmd_grade)
 
     p_aud = sub.add_parser("audit", help="Run zero-comment, knob-liveness, Effect/ML_OV_* reachability, and SPIR-V UB audit.")

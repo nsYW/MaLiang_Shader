@@ -52,8 +52,9 @@ VertexShader =
 				float3 H = MaliangHash3( HashKey, BaseUV1.x, 0.0f );
 				float FlowT = T * ML_CFG_FORM_FLOW_SPD;
 
+				float bsF = max( ML_CFG_BODY_SCALE, 0.25f );
 				#ifdef MALIANG_FORM_KALEIDO
-					float3 Center = float3( 0.0f, 128.0f, 32.0f );
+					float3 Center = float3( 0.0f, 128.0f * bsF, 32.0f * bsF );
 					float3 Rel = CenterPos - Center;
 					float Folds = max( floor( ML_CFG_FORM_KALEIDO_FOLDS + 0.5f ), 4.0f );
 					float BaseAng = MaliangSafeAtan2( Rel.y, Rel.x );
@@ -79,7 +80,7 @@ VertexShader =
 					float OpacityAnim = smoothstep( 12.0f, 24.0f, RadWave ) * ( 1.0f - smoothstep( 78.0f, 102.0f, RadWave ) );
 					float HalfSize = max( BaseUV1.y, 0.5f ) * ( 0.78f + 0.54f * Crest ) * AvgScale * ML_CFG_GLOBAL_SCALE;
 				#else
-					float3 Center = float3( 0.0f, 114.0f, 26.0f );
+					float3 Center = float3( 0.0f, 114.0f * bsF, 26.0f * bsF );
 					float3 Rel = CenterPos - Center;
 					float TwAng = ( Rel.x * 0.0065f + sin( FlowT * 0.70f + BaseUV1.x * 3.14159f ) * 0.14f ) * ML_CFG_FORM_TWIST;
 					float sTw, cTw;
@@ -147,19 +148,20 @@ VertexShader =
 				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
 				float AvgScale = MaliangAvgScale( WorldMatrix );
 
-				float3 Center = float3( 0.0f, 146.0f, 36.0f );
+				float bsBH = max( ML_CFG_BODY_SCALE, 0.25f );
+				float3 Center = float3( 0.0f, 146.0f * bsBH, 36.0f * bsBH );
 				float Phase = saturate( BaseUV1.x );
 				float3 HashKey = floor( CenterPos + 0.5f );
 				float3 H = MaliangHash3( HashKey, Phase, 3.0f );
 
 				float Life = frac( T * ( ML_CFG_BH_PULL_SPEED * ( 0.72f + 0.56f * H.y ) ) + Phase );
-				float R_outer = max( length( CenterPos.xy - Center.xy ), 42.0f );
-				float R_horizon = 27.0f;
-				float R_cur = lerp( R_outer, R_horizon, pow( Life, 0.78f ) );
-				float HorizonProx = saturate( 1.0f - ( R_cur - R_horizon ) / max( R_outer - R_horizon, 8.0f ) );
+				float R_outer = max( length( CenterPos.xy - Center.xy ), 42.0f * bsBH );
+				float R_horizon = 27.0f * bsBH;
+				float R_cur = lerp( R_outer, R_horizon, MaliangSafePow( Life, 0.78f ) );
+				float HorizonProx = saturate( 1.0f - ( R_cur - R_horizon ) / max( R_outer - R_horizon, 8.0f * bsBH ) );
 
 				float BaseAng = MaliangSafeAtan2( CenterPos.y - Center.y, CenterPos.x - Center.x );
-				float KeplerTwist = ML_CFG_BH_TWIST * pow( HorizonProx, 1.45f ) + T * ( 0.65f + 1.45f * HorizonProx );
+				float KeplerTwist = ML_CFG_BH_TWIST * MaliangSafePow( HorizonProx, 1.45f ) + T * ( 0.65f + 1.45f * HorizonProx );
 				float Theta = BaseAng + KeplerTwist;
 				float sTh, cTh;
 				sincos( Theta, sTh, cTh );
@@ -186,7 +188,7 @@ VertexShader =
 				float2 AxisA = ( VelLen > 0.001f ) ? ( Vel2D / VelLen ) : float2( 1.0f, 0.0f );
 				float2 AxisB = float2( -AxisA.y, AxisA.x );
 
-				float Stretch = 1.0f + ML_CFG_BH_STRETCH * pow( HorizonProx, 1.15f );
+				float Stretch = 1.0f + ML_CFG_BH_STRETCH * MaliangSafePow( HorizonProx, 1.15f );
 				float HalfSize = max( BaseUV1.y, 0.6f ) * lerp( 1.15f, 0.68f, HorizonProx ) * AvgScale * ML_CFG_GLOBAL_SCALE;
 				float2 FinalC = ( AxisA * ( Corner.x * Stretch ) + AxisB * ( Corner.y * lerp( 1.0f, 0.45f, HorizonProx ) ) ) * HalfSize;
 				float3 FinalWorld = ParticleWorld + Right * FinalC.x + Up * FinalC.y;
@@ -226,10 +228,11 @@ VertexShader =
 				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
 				float AvgScale = MaliangAvgScale( WorldMatrix );
 
+				float bsGC = max( ML_CFG_BODY_SCALE, 0.25f );
 				#ifdef MALIANG_GETCOLOR_UV1
 					float2 GridUV = saturate( BaseUV1 );
 				#else
-					float2 GridUV = saturate( float2( CenterPos.x / 112.0f + 0.5f, 1.0f - ( CenterPos.y - 44.0f ) / 132.0f ) );
+					float2 GridUV = saturate( float2( CenterPos.x / ( 112.0f * bsGC ) + 0.5f, 1.0f - ( CenterPos.y - 44.0f * bsGC ) / ( 132.0f * bsGC ) ) );
 				#endif
 				float4 Img = PdxTex2DLod0( DiffuseMap, GridUV );
 				float Lum = dot( Img.rgb, float3( 0.299f, 0.587f, 0.114f ) );
@@ -254,7 +257,7 @@ VertexShader =
 				float3 Scatter = ( H - 0.5f ) * ( ML_CFG_GETCOLOR_SCATTER * Wave );
 				float3 CurlD = MaliangBeltramiCurl3D( CenterPos * 0.06f, T * 0.72f ) * ( 3.2f * Wave * ML_CFG_GLOBAL_TURBULENCE );
 				float3 LocalP = CenterPos + float3( Scatter.x + CurlD.x, Scatter.y + CurlD.y, ( Lum - 0.35f ) * ML_CFG_GETCOLOR_DEPTH + Scatter.z + CurlD.z );
-				LocalP = MaliangTwistDeform( LocalP, 114.0f, ML_CFG_TWIST_RATE * ( 0.35f + 0.65f * Wave ), T * 0.38f );
+				LocalP = MaliangTwistDeform( LocalP, 114.0f * bsGC, ML_CFG_TWIST_RATE * ( 0.35f + 0.65f * Wave ), T * 0.38f );
 				float ShieldGC;
 				LocalP = MaliangApplyShieldDeflect( LocalP, 0.0f, ShieldGC );
 
@@ -318,7 +321,7 @@ PixelShader =
 
 				float3 HotCol = lerp( Col, float3( 1.00f, 0.97f, 0.88f ), saturate( Core * 0.45f * Crest ) );
 				float3 FinalRGB = MaliangToneGuard( HotCol * ( 1.24f + 0.48f * Crest ) * Twinkle * ML_CFG_GLOBAL_GLOW, 0.80f, 1.88f, 0.03f );
-				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
 	}
@@ -344,7 +347,7 @@ PixelShader =
 				float PhotonRing = exp( -( PhotonD * PhotonD ) );
 
 				float2 SwirlUV = float2( Theta * 0.31831f - T * 0.22f + ( 0.44f / max( R, 0.16f ) ), R * 1.45f - T * 0.18f );
-				float2 c2 = MaliangSampleVolume3D( MaliangNoiseLUT, float3( SwirlUV, T * 0.24f ), 0.28f * ML_CFG_GLOBAL_TURBULENCE );
+				float2 c2 = MaliangSampleVolume3DLod0( MaliangNoiseLUT, float3( SwirlUV, T * 0.24f ), 0.28f * ML_CFG_GLOBAL_TURBULENCE );
 
 				float2 Ctilt = float2( C.x * 0.961f - C.y * 0.276f, C.x * 0.276f + C.y * 0.961f );
 				float DiskY = abs( Ctilt.y + sin( Ctilt.x * 3.14f - T * 0.7f ) * 0.020f );
@@ -370,7 +373,7 @@ PixelShader =
 				float3 VoidRGB = float3( 0.010f, 0.008f, 0.022f );
 				float3 BrightRGB = MaliangToneGuard( HaloCol * ( 1.38f + 0.85f * PhotonRing ) * ML_CFG_GLOBAL_GLOW, 0.80f, 1.98f, 0.03f );
 				float3 FinalRGB = lerp( BrightRGB, VoidRGB, VoidMask * ( 1.0f - PhotonRing * 0.75f ) );
-				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
 	}
@@ -401,7 +404,7 @@ PixelShader =
 				float3 InnerC = float3( 1.00f, 0.88f, 0.46f );
 				float3 Col = MaliangColorOverLife( saturate( HorizonProx * 0.85f + Life * 0.25f * ML_CFG_COLOR_LIFE_SHIFT ), OuterC, MidC, InnerC );
 				float3 FinalRGB = MaliangToneGuard( Col * ( 1.32f + 0.65f * HorizonProx ) * ML_CFG_GLOBAL_GLOW, 0.80f, 1.95f, 0.03f );
-				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
 	}
@@ -444,9 +447,9 @@ PixelShader =
 					float Zs = sqrt( saturate( 1.0f - R2 / 0.88f ) );
 					float3 SphN = float3( P.x, -P.y, Zs );
 					float NdL = saturate( dot( SphN, float3( 0.42f, 0.72f, 0.55f ) ) );
-					float SpecBase = max( saturate( dot( SphN, MaliangSafeNormalize( float3( 0.42f, 0.72f, 1.55f ), float3( 0.0f, 0.0f, 1.0f ) ) ) ), 1e-4f );
-					float Spec = pow( SpecBase, 18.0f );
-					float Rim = pow( max( saturate( 1.0f - Zs ), 1e-4f ), 2.2f );
+					float SpecBase = saturate( dot( SphN, MaliangSafeNormalize( float3( 0.42f, 0.72f, 1.55f ), float3( 0.0f, 0.0f, 1.0f ) ) ) );
+					float Spec = MaliangSafePow( SpecBase, 18.0f );
+					float Rim = MaliangSafePow( saturate( 1.0f - Zs ), 2.2f );
 					ShapeA = 1.0f - smoothstep( 0.64f, 0.94f, sqrt( R2 ) );
 					LitCol = ImgRGB * ( 0.62f + 0.80f * NdL ) + float3( 1.0f, 0.98f, 0.92f ) * ( Spec * 0.75f + Rim * 0.48f );
 				}
@@ -456,7 +459,7 @@ PixelShader =
 				Alpha = MaliangApplyOpacity( Alpha, Input.Position.xy, Input.InstanceIndex );
 				clip( Alpha - 0.010f );
 				float3 FinalRGB = MaliangToneGuard( LitCol * ( 1.15f + 0.45f * Lum ) * ML_CFG_GLOBAL_GLOW, 0.80f, 1.92f, 0.04f );
-				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
 	}

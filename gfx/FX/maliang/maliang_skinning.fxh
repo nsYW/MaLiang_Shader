@@ -4,14 +4,19 @@ VertexShader =
 	[[
 		void MaliangLoadJointCols( uint OffsetJointIndex, out float3 C0, out float3 C1, out float3 C2, out float3 C3 )
 		{
-			uint b = OffsetJointIndex * 3;
-			float4 j0 = JointVertexMatrices[b];
-			float4 j1 = JointVertexMatrices[b + 1];
-			float4 j2 = JointVertexMatrices[b + 2];
-			C0 = j0.xyz;
-			C1 = float3( j0.w, j1.xy );
-			C2 = float3( j1.zw, j2.x );
-			C3 = j2.yzw;
+			float4x4 M = PdxMeshGetJointVertexMatrix( OffsetJointIndex );
+			C0 = float3( GetMatrixData( M, 0, 0 ), GetMatrixData( M, 1, 0 ), GetMatrixData( M, 2, 0 ) );
+			C1 = float3( GetMatrixData( M, 0, 1 ), GetMatrixData( M, 1, 1 ), GetMatrixData( M, 2, 1 ) );
+			C2 = float3( GetMatrixData( M, 0, 2 ), GetMatrixData( M, 1, 2 ), GetMatrixData( M, 2, 2 ) );
+			C3 = float3( GetMatrixData( M, 0, 3 ), GetMatrixData( M, 1, 3 ), GetMatrixData( M, 2, 3 ) );
+		}
+
+		void MaliangExtractOrthoBasis( float3 C0, float3 C1, float3 C2, out float3 R0, out float3 R1, out float3 R2 )
+		{
+			R0 = MaliangSafeNormalize( C0, float3( 1.0f, 0.0f, 0.0f ) );
+			R1 = MaliangSafeNormalize( C1 - R0 * dot( C1, R0 ), float3( 0.0f, 1.0f, 0.0f ) );
+			R2 = MaliangSafeNormalize( cross( R0, R1 ), float3( 0.0f, 0.0f, 1.0f ) );
+			if ( dot( R2, C2 ) < 0.0f ) { R2 = -R2; }
 		}
 
 		float4 MaliangMat3ToQuat( float3 C0, float3 C1, float3 C2 )
@@ -42,8 +47,8 @@ VertexShader =
 				float s = sqrt( max( 1.0f + R2.z - R0.x - R1.y, 1e-6f ) ) * 2.0f;
 				q = float4( ( R2.x + R0.z ) / s, ( R2.y + R1.z ) / s, 0.25f * s, ( R0.y - R1.x ) / s );
 			}
-			float qLen = max( length( q ), 1e-6f );
-			return q / qLen;
+			float qLen2 = dot( q, q );
+			return ( qLen2 > 1e-12f ) ? ( q * rsqrt( qLen2 ) ) : float4( 0.0f, 0.0f, 0.0f, 1.0f );
 		}
 
 		float3 MaliangQuatRotate( float4 q, float3 v )
@@ -60,7 +65,7 @@ VertexShader =
 			inout float3 Tan )
 		{
 			#ifdef PDX_MESH_SKINNED
-				float4 W = float4( In.BoneWeight.xyz, 1.0f - In.BoneWeight.x - In.BoneWeight.y - In.BoneWeight.z );
+				float4 W = float4( In.BoneWeight.xyz, max( 0.0f, 1.0f - In.BoneWeight.x - In.BoneWeight.y - In.BoneWeight.z ) );
 				float3 C0, C1, C2, C3;
 				float FrobAvg;
 
@@ -70,15 +75,20 @@ VertexShader =
 						float4 qrSum = vec4( 0.0f );
 						float4 qdSum = vec4( 0.0f );
 						float4 qRef = float4( 0.0f, 0.0f, 0.0f, 1.0f );
-						float scaleAvg = 0.0f;
+						bool hasRef = false;
+						float3 sC0 = vec3( 0.0f );
+						float3 sC1 = vec3( 0.0f );
+						float3 sC2 = vec3( 0.0f );
 						for ( int di = 0; di < PDXMESH_MAX_INFLUENCE; ++di )
 						{
 							float wi = W[di];
 							if ( wi <= 1e-5f ) { continue; }
 							float3 b0, b1, b2, b3;
 							MaliangLoadJointCols( In.BoneIndex[di] + JointsInstanceIndex, b0, b1, b2, b3 );
-							float4 qi = MaliangMat3ToQuat( b0, b1, b2 );
-							if ( di == 0 ) { qRef = qi; }
+							float3 r0, r1, r2;
+							MaliangExtractOrthoBasis( b0, b1, b2, r0, r1, r2 );
+							float4 qi = MaliangMat3ToQuat( r0, r1, r2 );
+							if ( !hasRef ) { qRef = qi; hasRef = true; }
 							float sgn = ( dot( qRef, qi ) < 0.0f ) ? -1.0f : 1.0f;
 							float sw = wi * sgn;
 							float4 qdi = float4(
@@ -89,15 +99,25 @@ VertexShader =
 							);
 							qrSum += qi * sw;
 							qdSum += qdi * sw;
-							scaleAvg += ( length( b0 ) + length( b1 ) + length( b2 ) ) * ( 0.333333f * wi );
+							sC0 += float3( dot( r0, b0 ), dot( r1, b0 ), dot( r2, b0 ) ) * wi;
+							sC1 += float3( dot( r0, b1 ), dot( r1, b1 ), dot( r2, b1 ) ) * wi;
+							sC2 += float3( dot( r0, b2 ), dot( r1, b2 ), dot( r2, b2 ) ) * wi;
 						}
-						float invL = 1.0f / max( length( qrSum ), 1e-6f );
+						float qrLen2 = dot( qrSum, qrSum );
+						float invL = ( qrLen2 > 1e-12f ) ? rsqrt( qrLen2 ) : 1.0f;
 						float4 qr = qrSum * invL;
 						float4 qd = qdSum * invL;
 						float3 dTrans = 2.0f * ( qr.w * qd.xyz - qd.w * qr.xyz + cross( qr.xyz, qd.xyz ) );
-						float3 dPos = MaliangQuatRotate( qr, Pos * max( scaleAvg, 0.05f ) ) + dTrans;
-						float3 dNrm = MaliangSafeNormalize( MaliangQuatRotate( qr, Nrm ), float3( 0.0f, 1.0f, 0.0f ) );
-						float3 dTan = MaliangSafeNormalize( MaliangQuatRotate( qr, Tan ), float3( 1.0f, 0.0f, 0.0f ) );
+						float3 scaledPos = sC0 * Pos.x + sC1 * Pos.y + sC2 * Pos.z;
+						float3 dPos = MaliangQuatRotate( qr, scaledPos ) + dTrans;
+						float3 sCof0 = cross( sC1, sC2 );
+						float3 sCof1 = cross( sC2, sC0 );
+						float3 sCof2 = cross( sC0, sC1 );
+						float sDetSign = ( dot( sC0, sCof0 ) < 0.0f ) ? -1.0f : 1.0f;
+						float3 scaledNrm = MaliangSafeNormalize( ( sCof0 * Nrm.x + sCof1 * Nrm.y + sCof2 * Nrm.z ) * sDetSign, Nrm );
+						float3 scaledTan = MaliangSafeNormalize( sC0 * Tan.x + sC1 * Tan.y + sC2 * Tan.z, Tan );
+						float3 dNrm = MaliangSafeNormalize( MaliangQuatRotate( qr, scaledNrm ), float3( 0.0f, 1.0f, 0.0f ) );
+						float3 dTan = MaliangSafeNormalize( MaliangQuatRotate( qr, scaledTan ), float3( 1.0f, 0.0f, 0.0f ) );
 						float3 TanFbD = ( abs( dNrm.y ) < 0.99f ) ? float3( 0.0f, 1.0f, 0.0f ) : float3( 1.0f, 0.0f, 0.0f );
 						dTan = MaliangSafeNormalize( dTan - dNrm * dot( dTan, dNrm ), MaliangSafeNormalize( cross( TanFbD, dNrm ), float3( 1.0f, 0.0f, 0.0f ) ) );
 						Pos = dPos;
@@ -119,6 +139,7 @@ VertexShader =
 					for ( int i = 0; i < PDXMESH_MAX_INFLUENCE; ++i )
 					{
 						float wi = W[i];
+						if ( wi <= 1e-5f ) { continue; }
 						float3 b0, b1, b2, b3;
 						MaliangLoadJointCols( In.BoneIndex[i] + JointsInstanceIndex, b0, b1, b2, b3 );
 						C0 += b0 * wi;
@@ -139,7 +160,8 @@ VertexShader =
 
 				float FrobLBS = dot( C0, C0 ) + dot( C1, C1 ) + dot( C2, C2 );
 				float Collapse = saturate( 1.0f - FrobLBS / ( FrobAvg + 1e-5f ) );
-				PosS += NrmS * ( Collapse * 1.45f );
+				float BoneScale = sqrt( max( FrobAvg * 0.333333f, 0.01f ) );
+				PosS += NrmS * ( Collapse * 0.65f * BoneScale );
 
 				float3 TanFallback = ( abs( NrmS.y ) < 0.99f ) ? float3( 0.0f, 1.0f, 0.0f ) : float3( 1.0f, 0.0f, 0.0f );
 				TanS = MaliangSafeNormalize( TanS - NrmS * dot( TanS, NrmS ), MaliangSafeNormalize( cross( TanFallback, NrmS ), float3( 1.0f, 0.0f, 0.0f ) ) );
@@ -152,11 +174,12 @@ VertexShader =
 		void MaliangSkinPosOnly( VS_INPUT_PDXMESH In, uint JointsInstanceIndex, inout float3 Pos )
 		{
 			#ifdef PDX_MESH_SKINNED
-				float4 W = float4( In.BoneWeight.xyz, 1.0f - In.BoneWeight.x - In.BoneWeight.y - In.BoneWeight.z );
+				float4 W = float4( In.BoneWeight.xyz, max( 0.0f, 1.0f - In.BoneWeight.x - In.BoneWeight.y - In.BoneWeight.z ) );
 				float3 C0 = vec3( 0.0f ); float3 C1 = vec3( 0.0f ); float3 C2 = vec3( 0.0f ); float3 C3 = vec3( 0.0f );
 				for ( int i = 0; i < PDXMESH_MAX_INFLUENCE; ++i )
 				{
 					float wi = W[i];
+					if ( wi <= 1e-5f ) { continue; }
 					float3 b0, b1, b2, b3;
 					MaliangLoadJointCols( In.BoneIndex[i] + JointsInstanceIndex, b0, b1, b2, b3 );
 					C0 += b0 * wi; C1 += b1 * wi; C2 += b2 * wi; C3 += b3 * wi;

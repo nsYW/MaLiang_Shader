@@ -32,6 +32,21 @@ Code
 		return saturate( 0.5f * ( rs + rp ) );
 	}
 
+	float3 MaliangAtomMetalF82( float3 F0, float3 F82Tint, float CosTheta )
+	{
+		float mu = saturate( CosTheta );
+		float oneMinusMu = 1.0f - mu;
+		float p2 = oneMinusMu * oneMinusMu;
+		float p5 = p2 * p2 * oneMinusMu;
+		float3 Fsch = F0 + ( vec3( 1.0f ) - F0 ) * p5;
+		float muBar = 0.14285714f;
+		float omBar = 1.0f - muBar;
+		float omBar5 = omBar * omBar * omBar * omBar * omBar;
+		float3 FschBar = F0 + ( vec3( 1.0f ) - F0 ) * omBar5;
+		float3 b = ( FschBar * ( vec3( 1.0f ) - saturate( F82Tint ) ) ) / ( muBar * omBar5 * omBar );
+		return saturate( Fsch - b * ( mu * p5 * oneMinusMu ) );
+	}
+
 	float MaliangAtomShadowTerminator( float3 GeoN, float3 ShadeN, float3 L, float BumpStrength )
 	{
 		float cosG = dot( GeoN, L );
@@ -56,21 +71,17 @@ Code
 		float3 N, float3 T, float3 B, float3 V, float3 L, float3 H,
 		float NdotV, float NdotL, float Alpha, float Aniso )
 	{
-		float3 upFb = ( abs( N.y ) < 0.99f ) ? float3( 0.0f, 1.0f, 0.0f ) : float3( 1.0f, 0.0f, 0.0f );
-		float3 Tn = MaliangSafeNormalize( T - N * dot( T, N ), MaliangSafeNormalize( cross( upFb, N ), float3( 1.0f, 0.0f, 0.0f ) ) );
-		float3 Bn = cross( N, Tn );
-		if ( dot( Bn, B ) < 0.0f ) { Bn = -Bn; }
 		float at = max( Alpha * ( 1.0f + Aniso ), 0.02f );
 		float ab = max( Alpha * ( 1.0f - Aniso ), 0.02f );
 		float NdotH = saturate( dot( N, H ) );
-		float TdotH = dot( Tn, H );
-		float BdotH = dot( Bn, H );
+		float TdotH = dot( T, H );
+		float BdotH = dot( B, H );
 		float a2 = at * ab;
 		float3 v = float3( ab * TdotH, at * BdotH, a2 * NdotH );
 		float w2 = a2 / max( dot( v, v ), 1e-6f );
-		float D = min( a2 * w2 * w2 * 0.31830989f, 256.0f );
-		float lambdaV = NdotL * length( float3( at * dot( Tn, V ), ab * dot( Bn, V ), NdotV ) );
-		float lambdaL = NdotV * length( float3( at * dot( Tn, L ), ab * dot( Bn, L ), NdotL ) );
+		float D = min( a2 * w2 * w2 * 0.31830989f, 16384.0f );
+		float lambdaV = NdotL * length( float3( at * dot( T, V ), ab * dot( B, V ), NdotV ) );
+		float lambdaL = NdotV * length( float3( at * dot( T, L ), ab * dot( B, L ), NdotL ) );
 		float Vis = 0.5f / max( lambdaV + lambdaL, 1e-4f );
 		return D * Vis;
 	}
@@ -110,13 +121,13 @@ Code
 		float fm = saturate( FiberMix );
 		float lamPar = lerp( 1.0f, a2, fm );
 		float lamPerp = lerp( a2, 1.0f, fm );
-		float sqrtLamPar = lerp( 1.0f, a, fm );
+		float sqrtLamPar = sqrt( lamPar );
 		float3 H = V + L;
 		float hLen2 = dot( H, H );
 		float outV = 0.0f;
 		if ( hLen2 > 1e-8f )
 		{
-			H /= sqrt( hLen2 );
+			H *= rsqrt( hLen2 );
 			float uh2 = dot( AxisU, H ); uh2 *= uh2;
 			float ul2 = dot( AxisU, L ); ul2 *= ul2;
 			float uv2 = dot( AxisU, V ); uv2 *= uv2;
@@ -124,7 +135,10 @@ Code
 			float D = 1.0f / ( 3.14159265f * sqrtLamPar * lamPerp * q * q + 1e-5f );
 			float sigL = sqrt( max( lamPar * ul2 + lamPerp * ( 1.0f - ul2 ), 1e-5f ) );
 			float sigV = sqrt( max( lamPar * uv2 + lamPerp * ( 1.0f - uv2 ), 1e-5f ) );
-			outV = D / ( 4.0f * ( sigL + sigV ) );
+			float om = 1.0f - saturate( dot( V, H ) );
+			float om2 = om * om;
+			float fFib = 0.045f + 0.955f * ( om2 * om2 * om );
+			outV = ( D * fFib ) / ( 4.0f * ( sigL + sigV ) );
 		}
 		return outV;
 	}
@@ -276,19 +290,22 @@ PixelShader =
 			float3 BaseRGB, float Roughness, float ShiftNoise, float RootAO, float ShadowTerm,
 			float SpecAO, float MicroAO, float NdotV )
 		{
-			float3 T_R   = MaliangSafeNormalize( StrandDir + N * ( -0.10f + ShiftNoise ), StrandDir );
-			float3 T_TRT = MaliangSafeNormalize( StrandDir + N * (  0.14f + ShiftNoise * 0.85f ), StrandDir );
+			float3 T_R   = MaliangSafeNormalize( StrandDir + N * ( -0.09f + ShiftNoise ), StrandDir );
+			float3 T_TT  = MaliangSafeNormalize( StrandDir + N * (  0.045f + ShiftNoise * 0.90f ), StrandDir );
+			float3 T_TRT = MaliangSafeNormalize( StrandDir + N * (  0.16f + ShiftNoise * 0.85f ), StrandDir );
 			float3 H = MaliangSafeNormalize( V + KeyDir, N );
 			float NoL = saturate( dot( N, KeyDir ) );
 			float TdHR = dot( T_R, H );
+			float TdHTT = dot( T_TT, H );
 			float TdHT = dot( T_TRT, H );
 			float SinR = sqrt( saturate( 1.0f - TdHR * TdHR ) );
+			float SinTT = sqrt( saturate( 1.0f - TdHTT * TdHTT ) );
 			float SinT = sqrt( saturate( 1.0f - TdHT * TdHT ) );
 
 			float Smooth = saturate( 1.0f - Roughness );
-			float SpecR   = pow( SinR, lerp( 56.0f, 160.0f, Smooth ) );
-			float SpecTRT = pow( SinT, lerp( 22.0f, 64.0f, Smooth ) );
-			float SpecTT  = pow( SinT, lerp( 12.0f, 34.0f, Smooth ) );
+			float SpecR   = MaliangSafePow( SinR, lerp( 56.0f, 160.0f, Smooth ) );
+			float SpecTRT = MaliangSafePow( SinT, lerp( 22.0f, 64.0f, Smooth ) );
+			float SpecTT  = MaliangSafePow( SinTT, lerp( 12.0f, 34.0f, Smooth ) );
 
 			float BackCone = saturate( dot( -KeyDir, V ) * 0.5f + 0.5f );
 			float ForwardTT = ( BackCone * BackCone * BackCone ) * SpecTT * saturate( 1.0f - NdotV * 0.55f );
@@ -296,13 +313,11 @@ PixelShader =
 
 			float g = 1.0f - NdotV;
 			float g2 = g * g;
-			float F_hair = 0.038f + 0.14f * ( g2 * g2 * g );
+			float F_hair = 0.046f + 0.16f * ( g2 * g2 * g );
 			float KeyPeak = max( KeyCol.r, max( KeyCol.g, KeyCol.b ) );
 			float3 SafeKey = KeyCol / ( 1.0f + KeyPeak * 0.25f );
-			float HairLum = max( dot( BaseRGB, float3( 0.2126f, 0.7152f, 0.0722f ) ), 0.005f );
-			float DarkDamp = lerp( 0.35f, 1.0f, smoothstep( 0.01f, 0.22f, HairLum ) );
 
-			float3 ColR   = lerp( BaseRGB * 0.65f + vec3( 0.35f ), vec3( 0.92f ), 0.35f ) * DarkDamp;
+			float3 ColR   = float3( 0.96f, 0.95f, 0.93f );
 			float3 ColTRT = BaseRGB * ( 0.85f + BaseRGB * 1.60f );
 			float3 ColTT  = sqrt( max( BaseRGB, vec3( 0.01f ) ) ) * ( 0.55f + 0.75f * BaseRGB );
 
@@ -318,10 +333,10 @@ PixelShader =
 			float2 BaseAlpha, float MaxVar,
 			out float MeanH, out float GaussK, out float2 FilteredAlpha )
 		{
-			float3 dPdx = ddx( WorldPos );
-			float3 dPdy = ddy( WorldPos );
-			float3 dNdx = ddx( N );
-			float3 dNdy = ddy( N );
+			float3 dPdx = ddx_fine( WorldPos );
+			float3 dPdy = ddy_fine( WorldPos );
+			float3 dNdx = ddx_fine( N );
+			float3 dNdy = ddy_fine( N );
 			float E = dot( dPdx, dPdx );
 			float F = dot( dPdx, dPdy );
 			float G = dot( dPdy, dPdy );

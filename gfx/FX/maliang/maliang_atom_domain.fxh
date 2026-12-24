@@ -62,7 +62,9 @@ Code
 		float x1 = q.x - CurlParams.x;
 		if ( x1 > 0.0f )
 		{
-			float dy = max( q.y - CurlParams.y, 1e-4f );
+			float dyRaw = q.y - CurlParams.y;
+			float dy = sqrt( dyRaw * dyRaw + 0.25f );
+			float apexBlend = smoothstep( -1.5f, 1.5f, dyRaw );
 			float R = sqrt( x1 * x1 + dy * dy );
 			float sA = x1 / R;
 			float cA = dy / R;
@@ -81,9 +83,12 @@ Code
 			float3 nC1 = MaliangRotY( eR * ( nQ.x * sA + nQ.y * cA ) + eA * ( nQ.x * cA - nQ.y * sA ) + nC * Nrm.z, cR, sR );
 			float3 tC1 = MaliangRotY( eR * ( tQ.x * sA + tQ.y * cA ) + eA * ( tQ.x * cA - tQ.y * sA ) + nC * Tan.z, cR, sR );
 			float px = pC.x + CurlParams.x;
-			Pos = float3( px * cP - pC.y * sP, px * sP + pC.y * cP, pC.z );
-			Nrm = MaliangSafeNormalize( float3( nC1.x * cP - nC1.y * sP, nC1.x * sP + nC1.y * cP, nC1.z ), Nrm );
-			Tan = MaliangSafeNormalize( float3( tC1.x * cP - tC1.y * sP, tC1.x * sP + tC1.y * cP, tC1.z ), Tan );
+			float3 curledPos = float3( px * cP - pC.y * sP, px * sP + pC.y * cP, pC.z );
+			float3 curledNrm = MaliangSafeNormalize( float3( nC1.x * cP - nC1.y * sP, nC1.x * sP + nC1.y * cP, nC1.z ), Nrm );
+			float3 curledTan = MaliangSafeNormalize( float3( tC1.x * cP - tC1.y * sP, tC1.x * sP + tC1.y * cP, tC1.z ), Tan );
+			Pos = lerp( Pos, curledPos, apexBlend );
+			Nrm = MaliangSafeNormalize( lerp( Nrm, curledNrm, apexBlend ), Nrm );
+			Tan = MaliangSafeNormalize( lerp( Tan, curledTan, apexBlend ), Tan );
 		}
 	}
 
@@ -288,7 +293,10 @@ PixelShader =
 						depth += 1.0f;
 					}
 				}
-				EdgeDistAA = abs( length( z - float2( dC, 0.0f ) ) - rC ) / max( scale, 1e-4f );
+				float dArc = abs( length( z - float2( dC, 0.0f ) ) - rC );
+				float dLine1 = abs( z.y );
+				float dLine2 = abs( dot( z, n2 ) );
+				EdgeDistAA = min( min( dLine1, dLine2 ), dArc ) / max( scale, 1e-4f );
 				FoldDepth = depth;
 				Parity = par;
 				zOut = z;

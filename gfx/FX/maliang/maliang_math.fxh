@@ -27,11 +27,34 @@ Code
 	{
 		float q1 = floor( p1 * 64.0f + 0.37f ) * 0.015625f;
 		float q2 = floor( p2 * 16.0f + 0.37f ) * 0.0625f;
-		return float3(
-			frac( sin( dot( Key, float3( 12.9898f, 78.233f, 37.719f ) ) + q1 * 19.31f + q2 * 7.13f ) * 43758.5453f ),
-			frac( sin( dot( Key, float3( 39.346f, 11.135f, 83.155f ) ) + q1 * 53.17f + q2 * 13.71f ) * 24634.6345f ),
-			frac( sin( dot( Key, float3( 73.156f, 52.235f, 9.151f ) ) + q1 * 91.73f + q2 * 17.41f ) * 19381.4712f )
-		);
+		float3 p3 = frac( ( Key + float3( q1 * 19.31f, q2 * 13.71f, q1 * 7.13f + q2 * 17.41f ) ) * float3( 0.1031f, 0.1030f, 0.0973f ) );
+		p3 += dot( p3, p3.yxz + 33.33f );
+		return frac( ( p3.xxy + p3.yxx ) * p3.zyx );
+	}
+
+	float MaliangSafePow( float x, float e )
+	{
+		return pow( max( x, 1e-5f ), e );
+	}
+
+	float3 MaliangSafePow3( float3 x, float e )
+	{
+		return pow( max( x, vec3( 1e-5f ) ), e );
+	}
+
+	float3 MaliangSafePow3v( float3 x, float3 e )
+	{
+		return pow( max( x, vec3( 1e-5f ) ), e );
+	}
+
+	float MaliangWrapPhase( float T, float Freq )
+	{
+		return frac( T * Freq ) * 6.2831853f;
+	}
+
+	float MaliangWrapScroll( float T, float Speed )
+	{
+		return frac( T * Speed );
 	}
 
 	float3 MaliangBeltramiCurl3D( float3 P, float T )
@@ -42,6 +65,21 @@ Code
 		sincos( q.y, sy, cy );
 		sincos( q.z, sz, cz );
 		return float3( 0.75f * sz + 0.48f * cy, 0.58f * sx + 0.75f * cz, 0.48f * sy + 0.58f * cx );
+	}
+
+	float3 MaliangBeltramiCurl3DRot( float3 P, float T )
+	{
+		float3 Pr = float3(
+			0.36f * P.x + 0.80f * P.y - 0.48f * P.z,
+			-0.48f * P.x + 0.60f * P.y + 0.64f * P.z,
+			0.80f * P.x + 0.60f * P.z
+		);
+		float3 c = MaliangBeltramiCurl3D( Pr, T );
+		return float3(
+			0.36f * c.x - 0.48f * c.y + 0.80f * c.z,
+			0.80f * c.x + 0.60f * c.y,
+			-0.48f * c.x + 0.64f * c.y + 0.60f * c.z
+		);
 	}
 
 	float MaliangCapsuleSDF( float3 P, float3 A, float3 B, float R )
@@ -70,8 +108,9 @@ Code
 		{
 			return 1.0f;
 		}
+		float bs = max( ML_CFG_BODY_SCALE, 0.25f );
 		float d = MaliangPortraitBodySDF( LocalP, IsHeadSpace );
-		return lerp( 1.0f, smoothstep( -3.5f, 8.5f * s + 1.5f, d ), s );
+		return lerp( 1.0f, smoothstep( -3.5f * bs, ( 8.5f * s + 1.5f ) * bs, d ), s );
 	}
 
 	float MaliangHeadAvoidFade( float3 LocalP, float IsHeadSpace, float Softness )
@@ -84,7 +123,7 @@ Code
 		float bs = max( ML_CFG_BODY_SCALE, 0.25f );
 		float3 HeadC = ( IsHeadSpace > 0.5f ) ? float3( 0.0f, 0.0f, -2.0f * bs ) : float3( 0.0f, 156.0f * bs, -2.0f * bs );
 		float dHead = length( LocalP - HeadC ) - 11.5f * bs;
-		return lerp( 1.0f, smoothstep( -1.5f, 7.5f * s + 1.5f, dHead ), s * 0.65f );
+		return lerp( 1.0f, smoothstep( -1.5f * bs, ( 7.5f * s + 1.5f ) * bs, dHead ), s * 0.65f );
 	}
 
 	void MaliangDecodeQuad( float3 Pos, float3 Nrm, float2 UV1In, out float2 Corner, out float3 CenterPos, out float2 BaseUV1 )
@@ -106,7 +145,47 @@ Code
 	float3 MaliangSafeNormalize( float3 V, float3 Fallback )
 	{
 		float len2 = dot( V, V );
-		return ( len2 > 1e-10f ) ? ( V / sqrt( len2 ) ) : Fallback;
+		return ( len2 > 1e-10f ) ? ( V * rsqrt( len2 ) ) : Fallback;
+	}
+
+	float3 MaliangTransformNormalWorld( float4x4 W, float3 N )
+	{
+		float3 c0 = float3( GetMatrixData( W, 0, 0 ), GetMatrixData( W, 1, 0 ), GetMatrixData( W, 2, 0 ) );
+		float3 c1 = float3( GetMatrixData( W, 0, 1 ), GetMatrixData( W, 1, 1 ), GetMatrixData( W, 2, 1 ) );
+		float3 c2 = float3( GetMatrixData( W, 0, 2 ), GetMatrixData( W, 1, 2 ), GetMatrixData( W, 2, 2 ) );
+		float3 cof0 = cross( c1, c2 );
+		float3 cof1 = cross( c2, c0 );
+		float3 cof2 = cross( c0, c1 );
+		float detSign = ( dot( c0, cof0 ) < 0.0f ) ? -1.0f : 1.0f;
+		return MaliangSafeNormalize( ( cof0 * N.x + cof1 * N.y + cof2 * N.z ) * detSign, float3( 0.0f, 1.0f, 0.0f ) );
+	}
+
+	float3 MaliangInverseWorldPos( float4x4 W, float3 WorldPos )
+	{
+		float3 c0 = float3( GetMatrixData( W, 0, 0 ), GetMatrixData( W, 1, 0 ), GetMatrixData( W, 2, 0 ) );
+		float3 c1 = float3( GetMatrixData( W, 0, 1 ), GetMatrixData( W, 1, 1 ), GetMatrixData( W, 2, 1 ) );
+		float3 c2 = float3( GetMatrixData( W, 0, 2 ), GetMatrixData( W, 1, 2 ), GetMatrixData( W, 2, 2 ) );
+		float3 t  = float3( GetMatrixData( W, 0, 3 ), GetMatrixData( W, 1, 3 ), GetMatrixData( W, 2, 3 ) );
+		float3 cof0 = cross( c1, c2 );
+		float3 cof1 = cross( c2, c0 );
+		float3 cof2 = cross( c0, c1 );
+		float det = dot( c0, cof0 );
+		float invDet = ( abs( det ) > 1e-8f ) ? ( 1.0f / det ) : 0.0f;
+		float3 d = WorldPos - t;
+		return float3( dot( cof0, d ), dot( cof1, d ), dot( cof2, d ) ) * invDet;
+	}
+
+	float3 MaliangInverseWorldDir( float4x4 W, float3 WorldDir )
+	{
+		float3 c0 = float3( GetMatrixData( W, 0, 0 ), GetMatrixData( W, 1, 0 ), GetMatrixData( W, 2, 0 ) );
+		float3 c1 = float3( GetMatrixData( W, 0, 1 ), GetMatrixData( W, 1, 1 ), GetMatrixData( W, 2, 1 ) );
+		float3 c2 = float3( GetMatrixData( W, 0, 2 ), GetMatrixData( W, 1, 2 ), GetMatrixData( W, 2, 2 ) );
+		float3 cof0 = cross( c1, c2 );
+		float3 cof1 = cross( c2, c0 );
+		float3 cof2 = cross( c0, c1 );
+		float det = dot( c0, cof0 );
+		float invDet = ( abs( det ) > 1e-8f ) ? ( 1.0f / det ) : 0.0f;
+		return float3( dot( cof0, WorldDir ), dot( cof1, WorldDir ), dot( cof2, WorldDir ) ) * invDet;
 	}
 
 	float MaliangSafeAtan2( float y, float x )
@@ -116,9 +195,10 @@ Code
 
 	void MaliangBillboardBasis( float3 WorldPos, out float3 Forward, out float3 Right, out float3 Up )
 	{
-		Forward = MaliangSafeNormalize( CameraPosition - WorldPos, float3( 0.0f, 0.0f, -1.0f ) );
-		float3 UpRef = ( abs( Forward.y ) > 0.995f ) ? float3( 0.0f, 0.0f, 1.0f ) : float3( 0.0f, 1.0f, 0.0f );
-		Right = MaliangSafeNormalize( cross( UpRef, Forward ), float3( 1.0f, 0.0f, 0.0f ) );
+		Forward = MaliangSafeNormalize( CameraPosition - WorldPos, MaliangSafeNormalize( -CameraLookAtDir, float3( 0.0f, 0.0f, -1.0f ) ) );
+		float3 UpRef = MaliangSafeNormalize( CameraUpDir, float3( 0.0f, 1.0f, 0.0f ) );
+		float3 RightFb = MaliangSafeNormalize( CameraRightDir, float3( 1.0f, 0.0f, 0.0f ) );
+		Right = MaliangSafeNormalize( cross( UpRef, Forward ), RightFb );
 		Up = cross( Forward, Right );
 	}
 
@@ -246,6 +326,24 @@ Code
 		return MaliangRotY( N, Ca, Sa );
 	}
 
+	float3 MaliangTwistNormalExact( float3 P, float3 N, float CenterY, float TwistRate, float Phase )
+	{
+		float Ang = ( P.y - CenterY ) * TwistRate + Phase;
+		float Sa, Ca;
+		sincos( Ang, Sa, Ca );
+		float3 Ns = float3( N.x, N.y + TwistRate * ( P.z * N.x - P.x * N.z ), N.z );
+		return MaliangSafeNormalize( MaliangRotY( Ns, Ca, Sa ), N );
+	}
+
+	float3 MaliangTwistTangentExact( float3 P, float3 T, float CenterY, float TwistRate, float Phase )
+	{
+		float Ang = ( P.y - CenterY ) * TwistRate + Phase;
+		float Sa, Ca;
+		sincos( Ang, Sa, Ca );
+		float3 Ts = float3( T.x - P.z * TwistRate * T.y, T.y, T.z + P.x * TwistRate * T.y );
+		return MaliangSafeNormalize( MaliangRotY( Ts, Ca, Sa ), T );
+	}
+
 	float3 MaliangBlendNormalRNM( float3 BaseN, float3 DetailN )
 	{
 		float3 t = BaseN + float3( 0.0f, 0.0f, 1.0f );
@@ -300,6 +398,27 @@ PixelShader =
 			return float2( s1.r * 0.56f + s2.r * 0.44f, s1.g * 0.46f + s2.g * 0.54f );
 		}
 
+		float2 MaliangSampleCurlCloudLod0( PdxTextureSampler2D NoiseLUT, float2 uv1, float2 uv2, float warpAmp )
+		{
+			float4 s1 = PdxTex2DLod0( NoiseLUT, uv1 );
+			float2 curl = ( s1.ba - 0.5f ) * warpAmp;
+			float4 s2 = PdxTex2DLod0( NoiseLUT, uv2 + curl );
+			return float2( s1.r * 0.56f + s2.r * 0.44f, s1.g * 0.46f + s2.g * 0.54f );
+		}
+
+		float2 MaliangSampleVolume3DLod0( PdxTextureSampler2D NoiseLUT, float3 P, float warpAmp )
+		{
+			float z0 = floor( P.z );
+			float zf = P.z - z0;
+			float w = zf * zf * ( 3.0f - 2.0f * zf );
+			float2 off0 = float2( z0 * 0.381966f, z0 * 0.618034f );
+			float2 off1 = off0 + float2( 0.381966f, 0.618034f );
+			float4 a = PdxTex2DLod0( NoiseLUT, P.xy + off0 );
+			float2 adv = ( a.ba - 0.5f ) * warpAmp;
+			float4 b = PdxTex2DLod0( NoiseLUT, P.xy + off1 + adv );
+			return lerp( a.rg, b.rg, w );
+		}
+
 		float2 MaliangSampleVolume3D( PdxTextureSampler2D NoiseLUT, float3 P, float warpAmp )
 		{
 			float z0 = floor( P.z );
@@ -318,11 +437,12 @@ PixelShader =
 			float2 TexSize;
 			PdxTex2DSize( Sampler, TexSize );
 			float2 sUV = UV * TexSize;
-			float2 dx = ddx( sUV );
-			float2 dy = ddy( sUV );
+			float2 dx = ddx_fine( sUV );
+			float2 dy = ddy_fine( sUV );
 			float mip = max( 0.0f, 0.5f * log2( max( max( dot( dx, dx ), dot( dy, dy ) ), 1e-6f ) ) );
 			float rescaled = Alpha * ( 1.0f + mip * 0.25f );
-			return saturate( ( ( rescaled - Cutoff ) / max( fwidth( rescaled ), 0.0001f ) ) + 0.5f );
+			float fw = abs( ddx_fine( rescaled ) ) + abs( ddy_fine( rescaled ) );
+			return saturate( ( ( rescaled - Cutoff ) / max( fw, 0.0001f ) ) + 0.5f );
 		}
 	]]
 }

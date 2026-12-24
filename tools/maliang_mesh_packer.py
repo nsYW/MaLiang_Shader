@@ -58,14 +58,65 @@ def default_tangents(normals: list[tuple[float, float, float]]) -> list[tuple[fl
     return out
 
 
-def compute_bounds(verts: list[tuple[float, float, float]]) -> tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float, float]]:
+def compute_uv_tangents(
+    verts: list[tuple[float, float, float]],
+    uv0s: list[tuple[float, float]],
+    normals: list[tuple[float, float, float]],
+    faces_1based: list[tuple[int, int, int]],
+) -> list[tuple[float, float, float, float]]:
+    n = len(verts)
+    tan1 = [[0.0, 0.0, 0.0] for _ in range(n)]
+    tan2 = [[0.0, 0.0, 0.0] for _ in range(n)]
+    for ia, ib, ic in faces_1based:
+        i0, i1, i2 = ia - 1, ib - 1, ic - 1
+        if not (0 <= i0 < n and 0 <= i1 < n and 0 <= i2 < n):
+            continue
+        p0, p1, p2 = verts[i0], verts[i1], verts[i2]
+        u0, u1, u2 = uv0s[i0], uv0s[i1], uv0s[i2]
+        x1, y1, z1 = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+        x2, y2, z2 = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+        s1, t1 = u1[0] - u0[0], u1[1] - u0[1]
+        s2, t2 = u2[0] - u0[0], u2[1] - u0[1]
+        det = s1 * t2 - s2 * t1
+        if abs(det) < 1e-10:
+            continue
+        r = 1.0 / det
+        sd = ((t2 * x1 - t1 * x2) * r, (t2 * y1 - t1 * y2) * r, (t2 * z1 - t1 * z2) * r)
+        td = ((s1 * x2 - s2 * x1) * r, (s1 * y2 - s2 * y1) * r, (s1 * z2 - s2 * z1) * r)
+        for idx in (i0, i1, i2):
+            tan1[idx][0] += sd[0]; tan1[idx][1] += sd[1]; tan1[idx][2] += sd[2]
+            tan2[idx][0] += td[0]; tan2[idx][1] += td[1]; tan2[idx][2] += td[2]
+    fallback = default_tangents(normals)
+    out: list[tuple[float, float, float, float]] = []
+    for i in range(n):
+        nx, ny, nz = normals[i]
+        tx, ty, tz = tan1[i]
+        ndott = nx * tx + ny * ty + nz * tz
+        ox, oy, oz = tx - nx * ndott, ty - ny * ndott, tz - nz * ndott
+        ol = math.sqrt(ox * ox + oy * oy + oz * oz)
+        if ol < 1e-6:
+            out.append(fallback[i])
+        else:
+            ox /= ol; oy /= ol; oz /= ol
+            cx = ny * tz - nz * ty
+            cy = nz * tx - nx * tz
+            cz = nx * ty - ny * tx
+            w = -1.0 if (cx * tan2[i][0] + cy * tan2[i][1] + cz * tan2[i][2]) < 0.0 else 1.0
+            out.append((ox, oy, oz, w))
+    return out
+
+
+def compute_bounds(
+    verts: list[tuple[float, float, float]],
+    pad: float = 0.0,
+) -> tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float, float]]:
     if not verts:
-        return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)
+        return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, max(1.0, pad))
     xs, ys, zs = [v[0] for v in verts], [v[1] for v in verts], [v[2] for v in verts]
-    mn = (min(xs), min(ys), min(zs))
-    mx = (max(xs), max(ys), max(zs))
+    mn = (min(xs) - pad, min(ys) - pad, min(zs) - pad)
+    mx = (max(xs) + pad, max(ys) + pad, max(zs) + pad)
     c = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
-    r = max((vec_len(vec_sub(v, c)) for v in verts), default=1.0)
+    r = max((vec_len(vec_sub(v, c)) for v in verts), default=1.0) + pad
     return mn, mx, (c[0], c[1], c[2], max(r, 1.0))
 
 
@@ -164,15 +215,16 @@ def build_pdxmesh_submesh(
     faces_1based: list[tuple[int, int, int]],
     shader: str,
     tangents4: list[tuple[float, float, float, float]] | None = None,
+    bounds_pad: float = 0.0,
 ) -> list:
-    ta4 = tangents4 if tangents4 is not None else default_tangents(normals)
+    ta4 = tangents4 if tangents4 is not None else compute_uv_tangents(verts, uv0s, normals, faces_1based)
     p_flat = [c for v in verts for c in v]
     n_flat = [c for v in normals for c in v]
     ta_flat = [c for v in ta4 for c in v]
     u0_flat = [c for v in uv0s for c in v]
     u1_flat = [c for v in uv1s for c in v]
     tri_flat = [idx - 1 for tri in faces_1based for idx in tri]
-    mn, mx, bs = compute_bounds(verts)
+    mn, mx, bs = compute_bounds(verts, pad=bounds_pad)
     return [
         "obj",
         "mesh",
@@ -539,9 +591,18 @@ def load_obj_geometry(in_obj: Path) -> tuple[list, list, list, list]:
             toks = []
             for tok in parts[1:]:
                 sp = tok.split("/")
-                vi = int(sp[0]) - 1
-                ti = (int(sp[1]) - 1) if len(sp) > 1 and sp[1] else -1
-                ni = (int(sp[2]) - 1) if len(sp) > 2 and sp[2] else -1
+                vi_raw = int(sp[0])
+                vi = (len(raw_v) + vi_raw) if vi_raw < 0 else (vi_raw - 1)
+                if len(sp) > 1 and sp[1]:
+                    ti_raw = int(sp[1])
+                    ti = (len(raw_vt) + ti_raw) if ti_raw < 0 else (ti_raw - 1)
+                else:
+                    ti = -1
+                if len(sp) > 2 and sp[2]:
+                    ni_raw = int(sp[2])
+                    ni = (len(raw_vn) + ni_raw) if ni_raw < 0 else (ni_raw - 1)
+                else:
+                    ni = -1
                 toks.append((vi, ti, ni))
             for k in range(1, len(toks) - 1):
                 faces_raw.append((toks[0], toks[k], toks[k + 1]))
@@ -550,38 +611,85 @@ def load_obj_geometry(in_obj: Path) -> tuple[list, list, list, list]:
     return raw_v, raw_vt, raw_vn, faces_raw
 
 
+def generate_volume_proxy(
+    center: tuple[float, float, float] = (0.0, -54.0, 48.0),
+    radii: tuple[float, float, float] = (88.0, 96.0, 30.0),
+    pad: float = 1.05,
+    lon: int = 20,
+    lat: int = 12,
+) -> tuple[list, list, list, list, list]:
+    cx, cy, cz = center
+    rx, ry, rz = radii[0] * pad, radii[1] * pad, radii[2] * pad
+    lon, lat = max(lon, 8), max(lat, 6)
+    verts: list[tuple[float, float, float]] = []
+    uv0s: list[tuple[float, float]] = []
+    uv1s: list[tuple[float, float]] = []
+    normals: list[tuple[float, float, float]] = []
+    faces: list[tuple[int, int, int]] = []
+    for j in range(lat + 1):
+        v_f = j / lat
+        phi = v_f * math.pi
+        sp, cp = math.sin(phi), math.cos(phi)
+        for i in range(lon + 1):
+            u_f = i / lon
+            th = u_f * 2.0 * math.pi
+            st, ct = math.sin(th), math.cos(th)
+            qx, qy, qz = sp * ct, cp, sp * st
+            verts.append((cx + rx * qx, cy + ry * qy, cz + rz * qz))
+            normals.append(vec_norm((qx / max(rx, 1e-4), qy / max(ry, 1e-4), qz / max(rz, 1e-4))))
+            uv0s.append((u_f, v_f))
+            uv1s.append((0.0, 1.0))
+    stride = lon + 1
+    for j in range(lat):
+        for i in range(lon):
+            a = j * stride + i + 1
+            b = (j + 1) * stride + i + 1
+            c = (j + 1) * stride + (i + 1) + 1
+            d = j * stride + (i + 1) + 1
+            if j < lat - 1:
+                faces.append((a, c, b))
+            if j > 0:
+                faces.append((a, d, c))
+    return verts, uv0s, uv1s, normals, faces
+
+
 def pack_cloth_from_obj(in_obj: Path, out_path: Path, mode_id: int = 2, phase_seed: float = 0.25, embed_anti_weld: bool = True, shader: str = "maliang_silk_dyn") -> dict:
     raw_v, raw_vt, raw_vn, faces_raw = load_obj_geometry(in_obj)
     ys = [p[1] for p in raw_v]
     y_min, y_max = min(ys), max(ys)
     span = max(y_max - y_min, 1e-5)
     verts, uv0s, uv1s, norms, faces = [], [], [], [], []
+    vert_map: dict[tuple[int, int, int], int] = {}
     for tri in faces_raw:
         f_idx = []
-        for vi, ti, ni in tri:
-            p = raw_v[vi]
-            u0, v0 = raw_vt[ti] if 0 <= ti < len(raw_vt) else (0.5, 0.5)
-            n = raw_vn[ni] if 0 <= ni < len(raw_vn) else (0.0, 1.0, 0.0)
-            arc_s = max(0.0, min(1.0, (y_max - p[1]) / span))
-            u1 = float(mode_id) + arc_s * 0.98
-            v1 = max(0.0, min(1.0, phase_seed))
-            if embed_anti_weld:
-                u1 += (u0 - 0.5) * 0.02
-                v1 += (v0 - 0.5) * 0.02
-            verts.append(p)
-            uv0s.append((u0, v0))
-            uv1s.append((u1, v1))
-            norms.append(n)
-            f_idx.append(len(verts))
+        for key in tri:
+            if key not in vert_map:
+                vi, ti, ni = key
+                p = raw_v[vi]
+                u0, v0 = raw_vt[ti] if 0 <= ti < len(raw_vt) else (0.5, 0.5)
+                n = raw_vn[ni] if 0 <= ni < len(raw_vn) else (0.0, 1.0, 0.0)
+                arc_s = max(0.0, min(1.0, (y_max - p[1]) / span))
+                u1 = float(mode_id) + arc_s * 0.98
+                v1 = max(0.0, min(1.0, phase_seed))
+                if embed_anti_weld:
+                    u1 += (u0 - 0.5) * 0.02
+                    v1 += (v0 - 0.5) * 0.02
+                verts.append(p)
+                uv0s.append((u0, v0))
+                uv1s.append((u1, v1))
+                norms.append(n)
+                vert_map[key] = len(verts)
+            f_idx.append(vert_map[key])
         faces.append(tuple(f_idx))
+    ta4 = compute_uv_tangents(verts, uv0s, norms, faces)
     ext = out_path.suffix.lower()
     if ext == ".mesh":
-        sub = build_pdxmesh_submesh(verts, uv0s, uv1s, norms, faces, shader)
+        sub = build_pdxmesh_submesh(verts, uv0s, uv1s, norms, faces, shader, tangents4=ta4, bounds_pad=24.0)
         write_pdxmesh(out_path, f"{out_path.stem}Shape", [sub])
     elif ext == ".glb":
-        write_glb(out_path, [(out_path.stem, verts, uv0s, uv1s, norms, faces, None)])
+        write_glb(out_path, [(out_path.stem, verts, uv0s, uv1s, norms, faces, ta4)])
     else:
-        write_obj_and_meta(out_path, verts, uv0s, uv1s, norms, faces, meta_extra={"cloth_mode": mode_id, "uv1_embed": embed_anti_weld})
+        write_obj_and_meta(out_path, verts, uv0s, uv1s, norms, faces, tangents4=ta4, meta_extra={"cloth_mode": mode_id, "uv1_embed": embed_anti_weld})
     return {"vertices": len(verts), "faces": len(faces), "mode": mode_id}
 
 
@@ -647,7 +755,18 @@ def run_self_test() -> int:
         for req in ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1"):
             assert req in attrs, f"Missing glTF attribute {req}"
 
-    print(f"MESH PACKER SELF-TEST PASS: billboard={len(v)}v, plexus_edges={len(ev)//4}, plexus_facets={len(fv)//3}, pdxmesh=OK, glb=OK")
+        # 4) Volume proxy + negative-index welded OBJ + skinned mesh preservation check
+        vv, vu0, vu1, vn, vf = generate_volume_proxy()
+        vp = tp / "vol.mesh"
+        write_pdxmesh(vp, "VolShape", [build_pdxmesh_submesh(vv, vu0, vu1, vn, vf, "maliang_vfx_volumetric_cloud")])
+        assert serialize_pdxmesh(parse_pdxmesh(vp.read_bytes())) == vp.read_bytes()
+
+        neg_obj = tp / "quad.obj"
+        neg_obj.write_text("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nf -4/-4 -3/-3 -2/-2 -1/-1\n", encoding="utf-8")
+        cinfo = pack_cloth_from_obj(neg_obj, tp / "quad.mesh")
+        assert cinfo["vertices"] == 4 and cinfo["faces"] == 2, f"Expected welded 4 verts, got {cinfo}"
+
+    print(f"MESH PACKER SELF-TEST PASS: billboard={len(v)}v, plexus_edges={len(ev)//4}, plexus_facets={len(fv)//3}, volume={len(vv)}v, pdxmesh=OK, glb=OK")
     return 0
 
 
@@ -707,7 +826,7 @@ def main() -> int:
         v, u0, u1, n, f = generate_billboard_cloud(args.count, args.radius, args.y_min, args.y_max, args.size, args.layers, args.seed)
         ext = out.suffix.lower()
         if ext == ".mesh":
-            write_pdxmesh(out, f"{out.stem}Shape", [build_pdxmesh_submesh(v, u0, u1, n, f, args.shader)])
+            write_pdxmesh(out, f"{out.stem}Shape", [build_pdxmesh_submesh(v, u0, u1, n, f, args.shader, bounds_pad=48.0)])
         elif ext == ".glb":
             write_glb(out, [(out.stem, v, u0, u1, n, f, None)])
         else:
@@ -721,7 +840,7 @@ def main() -> int:
         ext = out.suffix.lower()
         if ext == ".mesh":
             subs = [
-                build_pdxmesh_submesh(*px[part][:5], f"maliang_vfx_plexus_{args.style}_{part}", px[part][5])
+                build_pdxmesh_submesh(*px[part][:5], f"maliang_vfx_plexus_{args.style}_{part}", px[part][5], bounds_pad=48.0)
                 for part in ("nodes", "edges", "facets")
                 if px[part][0]
             ]
@@ -739,38 +858,9 @@ def main() -> int:
                 print(f"Wrote plexus_{part} ({len(v)} verts, {len(f)} tris) -> {out_p}")
         return 0
     if args.cmd == "volume":
-        cx, cy, cz = (float(x) for x in args.center.split(","))
-        rx, ry, rz = (float(x) * args.pad for x in args.radii.split(","))
-        lon, lat = max(args.lon, 8), max(args.lat, 6)
-        verts: list[tuple[float, float, float]] = []
-        uv0s: list[tuple[float, float]] = []
-        uv1s: list[tuple[float, float]] = []
-        normals: list[tuple[float, float, float]] = []
-        faces: list[tuple[int, int, int]] = []
-        for j in range(lat + 1):
-            v_f = j / lat
-            phi = v_f * math.pi
-            sp, cp = math.sin(phi), math.cos(phi)
-            for i in range(lon + 1):
-                u_f = i / lon
-                th = u_f * 2.0 * math.pi
-                st, ct = math.sin(th), math.cos(th)
-                qx, qy, qz = sp * ct, cp, sp * st
-                verts.append((cx + rx * qx, cy + ry * qy, cz + rz * qz))
-                normals.append(vec_norm((qx / max(rx, 1e-4), qy / max(ry, 1e-4), qz / max(rz, 1e-4))))
-                uv0s.append((u_f, v_f))
-                uv1s.append((0.0, 1.0))
-        stride = lon + 1
-        for j in range(lat):
-            for i in range(lon):
-                a = j * stride + i + 1
-                b = (j + 1) * stride + i + 1
-                c = (j + 1) * stride + (i + 1) + 1
-                d = j * stride + (i + 1) + 1
-                if j < lat - 1:
-                    faces.append((a, c, b))
-                if j > 0:
-                    faces.append((a, d, c))
+        center = tuple(float(x) for x in args.center.split(","))
+        radii = tuple(float(x) for x in args.radii.split(","))
+        verts, uv0s, uv1s, normals, faces = generate_volume_proxy(center, radii, args.pad, args.lon, args.lat)
         out = Path(args.out)
         ext = out.suffix.lower()
         shape_nm = args.shape or f"{out.stem}Shape"
@@ -779,7 +869,7 @@ def main() -> int:
         elif ext == ".glb":
             write_glb(out, [(out.stem, verts, uv0s, uv1s, normals, faces, None)])
         else:
-            write_obj_and_meta(out, verts, uv0s, uv1s, normals, faces, meta_extra={"kind": "volume_proxy", "center": [cx, cy, cz], "radii": [rx, ry, rz]})
+            write_obj_and_meta(out, verts, uv0s, uv1s, normals, faces, meta_extra={"kind": "volume_proxy", "center": list(center), "radii": [r * args.pad for r in radii]})
         print(f"Wrote 3D volumetric proxy shell ({len(verts)} verts, {len(faces)} tris, outward CCW) -> {out}")
         return 0
     if args.cmd == "cloth":

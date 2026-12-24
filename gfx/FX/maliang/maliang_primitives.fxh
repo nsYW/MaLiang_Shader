@@ -20,8 +20,8 @@ PixelShader =
 				float3 H1 = normalize( L1 + V );
 				float NdotL = saturate( dot( N, L1 ) );
 				float BackL = saturate( dot( N, L2 ) ) * 0.38f;
-				float Spec = pow( saturate( dot( N, H1 ) ), 34.0f );
-				float Fres = pow( saturate( 1.0f - sz ), 2.6f );
+				float Spec = MaliangSafePow( saturate( dot( N, H1 ) ), 34.0f );
+				float Fres = MaliangSafePow( saturate( 1.0f - sz ), 2.6f );
 				float CoreGlow = exp( -SR2 * 3.8f ) * 0.45f;
 				float EdgeAA = 1.0f - smoothstep( 1.0f - pxFoot, 1.0f, sqrt( SR2 ) );
 
@@ -80,7 +80,7 @@ PixelShader =
 				float3 NW = MaliangRotX( MaliangRotY( MaliangRotZ( N, cz, -sz ), cy, -sy ), cx, -sx );
 				float3 L1 = normalize( float3( -0.45f, 0.68f, 0.58f ) );
 				float NdotL = saturate( dot( NW, L1 ) );
-				float Fres = pow( saturate( 1.0f - abs( NW.z ) ), 2.2f );
+				float Fres = MaliangSafePow( saturate( 1.0f - abs( NW.z ) ), 2.2f );
 
 				float3 dFace = bHalf - ah;
 				float eXY = max( dFace.x, dFace.y );
@@ -118,26 +118,30 @@ PixelShader =
 			float2 sDy = clamp( dPdy, float2( -0.22f, -0.22f ), float2( 0.22f, 0.22f ) );
 			float pxSpan = clamp( ( length( sDx ) + length( sDy ) ) * 0.55f, 0.005f, 0.065f );
 			float wireW = max( 0.016f, pxSpan * 1.10f );
-			float wireAA = max( 0.008f, pxSpan * 1.20f );
+			float wireAA = max( 0.008f, pxSpan * 1.25f );
 
-			float2 off0 = sDx * -0.375f + sDy * -0.125f;
-			float2 off1 = sDx *  0.125f + sDy * -0.375f;
-			float2 off2 = sDx * -0.125f + sDy *  0.375f;
-			float2 off3 = sDx *  0.375f + sDy *  0.125f;
-
-			float4 acc = MaliangTraceCubeSample( roBase + roAxisX * off0.x + roAxisY * off0.y, rd, invR, BaseCol, Flash, SoftHalo, cx, sx, cy, sy, cz, sz, wireW, wireAA )
-				+ MaliangTraceCubeSample( roBase + roAxisX * off1.x + roAxisY * off1.y, rd, invR, BaseCol, Flash, SoftHalo, cx, sx, cy, sy, cz, sz, wireW, wireAA )
-				+ MaliangTraceCubeSample( roBase + roAxisX * off2.x + roAxisY * off2.y, rd, invR, BaseCol, Flash, SoftHalo, cx, sx, cy, sy, cz, sz, wireW, wireAA )
-				+ MaliangTraceCubeSample( roBase + roAxisX * off3.x + roAxisY * off3.y, rd, invR, BaseCol, Flash, SoftHalo, cx, sx, cy, sy, cz, sz, wireW, wireAA );
-
-			Alpha = saturate( acc.a * 0.25f );
+			float3 bHalf = float3( 0.56f, 0.56f, 0.56f );
+			float3 t0 = ( -bHalf - roBase ) * invR;
+			float3 t1 = (  bHalf - roBase ) * invR;
+			float3 tMinV = min( t0, t1 );
+			float3 tMaxV = max( t0, t1 );
+			float tNear = max( tMinV.x, max( tMinV.y, tMinV.z ) );
+			float tFar  = min( tMaxV.x, min( tMaxV.y, tMaxV.z ) );
+			float silSpan = tFar - tNear;
+			float silCov = smoothstep( -pxSpan * 1.5f, pxSpan * 1.5f, silSpan );
+			float4 cubeS = MaliangTraceCubeSample( roBase, rd, invR, BaseCol, Flash, SoftHalo, cx, sx, cy, sy, cz, sz, wireW, wireAA );
+			float3 haloCol = BaseCol * ( 1.12f + 0.50f * Flash );
+			float ha = saturate( SoftHalo );
+			float4 haloRes = float4( haloCol * ha, ha );
+			float4 acc = lerp( haloRes, cubeS, silCov );
+			Alpha = saturate( acc.a );
 			OutRGB = acc.rgb / max( acc.a, 1e-4f );
 		}
 
 		void MaliangRenderPrimitive( int Mode, float2 P, float2 UV0, float3 BaseCol, float3 H, float T, float Flash, PdxTextureSampler2D DiffTex, out float Alpha, out float3 OutRGB )
 		{
-			float2 dPdx = ddx( P );
-			float2 dPdy = ddy( P );
+			float2 dPdx = ddx_fine( P );
+			float2 dPdy = ddy_fine( P );
 
 			if ( Mode == 1 )
 			{
@@ -166,7 +170,7 @@ PixelShader =
 			}
 			else if ( Mode == 5 )
 			{
-				float4 Tex = PdxTex2D( DiffTex, UV0 );
+				float4 Tex = PdxTex2DLod0( DiffTex, UV0 );
 				Alpha = Tex.a;
 				OutRGB = Tex.rgb * ( 1.18f + 0.55f * Flash );
 			}

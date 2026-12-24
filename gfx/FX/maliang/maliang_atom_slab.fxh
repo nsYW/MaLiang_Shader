@@ -34,10 +34,8 @@ PixelShader =
 		SMaliangSlab MaliangSlabLayer( SMaliangSlab Top, SMaliangSlab Bottom )
 		{
 			float3 T12 = saturate( Top.Transmittance );
-			float3 Rtop = vec3( 1.0f ) - T12;
-			float3 InterBounce = vec3( 1.0f ) / max( vec3( 0.15f ), vec3( 1.0f ) - Rtop * ( Bottom.Energy * 0.35f ) );
 			SMaliangSlab s;
-			s.Radiance = Top.Radiance + Bottom.Radiance * T12 * InterBounce;
+			s.Radiance = Top.Radiance + Bottom.Radiance * T12;
 			s.Transmittance = T12 * Bottom.Transmittance;
 			float rTop2 = Top.Roughness * Top.Roughness;
 			float rBot2 = Bottom.Roughness * Bottom.Roughness;
@@ -154,7 +152,7 @@ PixelShader =
 			float NoV = saturate( dot( N, V ) ) + 1e-5f;
 			float tV = 1.0f - NoV; float tV2 = tV * tV;
 			float F = F0 + ( 1.0f - F0 ) * ( tV2 * tV2 * tV );
-			float3 tau = pow( clamp( ThinTint, vec3( 0.005f ), vec3( 1.0f ) ), vec3( 1.0f / max( NoV, 0.25f ) ) );
+			float3 tau = MaliangSafePow3v( clamp( ThinTint, vec3( 0.005f ), vec3( 1.0f ) ), vec3( 1.0f / max( NoV, 0.25f ) ) );
 			float3 tau2 = tau * tau;
 			float3 denom = max( vec3( 1e-4f ), vec3( 1.0f ) - ( F * F ) * tau2 );
 			float oneMinusF2 = ( 1.0f - F ) * ( 1.0f - F );
@@ -166,7 +164,7 @@ PixelShader =
 			float fwdPhase = MaliangAtomHGPhase( dot( V, -L ), 0.58f, -0.12f, 0.78f ) * 3.14159265f;
 			float3 frontDiff = Albedo * ( ( 1.0f - tw ) * ( NoL_F * ShadowVis * 0.31830989f ) ) * KeyCol;
 			float3 backTrans = Tthin * Albedo * ( tw * NoL_B * ( 0.31830989f + fwdPhase * 0.55f ) * lerp( 0.45f, 1.0f, ShadowVis ) ) * KeyCol;
-			float3 iblSheet = DiffIBL * Albedo * lerp( vec3( 1.0f ), Tthin, tw );
+			float3 iblSheet = DiffIBL * lerp( vec3( 1.0f ), Tthin, tw );
 			SMaliangSlab s;
 			s.Radiance = ( frontDiff + backTrans + iblSheet ) * saturate( vec3( 1.0f ) - Rthin );
 			s.Transmittance = saturate( Tthin * tw );
@@ -256,14 +254,14 @@ PixelShader =
 							float s2 = p2.x + p2.y + p2.z;
 							float f  = dot( p2, p2 ) + Abc.x * s2 * s2 + Abc.y * s2 + Abc.z;
 							float3 g = 2.0f * p * ( 2.0f * p2 + vec3( 2.0f * Abc.x * s2 + Abc.y ) );
-							float gLen = sqrt( max( dot( g, g ), 1e-8f ) );
-							float d = f / gLen;
+							float gLenInv = rsqrt( max( dot( g, g ), 1e-8f ) );
+							float d = f * gLenInv;
 							t += d * 0.85f;
 							if ( abs( d ) < 0.002f )
 							{
 								HitPos = p;
-								HitNormal = g / gLen;
-								SlabThick = max( -2.0f * dot( p, RayD ), 0.0f );
+								HitNormal = g * gLenInv;
+								SlabThick = max( tMax - t, 0.05f );
 								ok = true;
 							}
 						}

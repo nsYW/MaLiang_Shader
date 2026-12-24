@@ -35,11 +35,12 @@ VertexShader =
 				float3 HashKey = floor( CenterPos + 0.5f );
 				float3 H = MaliangHash3( HashKey, frac( dot( HashKey, float3( 0.013f, 0.017f, 0.023f ) ) ), ModeId );
 
+				float bsP = max( ML_CFG_BODY_SCALE, 0.25f );
 				float FaceAvoid = 1.0f;
 				#ifdef MALIANG_HEAD_SPACE
-					float InFront = ( 1.0f - smoothstep( -26.0f, -4.0f, LiveP.z ) ) * ( 1.0f - smoothstep( 14.0f, 30.0f, abs( LiveP.x ) ) ) * smoothstep( -24.0f, -6.0f, LiveP.y ) * ( 1.0f - smoothstep( 18.0f, 34.0f, LiveP.y ) );
+					float InFront = ( 1.0f - smoothstep( -26.0f * bsP, -4.0f * bsP, LiveP.z ) ) * ( 1.0f - smoothstep( 14.0f * bsP, 30.0f * bsP, abs( LiveP.x ) ) ) * smoothstep( -24.0f * bsP, -6.0f * bsP, LiveP.y ) * ( 1.0f - smoothstep( 18.0f * bsP, 34.0f * bsP, LiveP.y ) );
 				#else
-					float InFront = ( 1.0f - smoothstep( -26.0f, -4.0f, LiveP.z ) ) * ( 1.0f - smoothstep( 14.0f, 30.0f, abs( LiveP.x ) ) ) * smoothstep( 122.0f, 142.0f, LiveP.y ) * ( 1.0f - smoothstep( 168.0f, 188.0f, LiveP.y ) );
+					float InFront = ( 1.0f - smoothstep( -26.0f * bsP, -4.0f * bsP, LiveP.z ) ) * ( 1.0f - smoothstep( 14.0f * bsP, 30.0f * bsP, abs( LiveP.x ) ) ) * smoothstep( 122.0f * bsP, 142.0f * bsP, LiveP.y ) * ( 1.0f - smoothstep( 168.0f * bsP, 188.0f * bsP, LiveP.y ) );
 				#endif
 				FaceAvoid = 1.0f - ML_CFG_FACE_AVOID_STRENGTH * InFront;
 				float FinalOpacity = saturate( LifeFade * FaceAvoid );
@@ -173,8 +174,12 @@ VertexShader =
 
 				float T = MaliangTime();
 				float3 A0 = Input.Position.xyz;
-				float3 B0 = A0 + normalize( Input.Normal.xyz ) * UV1In.x;
-				float3 C0 = A0 + normalize( Input.Tangent.xyz ) * UV1In.y;
+				float3 B0 = A0 + MaliangSafeNormalize( Input.Normal.xyz, float3( 0.0f, 1.0f, 0.0f ) ) * UV1In.x;
+				#ifdef PDX_MESH_TANGENTS
+					float3 C0 = A0 + MaliangSafeNormalize( Input.Tangent.xyz, float3( 1.0f, 0.0f, 0.0f ) ) * UV1In.y;
+				#else
+					float3 C0 = A0 + float3( 1.0f, 0.0f, 0.0f ) * UV1In.y;
+				#endif
 
 				#ifdef MALIANG_PLEXUS_BOUNCE
 					float ModeId = 1.0f;
@@ -265,9 +270,14 @@ VertexShader =
 					return Out;
 				}
 
+				float bsA = max( ML_CFG_BODY_SCALE, 0.25f );
+				float3 HashKeyP = floor( CenterPos + 0.5f );
+				float3 Hp = MaliangHash3( HashKeyP, frac( dot( HashKeyP, float3( 0.013f, 0.017f, 0.023f ) ) ), 1.0f );
+				float CycleDurP = 4.2f + 1.4f * Hp.z;
+				float tRate = max( 0.24f * ML_CFG_GLOBAL_SPEED * CycleDurP, 1e-4f );
 				float DummyF, DummyFd, DummyH, DummyL;
-				float3 LandP = MaliangPlexusTrajectoryEx( CenterPos, T - dt, 1.0f, DummyF, DummyFd, DummyH, DummyL );
-				LandP.y = 7.0f;
+				float3 LandP = MaliangPlexusTrajectoryEx( CenterPos, T - dt / tRate, 1.0f, DummyF, DummyFd, DummyH, DummyL );
+				LandP.y = 7.0f * bsA;
 
 				float ChildIdx = floor( BaseUV1.x + 0.0001f );
 				float SeedFrac = frac( BaseUV1.x );
@@ -371,7 +381,7 @@ VertexShader =
 					float3 HashKey = floor( CenterPos + 0.5f );
 					H = MaliangHash3( HashKey, frac( dot( HashKey, float3( 0.013f, 0.017f, 0.023f ) ) ), 1.0f );
 					float ValidCycle = ( LocLag < LocCur ) ? 1.0f : 0.0f;
-					TrailFade = ValidCycle * min( FadeCur, FadeLag ) * pow( 1.0f - SegFrac * 0.82f, 1.35f );
+					TrailFade = ValidCycle * min( FadeCur, FadeLag ) * MaliangSafePow( 1.0f - SegFrac * 0.82f, 1.35f );
 				#else
 					SegFrac = saturate( SegIdx / 4.0f );
 					float T_lag = T - SegFrac * TrailLen * 1.65f;
@@ -395,8 +405,9 @@ VertexShader =
 					float BlinkWave = 0.5f + 0.5f * sin( T * BlinkFreq + H.x * 47.0f + Phase * 19.0f );
 					float BlinkPow = BlinkWave * BlinkWave;
 					float Blink = 0.14f + 0.86f * ( BlinkPow * BlinkPow * BlinkWave );
-					float InFrontT = ( 1.0f - smoothstep( -26.0f, -4.0f, LagP.z ) ) * ( 1.0f - smoothstep( 12.0f, 28.0f, abs( LagP.x ) ) ) * smoothstep( 124.0f, 144.0f, LagP.y ) * ( 1.0f - smoothstep( 168.0f, 186.0f, LagP.y ) );
-					TrailFade = Blink * ( 1.0f - ML_CFG_FACE_AVOID_STRENGTH * InFrontT ) * pow( 1.0f - SegFrac * 0.82f, 1.45f );
+					float bsT = max( ML_CFG_BODY_SCALE, 0.25f );
+					float InFrontT = ( 1.0f - smoothstep( -26.0f * bsT, -4.0f * bsT, LagP.z ) ) * ( 1.0f - smoothstep( 12.0f * bsT, 28.0f * bsT, abs( LagP.x ) ) ) * smoothstep( 124.0f * bsT, 144.0f * bsT, LagP.y ) * ( 1.0f - smoothstep( 168.0f * bsT, 186.0f * bsT, LagP.y ) );
+					TrailFade = Blink * ( 1.0f - ML_CFG_FACE_AVOID_STRENGTH * InFrontT ) * MaliangSafePow( 1.0f - SegFrac * 0.82f, 1.45f );
 				#endif
 
 				if ( TrailFade < 0.015f )
@@ -462,7 +473,7 @@ PixelShader =
 			PDX_MAIN
 			{
 				float2 P = Input.Bitangent.xy;
-				clip( 0.98f - dot( P, P ) );
+				float clipR = 0.98f - dot( P, P );
 				float T = MaliangTime();
 				float3 H = Input.Normal;
 				float HitFlash = Input.Tangent.x;
@@ -484,13 +495,14 @@ PixelShader =
 				float ShapeA;
 				float3 ShapeRGB;
 				MaliangRenderPrimitive( PrimMode, P, Input.UV0, BaseCol, H, T, HitFlash, DiffuseMap, ShapeA, ShapeRGB );
+				clip( clipR );
 
 				float Alpha = saturate( ShapeA * Input.UV2.x * ML_CFG_SPARK_OPACITY * ML_CFG_GLOBAL_OPACITY );
 				Alpha = MaliangApplyOpacity( Alpha, Input.Position.xy, Input.InstanceIndex );
 				clip( Alpha - 0.008f );
 
 				float3 FinalRGB = MaliangToneGuard( ShapeRGB * Input.UV2.y * 1.38f * ML_CFG_GLOBAL_GLOW, 0.84f, 2.05f, 0.04f );
-				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
 	}
@@ -528,7 +540,7 @@ PixelShader =
 				float3 LineCol = MaliangPlexusThemeCol( Seed, u );
 				float3 BrightCol = lerp( LineCol, float3( 1.00f, 0.96f, 0.84f ), saturate( Core * 0.32f + Pulse * 0.42f + Flash * 0.35f ) );
 				float3 FinalRGB = MaliangToneGuard( BrightCol * ( 1.28f + 0.48f * Pulse + 0.45f * Prox ) * ML_CFG_GLOBAL_GLOW, 0.80f, 1.92f, 0.03f );
-				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
 	}
@@ -543,14 +555,15 @@ PixelShader =
 			{
 				float T = MaliangTime() * ML_CFG_GLOBAL_SPEED;
 				float3 Bary = Input.Bitangent;
-				float EdgeD = min( Bary.x, min( Bary.y, Bary.z ) );
-				float Wire = 1.0f - smoothstep( 0.012f, 0.085f, EdgeD );
+				float3 dB = max( abs( ddx_fine( Bary ) ) + abs( ddy_fine( Bary ) ), vec3( 1e-4f ) );
+				float3 a3 = smoothstep( vec3( 0.0f ), dB * 1.8f, Bary );
+				float Wire = 1.0f - min( a3.x, min( a3.y, a3.z ) );
 
-				float3 N = normalize( Input.Normal );
-				float3 V = normalize( CameraPosition - Input.WorldSpacePos );
+				float3 N = MaliangSafeNormalize( Input.Normal, float3( 0.0f, 1.0f, 0.0f ) );
+				float3 V = MaliangSafeNormalize( CameraPosition - Input.WorldSpacePos, float3( 0.0f, 0.0f, -1.0f ) );
 				if ( dot( N, V ) < 0.0f ) { N = -N; }
 				float NdotV = saturate( dot( N, V ) );
-				float Fres = pow( 1.0f - NdotV, 1.85f );
+				float Fres = MaliangSafePow( saturate( 1.0f - NdotV ), 1.85f );
 
 				float Prox = Input.UV2.y;
 				float Shimmer = 0.78f + 0.28f * sin( T * 1.9f + dot( Input.Tangent, float3( 0.07f, 0.05f, 0.09f ) ) );
@@ -565,7 +578,7 @@ PixelShader =
 				float3 Prism = MaliangPrismRimFast( NdotV, BaseCol, 0.48f );
 				float3 FacetCol = lerp( BaseCol * ( 0.85f + 0.55f * Fres ) + Prism, lerp( BaseCol, float3( 1.00f, 0.96f, 0.86f ), 0.42f ) * 1.35f, Wire );
 				float3 FinalRGB = MaliangToneGuard( FacetCol * ( 1.12f + 0.32f * Prox ) * ML_CFG_GLOBAL_GLOW, 0.78f, 1.75f, 0.02f );
-				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 6.0f ) ) );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
 	}
@@ -595,7 +608,7 @@ PixelShader =
 				float3 C2 = float3( 0.26f, 0.56f, 1.00f );
 				float3 Col = MaliangColorOverLife( saturate( uLife * ML_CFG_COLOR_LIFE_SHIFT ), C0, C1, C2 );
 				float3 FinalRGB = MaliangToneGuard( Col * ( 1.48f + 0.65f * Core ) * ML_CFG_GLOBAL_GLOW, 0.82f, 2.02f, 0.03f );
-				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
 	}
@@ -631,7 +644,7 @@ PixelShader =
 				#endif
 				float3 Col = MaliangColorOverLife( saturate( SegFrac * ML_CFG_COLOR_LIFE_SHIFT ), C0, C1, C2 );
 				float3 FinalRGB = MaliangToneGuard( Col * ( 1.24f + 0.42f * Core ) * ML_CFG_GLOBAL_GLOW, 0.80f, 1.82f, 0.03f );
-				return MaliangPackOutput( float4( FinalRGB, Alpha ), float4( 1.0f, 1.0f, 1.0f, saturate( Alpha * 8.0f ) ) );
+				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
 	}

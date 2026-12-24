@@ -13,31 +13,23 @@ Code
 		{
 			return max( FloorY, Y0 + Vy0 * t - 0.5f * g * t * t );
 		}
-		float dt1 = t - t1;
+		float dt = t - t1;
 		float vb1 = vHit0 * e;
 		float d1 = 2.0f * vb1 / g;
-		HitFlash = max( HitFlash, exp( -dt1 * 10.0f ) );
-		if ( dt1 < d1 )
+		float oneMinusE = max( 1.0f - e, 0.05f );
+		float tTot = d1 / oneMinusE;
+		if ( dt >= tTot )
 		{
-			return FloorY + vb1 * dt1 - 0.5f * g * dt1 * dt1;
+			return FloorY;
 		}
-		float dt2 = dt1 - d1;
-		float vb2 = vb1 * e;
-		float d2 = 2.0f * vb2 / g;
-		HitFlash = max( HitFlash, exp( -dt2 * 11.0f ) * 0.80f );
-		if ( dt2 < d2 )
-		{
-			return FloorY + vb2 * dt2 - 0.5f * g * dt2 * dt2;
-		}
-		float dt3 = dt2 - d2;
-		float vb3 = vb2 * e;
-		float d3 = 2.0f * vb3 / g;
-		HitFlash = max( HitFlash, exp( -dt3 * 12.0f ) * 0.60f );
-		if ( dt3 < d3 )
-		{
-			return FloorY + vb3 * dt3 - 0.5f * g * dt3 * dt3;
-		}
-		return FloorY;
+		float ratio = clamp( 1.0f - ( oneMinusE * dt ) / max( d1, 1e-4f ), 1e-5f, 1.0f );
+		float n = floor( max( log( ratio ) / log( e ), 0.0f ) );
+		float eN = MaliangSafePow( e, n );
+		float tStart = d1 * ( 1.0f - eN ) / oneMinusE;
+		float tau = max( dt - tStart, 0.0f );
+		float vn = vb1 * eN;
+		HitFlash = exp( -tau * 10.5f ) * MaliangSafePow( 0.80f, n );
+		return FloorY + max( 0.0f, vn * tau - 0.5f * g * tau * tau );
 	}
 
 	float3 MaliangErraticDart( float T, float3 H )
@@ -119,13 +111,16 @@ Code
 				FirstHitT = 99.0f;
 			}
 			float3 CurlB = MaliangBeltramiCurl3D( AnchorPos * 0.48f + H * 14.0f, Wt * 0.65f ) * ( ML_CFG_PHYS_TURB_AMP * 0.42f * ML_CFG_GLOBAL_TURBULENCE );
-			float WindDriftX = ML_CFG_PHYS_WIND_X * ( LocalT * 0.85f - 1.2f ) * Gust;
-			float SpinB = T * ( 0.38f * ML_CFG_PHYS_ATTRACTOR * ML_CFG_GLOBAL_SPEED );
+			float PostHitT = max( LocalT - FirstHitT, 0.0f );
+			float FricDecay = exp( -PostHitT * 1.15f );
+			float EffDriftT = min( LocalT, FirstHitT ) + ( 1.0f - FricDecay ) / 1.15f;
+			float WindDriftX = ML_CFG_PHYS_WIND_X * ( EffDriftT * 0.85f - 1.2f ) * Gust;
+			float SpinB = MaliangWrapPhase( T, 0.06048f * ML_CFG_PHYS_ATTRACTOR * ML_CFG_GLOBAL_SPEED );
 			float sB, cB;
 			sincos( SpinB, sB, cB );
 			float2 RotXZ = float2( AnchorPos.x * cB - AnchorPos.z * sB, AnchorPos.x * sB + AnchorPos.z * cB );
-			P.x = RotXZ.x + WindDriftX + CurlB.x;
-			P.z = RotXZ.y + CurlB.z;
+			P.x = RotXZ.x + WindDriftX + CurlB.x * ( 0.25f + 0.75f * FricDecay );
+			P.z = RotXZ.y + CurlB.z * ( 0.25f + 0.75f * FricDecay );
 
 			float ShieldG;
 			P = MaliangApplyShieldDeflect( P, 0.0f, ShieldG );

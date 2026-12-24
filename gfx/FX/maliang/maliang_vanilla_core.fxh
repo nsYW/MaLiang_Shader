@@ -5,7 +5,27 @@ PixelShader =
 		float3 MaliangCoreSafeNorm( float3 V, float3 Fallback )
 		{
 			float len2 = dot( V, V );
-			return ( len2 > 1e-10f ) ? ( V / sqrt( len2 ) ) : Fallback;
+			return ( len2 > 1e-10f ) ? ( V * rsqrt( len2 ) ) : Fallback;
+		}
+
+		float MaliangCoreSafePow( float x, float e )
+		{
+			return pow( max( x, 1e-5f ), e );
+		}
+
+		float3 MaliangCoreSrgbToLin( float3 c )
+		{
+			float3 lo = c / 12.92f;
+			float3 hi = pow( max( ( c + vec3( 0.055f ) ) / 1.055f, vec3( 1e-5f ) ), vec3( 2.4f ) );
+			return lerp( lo, hi, step( vec3( 0.04045f ), c ) );
+		}
+
+		float3 MaliangCoreLinToSrgb( float3 c )
+		{
+			float3 cl = saturate( c );
+			float3 lo = cl * 12.92f;
+			float3 hi = 1.055f * pow( max( cl, vec3( 1e-5f ) ), vec3( 0.41666667f ) ) - vec3( 0.055f );
+			return lerp( lo, hi, step( vec3( 0.0031308f ), cl ) );
 		}
 
 		float3 MaliangCoreToneGuard( float3 RGB, float Knee, float Ceiling, float MixStrength )
@@ -30,10 +50,11 @@ PixelShader =
 
 		void MaliangCoreSpecAA( float3 NormalWS, float3 NormalTS, inout float Roughness, out float MicroAO )
 		{
-			float3 dNdx = ddx( NormalWS );
-			float3 dNdy = ddy( NormalWS );
+			float3 dNdx = ddx_fine( NormalWS );
+			float3 dNdy = ddy_fine( NormalWS );
 			float ScreenVar = dot( dNdx, dNdx ) + dot( dNdy, dNdy );
-			Roughness = sqrt( saturate( Roughness * Roughness + min( 0.42f * ScreenVar, 0.16f ) ) );
+			float aBase = Roughness * Roughness;
+			Roughness = sqrt( sqrt( saturate( aBase * aBase + min( 2.0f * ScreenVar, 0.16f ) ) ) );
 			float Steep = saturate( 1.0f - abs( NormalTS.z ) );
 			MicroAO = saturate( 1.0f - Steep * 0.28f );
 		}
@@ -52,9 +73,9 @@ PixelShader =
 			float  SpecWeight,
 			inout float3 Color )
 		{
-			float3 dNdxS = ddx( N );
-			float3 dNdyS = ddy( N );
-			float PennerCurv = saturate( ( sqrt( dot( dNdxS, dNdxS ) ) + sqrt( dot( dNdyS, dNdyS ) ) ) * 2.2f );
+			float3 dNdxS = ddx_fine( N );
+			float3 dNdyS = ddy_fine( N );
+			float PennerCurv = saturate( ( sqrt( dot( dNdxS, dNdxS ) ) + sqrt( dot( dNdyS, dNdyS ) ) ) * 1.45f );
 			float sw = saturate( SssWeight );
 			float sp = saturate( SpecWeight );
 			if ( sw <= 0.005f && sp <= 0.005f )
@@ -108,7 +129,9 @@ PixelShader =
 
 				float g = 1.0f - NdotV;
 				float Fuzz = ( g * g * g ) * saturate( NdotL * 0.5f + 0.5f );
-				float3 PeachRim = ( DiffIBL + EffKeyCol * 0.16f ) * lerp( DiffuseRGB, vec3( 1.0f ), 0.35f ) * ( Fuzz * 0.10f );
+				float skinLum = saturate( dot( DiffuseRGB, float3( 0.2126f, 0.7152f, 0.0722f ) ) );
+				float3 PeachTint = lerp( DiffuseRGB * 1.25f + vec3( 0.02f ), DiffuseRGB * 0.75f + vec3( 0.25f ), smoothstep( 0.08f, 0.45f, skinLum ) );
+				float3 PeachRim = ( DiffIBL + EffKeyCol * 0.16f ) * PeachTint * ( Fuzz * 0.10f );
 				Color += ( PoreSpec + PeachRim ) * sp;
 			}
 		}
@@ -143,15 +166,16 @@ PixelShader =
 
 			float3 H = MaliangCoreSafeNorm( V + KeyDir, N );
 			float NoH = saturate( dot( N, H ) );
-			float a2 = 0.000022f;
+			float a2 = 0.000032f;
 			float d = ( NoH * NoH ) * ( a2 - 1.0f ) + 1.0f;
-			float D_c = min( a2 / ( 3.14159265f * d * d + 1e-6f ), 78.0f );
+			float D_c = min( a2 / ( 3.14159265f * d * d + 1e-6f ), 2400.0f );
+			float V_c = 0.5f / max( lerp( 2.0f * NdotL * NdotV, NdotL + NdotV, 0.0056f ), 1e-4f );
 			float t = 1.0f - NdotV;
 			float t2 = t * t;
 			float F_c = 0.025f + 0.975f * ( t2 * t2 * t );
-			float WetMask = lerp( 0.52f, 1.0f, smoothstep( 0.06f, 0.58f, IrisMask ) );
-			float3 Catchlight = EffKeyCol * ( D_c * 0.0085f * saturate( NdotL + 0.16f ) * lerp( 0.35f, 1.0f, ShadowTerm ) );
-			float3 CorneaIBL = EnvRefl * ( F_c * 0.48f * WetMask );
+			float WetMask = lerp( 0.58f, 1.0f, smoothstep( 0.06f, 0.58f, IrisMask ) );
+			float3 Catchlight = EffKeyCol * ( D_c * V_c * F_c * saturate( NdotL + 0.12f ) * lerp( 0.35f, 1.0f, ShadowTerm ) );
+			float3 CorneaIBL = EnvRefl * ( F_c * 0.52f * WetMask );
 			Color += ( Catchlight * WetMask + CorneaIBL ) * s;
 
 			float LidAO = saturate( N.y * 0.65f + 0.68f );
@@ -184,11 +208,19 @@ PixelShader =
 			float KeyPeak = max( RawKey.r, max( RawKey.g, RawKey.b ) );
 			float3 SafeKey = RawKey / ( 1.0f + KeyPeak * 0.25f );
 
-			float ShiftHash = frac( sin( dot( floor( UV0 * float2( 96.0f, 24.0f ) ), float2( 12.9898f, 78.233f ) ) ) * 43758.5453f );
-			float Shift = ( ShiftHash - 0.5f ) * 0.16f;
+			float strandU = UV0.x * 110.0f;
+			float sCell0 = floor( strandU );
+			float sFrac = frac( strandU );
+			float sSm = sFrac * sFrac * ( 3.0f - 2.0f * sFrac );
+			float h0 = frac( ( sCell0 * 0.1031f + UV0.y * 0.31f ) );
+			h0 += dot( float2( h0, sCell0 * 0.0973f ), float2( h0 + 33.33f, 19.19f ) );
+			float h1 = frac( ( ( sCell0 + 1.0f ) * 0.1031f + UV0.y * 0.31f ) );
+			h1 += dot( float2( h1, ( sCell0 + 1.0f ) * 0.0973f ), float2( h1 + 33.33f, 19.19f ) );
+			float ShiftHash = lerp( frac( h0 * 17.31f ), frac( h1 * 17.31f ), sSm );
+			float Shift = ( ShiftHash - 0.5f ) * 0.14f;
 			float3 Strand = MaliangCoreSafeNorm( B, float3( 0.0f, 1.0f, 0.0f ) );
-			float3 T_R   = MaliangCoreSafeNorm( Strand + N * ( -0.10f + Shift ), Strand );
-			float3 T_TRT = MaliangCoreSafeNorm( Strand + N * ( 0.14f + Shift * 0.80f ), Strand );
+			float3 T_R   = MaliangCoreSafeNorm( Strand + N * ( -0.09f + Shift ), Strand );
+			float3 T_TRT = MaliangCoreSafeNorm( Strand + N * ( 0.15f + Shift * 0.80f ), Strand );
 
 			float3 H = MaliangCoreSafeNorm( V + KeyDir, N );
 			float NoL = saturate( dot( N, KeyDir ) );
@@ -198,17 +230,15 @@ PixelShader =
 			float SinT = sqrt( saturate( 1.0f - TdHT * TdHT ) );
 
 			float Smooth = saturate( 1.0f - Roughness );
-			float SpecR = pow( SinR, lerp( 56.0f, 160.0f, Smooth ) );
-			float SpecTRT = pow( SinT, lerp( 22.0f, 64.0f, Smooth ) );
+			float SpecR = MaliangCoreSafePow( SinR, lerp( 56.0f, 160.0f, Smooth ) );
+			float SpecTRT = MaliangCoreSafePow( SinT, lerp( 22.0f, 64.0f, Smooth ) );
 			float BackScatter = saturate( 1.0f - NdotV ) * saturate( dot( -KeyDir, V ) * 0.5f + 0.5f );
 
 			float g = 1.0f - NdotV;
 			float g2 = g * g;
-			float F_hair = 0.038f + 0.14f * ( g2 * g2 * g );
-			float HairLum = max( dot( BaseRGB, float3( 0.2126f, 0.7152f, 0.0722f ) ), 0.005f );
-			float DarkDamp = lerp( 0.35f, 1.0f, smoothstep( 0.01f, 0.22f, HairLum ) );
+			float F_hair = 0.046f + 0.16f * ( g2 * g2 * g );
 
-			float3 ColR = lerp( BaseRGB * 0.65f + vec3( 0.35f ), vec3( 0.92f ), 0.35f ) * DarkDamp;
+			float3 ColR = float3( 0.96f, 0.95f, 0.93f );
 			float3 ColTRT = BaseRGB * ( 0.85f + BaseRGB * 1.60f );
 			float3 Direct = ( ColR * ( SpecR * 0.24f ) + ColTRT * ( SpecTRT * 0.38f + BackScatter * 0.14f ) ) * ( F_hair * NoL * ShadowTerm ) * SafeKey;
 			float3 Rim = DiffIBL * BaseRGB * ( g2 * 0.22f );
@@ -380,19 +410,20 @@ PixelShader =
 			}
 			float3 CleanCol = max( Color, vec3( 0.0f ) );
 			float Lum = dot( CleanCol, float3( 0.2126f, 0.7152f, 0.0722f ) );
-			float DarkW = 1.0f / ( 1.0f + Lum * 2.2f );
+			float DarkW = exp( -Lum * 5.0f );
 			float UpBounce = saturate( -N.y * 0.5f + 0.5f );
-			float3 BounceEnv = lerp( float3( 0.055f, 0.050f, 0.046f ), float3( 0.095f, 0.075f, 0.058f ), UpBounce );
-			float3 SafeAlbedo = max( max( DiffuseRGB, vec3( 0.0f ) ), float3( 0.034f, 0.032f, 0.030f ) * saturate( 1.0f - Metalness ) );
+			float3 BounceEnv = lerp( float3( 0.048f, 0.044f, 0.040f ), float3( 0.088f, 0.070f, 0.054f ), UpBounce );
+			float Dielectric = saturate( 1.0f - Metalness * 2.5f );
+			float3 SafeAlbedo = max( max( DiffuseRGB, vec3( 0.0f ) ), float3( 0.022f, 0.021f, 0.020f ) * Dielectric );
 			float NdotV = saturate( dot( N, V ) );
 			float g = 1.0f - NdotV;
 			float Grazing = g * g * ( 0.35f + 0.65f * g );
-			float Dielectric = saturate( 1.0f - Metalness * 2.5f );
-			float3 SheenAlbedo = lerp( SafeAlbedo, float3( 0.20f, 0.18f, 0.16f ), 0.36f * saturate( Roughness ) );
-			float3 MicroSheen = ( max( DiffIBL, vec3( 0.0f ) ) * 0.45f + BounceEnv * 0.18f ) * SheenAlbedo * ( Grazing * Dielectric );
-			Color = CleanCol * ( 1.0f + 0.32f * s * DarkW )
-				+ max( DiffIBL, vec3( 0.0f ) ) * ( 0.90f * s )
-				+ BounceEnv * SafeAlbedo * ( 0.85f * s * DarkW )
+			float3 SheenAlbedo = lerp( SafeAlbedo, float3( 0.18f, 0.16f, 0.14f ), 0.30f * saturate( Roughness ) );
+			float3 MicroSheen = ( max( DiffIBL, vec3( 0.0f ) ) * 0.35f + BounceEnv * 0.16f ) * SheenAlbedo * ( Grazing * Dielectric );
+			float3 AlbedoBounce = max( DiffIBL, vec3( 0.0f ) ) * SafeAlbedo * ( 0.55f * Dielectric * DarkW );
+			Color = CleanCol * ( 1.0f + 0.24f * s * DarkW )
+				+ AlbedoBounce * s
+				+ BounceEnv * SafeAlbedo * ( 0.72f * s * DarkW )
 				+ MicroSheen * s;
 		}
 
@@ -411,7 +442,7 @@ PixelShader =
 				return SrgbCol;
 			}
 			float3 baseC = saturate( SrgbCol );
-			float3 lin = pow( max( baseC, vec3( 1e-5f ) ), vec3( 2.2f ) );
+			float3 lin = MaliangCoreSrgbToLin( baseC );
 
 			float ev = clamp( ML_CFG_GRADE_EXPOSURE, -2.0f, 2.0f );
 			if ( abs( ev ) > 0.001f )
@@ -431,8 +462,10 @@ PixelShader =
 			if ( abs( sl ) > 0.001f )
 			{
 				float lum0 = dot( lin, float3( 0.2126f, 0.7152f, 0.0722f ) );
-				float shW = 1.0f / ( 1.0f + lum0 * 9.0f );
-				lin = max( lin + vec3( 0.030f * sl * shW * shW ) + lin * ( 0.45f * sl * shW ), vec3( 0.0f ) );
+				float toeMask = 1.0f - smoothstep( 0.0f, 0.32f, lum0 );
+				float toeExp = clamp( 1.0f - sl * 0.42f, 0.52f, 1.45f );
+				float3 lifted = pow( max( lin, vec3( 1e-6f ) ), vec3( toeExp ) ) * step( vec3( 1e-6f ), lin );
+				lin = lerp( lin, lifted, toeMask * 0.75f );
 			}
 
 			float con = clamp( ML_CFG_GRADE_CONTRAST, 0.5f, 1.8f );
@@ -450,11 +483,13 @@ PixelShader =
 					dot( lin, float3( 0.04237565f, 0.07843360f, 0.87914297f ) )
 				);
 				inset = max( inset, vec3( 1e-5f ) );
-				float3 rolledAgx = ( inset * 1.18f ) / ( vec3( 1.0f ) + inset * 0.28f );
+				float lumI = dot( inset, float3( 0.2126f, 0.7152f, 0.0722f ) );
+				float hiDesat = smoothstep( 0.45f, 1.0f, lumI ) * 0.22f;
+				float3 chromaPreserved = lerp( inset, vec3( lumI ), hiDesat );
 				float3 outset = float3(
-					dot( rolledAgx, float3(  1.19687900f, -0.09802088f, -0.09902974f ) ),
-					dot( rolledAgx, float3( -0.05289685f,  1.15190313f, -0.09896118f ) ),
-					dot( rolledAgx, float3( -0.05297163f, -0.09804345f,  1.15107367f ) )
+					dot( chromaPreserved, float3(  1.19687900f, -0.09802088f, -0.09902974f ) ),
+					dot( chromaPreserved, float3( -0.05289685f,  1.15190313f, -0.09896118f ) ),
+					dot( chromaPreserved, float3( -0.05297163f, -0.09804345f,  1.15107367f ) )
 				);
 				lin = lerp( lin, max( outset, vec3( 0.0f ) ), agx );
 			}
@@ -500,7 +535,7 @@ PixelShader =
 				lin *= lerp( 1.0f, saturate( 1.0f - r2 * 0.72f ), vig );
 			}
 
-			float3 outSrgb = pow( max( saturate( lin ), vec3( 1e-5f ) ), vec3( 0.45454545f ) );
+			float3 outSrgb = MaliangCoreLinToSrgb( lin );
 			return lerp( baseC, outSrgb, str );
 		}
 	]]

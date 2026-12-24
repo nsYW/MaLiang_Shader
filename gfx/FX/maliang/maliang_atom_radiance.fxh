@@ -172,10 +172,13 @@ PixelShader =
 			float jitter = MaliangIGN( PixelPos );
 			float3 rad = vec3( 0.0f );
 			float trans = 1.0f;
-			float3 drift = float3( sin( Time * 0.17f ) * 0.25f, cos( Time * 0.13f ) * 0.25f, Time * 0.09f );
+			float3 drift = float3( sin( MaliangWrapPhase( Time, 0.027f ) ) * 0.25f, cos( MaliangWrapPhase( Time, 0.021f ) ) * 0.25f, frac( Time * 0.045f ) * 2.0f );
+			float tExit = max( -2.0f * dot( LocalP, rd ), 0.45f );
+			float stepActual = min( StepLen, tExit * 0.125f );
 			for ( int i = 0; i < 8; ++i )
 			{
-				float t = ( float( i ) + jitter ) * StepLen;
+				float t = ( float( i ) + jitter ) * stepActual;
+				if ( t > tExit ) { break; }
 				float3 p = ( LocalP + rd * t ) * 0.65f + drift;
 				float3 q = abs( frac( p * 0.5f + vec3( 0.5f ) ) - vec3( 0.5f ) ) * 2.0f;
 				float acc = 0.0f;

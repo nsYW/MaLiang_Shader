@@ -22,6 +22,15 @@ VertexShader =
 		SampleModeU = "Wrap"
 		SampleModeV = "Wrap"
 	}
+	TextureSampler DiffuseMapOverride
+	{
+		Index = 9
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
 }
 
 PixelShader =
@@ -121,7 +130,7 @@ PixelShader =
 	}
 	TextureSampler MaliangNoiseLUT
 	{
-		Index = 26
+		Index = 14
 		MagFilter = "Linear"
 		MinFilter = "Linear"
 		MipFilter = "Linear"
@@ -132,7 +141,7 @@ PixelShader =
 	}
 	TextureSampler MaliangOpticsLUT
 	{
-		Index = 27
+		Index = 15
 		MagFilter = "Linear"
 		MinFilter = "Linear"
 		MipFilter = "Point"
@@ -226,6 +235,18 @@ ConstantBuffer( SceneLightConstants )
 	float  CourtPad3;
 };
 
+ConstantBuffer( SceneShadowConstants )
+{
+	float4x4 CourtShadowMatrices[4];
+	float4   CourtShadowProjType[4];
+	float4   CourtShadowAtlas[24];
+	float4   CourtShadowFade;
+	uint     CourtNumShadows;
+	int      CourtShadowPad2;
+	int      CourtShadowPad3;
+	int      CourtShadowPad4;
+};
+
 Code
 [[
 	float MaliangTime()
@@ -292,6 +313,60 @@ PixelShader =
 			float Opacity = PdxMeshGetOpacity( InstanceIndex );
 			return PdxMeshApplyOpacity( Alpha, NoiseCoord, Opacity );
 		}
+
+		#if defined( MALIANG_COURT_PBR ) && !defined( MALIANG_ENGINE_VIC3 ) && !defined( MALIANG_ENGINE_EU5 )
+			float MaliangSampleCourtAtlasPCF( float2 UV, float Depth, float4 OffScale )
+			{
+				float bias = 0.0008f;
+				float2 stepUV = float2( 0.00065f, 0.00065f );
+				float s0 = PdxTex2DCmpLod0( ShadowTexture, saturate( UV + float2( -stepUV.x, -stepUV.y ) ) * OffScale.zw + OffScale.xy, Depth - bias );
+				float s1 = PdxTex2DCmpLod0( ShadowTexture, saturate( UV + float2(  stepUV.x, -stepUV.y ) ) * OffScale.zw + OffScale.xy, Depth - bias );
+				float s2 = PdxTex2DCmpLod0( ShadowTexture, saturate( UV + float2( -stepUV.x,  stepUV.y ) ) * OffScale.zw + OffScale.xy, Depth - bias );
+				float s3 = PdxTex2DCmpLod0( ShadowTexture, saturate( UV + float2(  stepUV.x,  stepUV.y ) ) * OffScale.zw + OffScale.xy, Depth - bias );
+				return ( s0 + s1 + s2 + s3 ) * 0.25f;
+			}
+
+			float MaliangCalcCourtShadow( float3 WorldSpacePos, float3 LightPos, int ShadowIdx )
+			{
+				if ( ShadowIdx < 0 || ShadowIdx >= 4 || uint( ShadowIdx ) >= CourtNumShadows )
+				{
+					return 1.0f;
+				}
+				float depthFactor = ( CourtShadowFade[ShadowIdx] < 0.0f ) ? max( CourtShadowDepthFactor, 0.01f ) : CourtShadowFade[ShadowIdx];
+				if ( CourtShadowProjType[ShadowIdx].z > 0.5f )
+				{
+					float3 lp = WorldSpacePos - LightPos;
+					float3 ap = abs( lp );
+					int faceIdx = 0;
+					float2 uv = float2( 0.5f, 0.5f );
+					if ( ap.z >= ap.x && ap.z >= ap.y )
+					{
+						faceIdx = ( lp.z < 0.0f ) ? 5 : 4;
+						uv = float2( ( lp.z < 0.0f ) ? -lp.x : lp.x, -lp.y ) * ( 0.5f / max( ap.z, 1e-4f ) ) + 0.5f;
+					}
+					else if ( ap.y >= ap.x )
+					{
+						faceIdx = ( lp.y < 0.0f ) ? 3 : 2;
+						uv = float2( lp.x, ( lp.y < 0.0f ) ? -lp.z : lp.z ) * ( 0.5f / max( ap.y, 1e-4f ) ) + 0.5f;
+					}
+					else
+					{
+						faceIdx = ( lp.x < 0.0f ) ? 1 : 0;
+						uv = float2( ( lp.x < 0.0f ) ? lp.z : -lp.z, -lp.y ) * ( 0.5f / max( ap.x, 1e-4f ) ) + 0.5f;
+					}
+					float maxZ = max( ap.x, max( ap.y, max( ap.z, 1e-4f ) ) );
+					float depth = CourtShadowProjType[ShadowIdx].x + CourtShadowProjType[ShadowIdx].y / maxZ;
+					float sh = MaliangSampleCourtAtlasPCF( uv, depth, CourtShadowAtlas[ShadowIdx * 6 + faceIdx] );
+					float fade = saturate( ( 1.0f - depth ) * depthFactor );
+					return lerp( 1.0f, sh, fade );
+				}
+				float4 sp = mul( CourtShadowMatrices[ShadowIdx], float4( WorldSpacePos, 1.0f ) );
+				sp.xyz /= max( abs( sp.w ), 1e-5f );
+				float sh2 = MaliangSampleCourtAtlasPCF( sp.xy, sp.z, CourtShadowAtlas[ShadowIdx * 6] );
+				float3 ff = saturate( float3( ( 1.0f - abs( 0.5f - sp.xy ) * 2.0f ) * 32.0f, ( 1.0f - sp.z ) * depthFactor ) );
+				return lerp( 1.0f, sh2, min( ff.x, min( ff.y, ff.z ) ) );
+			}
+		#endif
 
 		#if defined( VARIATIONS_ENABLED ) || defined( COA_ENABLED )
 			VS_OUTPUT_PDXMESHPORTRAIT MaliangToPortraitVS( VS_OUTPUT_MALIANG In )

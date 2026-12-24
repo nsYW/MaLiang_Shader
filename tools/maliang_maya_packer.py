@@ -93,6 +93,7 @@ def pack_cloth_uv1_selected(mode_id: int = 2, phase_seed: float = 0.25, embed_an
             uv1_ids.append(fv_idx)
             fv_idx += 1
 
+    fn.clearUVs(uv1_name)
     fn.setUVs(u1_vals, v1_vals, uv1_name)
     fn.assignUVs(poly_counts, uv1_ids, uv1_name)
     fn.updateSurface()
@@ -186,6 +187,7 @@ def generate_plexus_web(max_dist: float = 48.0, max_neighbors: int = 4, node_siz
         ]
 
     n = len(anchors)
+    adj: dict[int, set[int]] = {i: set() for i in range(n)}
     edges, seen = [], set()
     for i in range(n):
         ds = []
@@ -202,6 +204,8 @@ def generate_plexus_web(max_dist: float = 48.0, max_neighbors: int = 4, node_siz
             if pair not in seen:
                 seen.add(pair)
                 edges.append((pair[0], pair[1], d))
+                adj[pair[0]].add(pair[1])
+                adj[pair[1]].add(pair[0])
 
     # Nodes
     nv, nu0, nu1, nn, npc, ncn = [], [], [], [], [], []
@@ -237,7 +241,41 @@ def generate_plexus_web(max_dist: float = 48.0, max_neighbors: int = 4, node_siz
             ecn.extend((bi, bi + 1, bi + 2, bi + 3))
         edges_name = _create_packed_maya_mesh(f"{prefix}_PlexusEdges", ev, epc, ecn, eu0, eu1, en)
 
-    cmds.inViewMessage(amg=f"MaLiang: Generated Plexus ({n} nodes, {len(edges)} edges)", pos="topCenter", fade=True)
+    # Facets
+    facets_name = None
+    fv, fu0, fu1, fn, fpc, fcn = [], [], [], [], [], []
+    seen_tris: set[tuple[int, int, int]] = set()
+    for ia in range(n):
+        for ib in adj[ia]:
+            if ib <= ia:
+                continue
+            for ic in adj[ia].intersection(adj[ib]):
+                if ic <= ib:
+                    continue
+                tri = (ia, ib, ic)
+                if tri in seen_tris:
+                    continue
+                seen_tris.add(tri)
+                pts = (anchors[ia], anchors[ib], anchors[ic])
+                barys = ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0))
+                bi = len(fv)
+                for k in range(3):
+                    p0, p1, p2 = pts[k], pts[(k + 1) % 3], pts[(k + 2) % 3]
+                    v1 = (p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2])
+                    v2 = (p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2])
+                    l1 = math.sqrt(v1[0] * v1[0] + v1[1] * v1[1] + v1[2] * v1[2])
+                    l2 = math.sqrt(v2[0] * v2[0] + v2[1] * v2[1] + v2[2] * v2[2])
+                    d1 = (v1[0] / l1, v1[1] / l1, v1[2] / l1) if l1 > 1e-6 else (1.0, 0.0, 0.0)
+                    fv.append(p0)
+                    fu0.append(barys[k])
+                    fu1.append((l1, l2))
+                    fn.append(d1)
+                fpc.append(3)
+                fcn.extend((bi, bi + 1, bi + 2))
+    if fpc:
+        facets_name = _create_packed_maya_mesh(f"{prefix}_PlexusFacets", fv, fpc, fcn, fu0, fu1, fn)
+
+    cmds.inViewMessage(amg=f"MaLiang: Generated Plexus ({n} nodes, {len(edges)} edges, {len(fpc)} facets)", pos="topCenter", fade=True)
     return nodes_name, edges_name
 
 
