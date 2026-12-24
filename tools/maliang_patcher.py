@@ -255,101 +255,70 @@ SNIPPET_GUI_PORTRAIT_FUNCS = """\t\t\tfloat3 MaliangExtractChromaGlow( float4 Ta
 
 
 def _portrait_key_light_fn(use_struct_light: bool) -> str:
-    lt_expr = "float( Light_Direction_Type[i].Type )" if use_struct_light else "Light_Direction_Type[i].w"
-    dir_expr = "Light_Direction_Type[i].vDirection" if use_struct_light else "Light_Direction_Type[i].xyz"
+    lt0 = "float( Light_Direction_Type[0].Type )" if use_struct_light else "Light_Direction_Type[0].w"
+    d0 = "Light_Direction_Type[0].vDirection" if use_struct_light else "Light_Direction_Type[0].xyz"
+    lt1 = "float( Light_Direction_Type[1].Type )" if use_struct_light else "Light_Direction_Type[1].w"
+    d1 = "Light_Direction_Type[1].vDirection" if use_struct_light else "Light_Direction_Type[1].xyz"
     return f"""\t\tvoid MaliangExtractPortraitKeyLight( float3 WorldSpacePos, SLightingProperties LightingProps, out float3 KeyDir, out float3 KeyCol, out float KeyShadow )
 \t\t{{
-\t\t\tKeyDir = LightingProps._ToLightDir;
-\t\t\tKeyCol = LightingProps._LightIntensity;
-\t\t\tKeyShadow = LightingProps._ShadowTerm;
-\t\t\tfloat BestLum = 0.0f;
-\t\t\tfor ( int i = 0; i < LIGHT_COUNT; ++i )
+\t\t\tfloat3 c0 = Light_Color_Falloff[0].rgb;
+\t\t\tfloat3 c1 = Light_Color_Falloff[1].rgb;
+\t\t\tfloat s0 = c0.r + c0.g + c0.b;
+\t\t\tfloat s1 = c1.r + c1.g + c1.b;
+\t\t\tbool pick1 = ( s1 > s0 );
+\t\t\tfloat3 lcol = pick1 ? c1 : c0;
+\t\t\tfloat lsum = pick1 ? s1 : s0;
+\t\t\tif ( lsum <= 0.005f )
 \t\t\t{{
-\t\t\t\tfloat lt = {lt_expr};
-\t\t\t\tfloat3 lcol = Light_Color_Falloff[i].rgb;
-\t\t\t\tfloat lsum = lcol.r + lcol.g + lcol.b;
-\t\t\t\tif ( lsum <= 0.005f )
-\t\t\t\t{{
-\t\t\t\t\tcontinue;
-\t\t\t\t}}
-\t\t\t\tfloat LightShadow = ( Light_InnerCone_OuterCone_AffectedByShadows[i].z > 0.5f ) ? LightingProps._ShadowTerm : 1.0f;
-\t\t\t\tfloat3 LDir = LightingProps._ToLightDir;
-\t\t\t\tfloat3 LInt = vec3( 0.0f );
-\t\t\t\tif ( lt == LIGHT_TYPE_DIRECTIONAL )
-\t\t\t\t{{
-\t\t\t\t\tLDir = MaliangCoreSafeNorm( -{dir_expr}, LightingProps._ToLightDir );
-\t\t\t\t\tLInt = lcol;
-\t\t\t\t}}
-\t\t\t\telse if ( lt == LIGHT_TYPE_POINTLIGHT || lt == LIGHT_TYPE_SPOTLIGHT )
-\t\t\t\t{{
-\t\t\t\t\tfloat3 PosToLight = Light_Position_Radius[i].xyz - WorldSpacePos;
-\t\t\t\t\tfloat Dist = max( length( PosToLight ), 1e-4f );
-\t\t\t\t\tLDir = PosToLight / Dist;
-\t\t\t\t\tfloat Atten = CalcLightFalloff( Light_Position_Radius[i].w, Dist, Light_Color_Falloff[i].w );
-\t\t\t\t\tif ( lt == LIGHT_TYPE_SPOTLIGHT )
-\t\t\t\t\t{{
-\t\t\t\t\t\tfloat PdotL = dot( -LDir, {dir_expr} );
-\t\t\t\t\t\tfloat OuterC = Light_InnerCone_OuterCone_AffectedByShadows[i].y;
-\t\t\t\t\t\tfloat InnerC = max( Light_InnerCone_OuterCone_AffectedByShadows[i].x, OuterC + 1e-4f );
-\t\t\t\t\t\tAtten *= smoothstep( OuterC, InnerC, PdotL );
-\t\t\t\t\t}}
-\t\t\t\t\tLInt = lcol * Atten;
-\t\t\t\t}}
-\t\t\t\tfloat Lum = LInt.r + LInt.g + LInt.b;
-\t\t\t\tif ( Lum > BestLum )
-\t\t\t\t{{
-\t\t\t\t\tBestLum = Lum;
-\t\t\t\t\tKeyDir = LDir;
-\t\t\t\t\tKeyCol = LInt;
-\t\t\t\t\tKeyShadow = LightShadow;
-\t\t\t\t}}
+\t\t\t\tKeyDir = LightingProps._ToLightDir;
+\t\t\t\tKeyCol = LightingProps._LightIntensity;
+\t\t\t\tKeyShadow = LightingProps._ShadowTerm;
+\t\t\t\treturn;
+\t\t\t}}
+\t\t\tfloat lt = pick1 ? {lt1} : {lt0};
+\t\t\tfloat3 rawD = pick1 ? {d1} : {d0};
+\t\t\tfloat4 posR = pick1 ? Light_Position_Radius[1] : Light_Position_Radius[0];
+\t\t\tfloat shFlag = pick1 ? Light_InnerCone_OuterCone_AffectedByShadows[1].z : Light_InnerCone_OuterCone_AffectedByShadows[0].z;
+\t\t\tKeyShadow = ( shFlag > 0.5f ) ? LightingProps._ShadowTerm : 1.0f;
+\t\t\tif ( lt == LIGHT_TYPE_DIRECTIONAL )
+\t\t\t{{
+\t\t\t\tKeyDir = MaliangCoreSafeNorm( -rawD, LightingProps._ToLightDir );
+\t\t\t\tKeyCol = lcol;
+\t\t\t}}
+\t\t\telse
+\t\t\t{{
+\t\t\t\tfloat3 p2l = posR.xyz - WorldSpacePos;
+\t\t\t\tfloat dist = max( length( p2l ), 1e-4f );
+\t\t\t\tKeyDir = p2l / dist;
+\t\t\t\tfloat att = saturate( 1.0f - dist / max( posR.w, 1.0f ) );
+\t\t\t\tKeyCol = lcol * ( att * att );
 \t\t\t}}
 \t\t}}"""
 
 
-SNIPPET_CK3_COURT_KEY_LIGHT = """\t\tvoid MaliangExtractCourtKeyLight( float3 WorldSpacePos, float ShadowTerm[ SHADOWS_COUNT ], SLightingProperties LightingProps, out float3 KeyDir, out float3 KeyCol, out float KeyShadow )
+SNIPPET_CK3_COURT_KEY_LIGHT = """\t\tvoid MaliangExtractCourtKeyLight( float3 WorldSpacePos, float ShadowTerm0, SLightingProperties LightingProps, out float3 KeyDir, out float3 KeyCol, out float KeyShadow )
 \t\t{
 \t\t\tKeyDir = LightingProps._ToLightDir;
 \t\t\tKeyCol = LightingProps._LightIntensity;
-\t\t\tKeyShadow = 1.0f;
-\t\t\tfloat BestLum = 0.0f;
-\t\t\tint MaxL = min( CurrentLightCount, 6 );
-\t\t\tfor ( int i = 0; i < MaxL; ++i )
+\t\t\tKeyShadow = ShadowTerm0;
+\t\t\tif ( CurrentLightCount <= 0 )
 \t\t\t{
-\t\t\t\tfloat lt = Light_Direction_Type[i].w;
-\t\t\t\tint ShadowToUse = int( Light_InnerCone_OuterCone_ShadowToUse[i].z );
-\t\t\t\tfloat LightShadow = ( ShadowToUse >= 0 && ShadowToUse < SHADOWS_COUNT ) ? ShadowTerm[ ShadowToUse ] : 1.0f;
-\t\t\t\tfloat3 LDir = LightingProps._ToLightDir;
-\t\t\t\tfloat3 LInt = vec3( 0.0f );
-\t\t\t\tif ( lt == LIGHT_TYPE_DIRECTIONAL )
-\t\t\t\t{
-\t\t\t\t\tLDir = MaliangCoreSafeNorm( -Light_Direction_Type[i].xyz, LightingProps._ToLightDir );
-\t\t\t\t\tLInt = Light_Color_Intensity[i].rgb;
-\t\t\t\t}
-\t\t\t\telse if ( lt == LIGHT_TYPE_POINTLIGHT || lt == LIGHT_TYPE_SPOTLIGHT || lt == LIGHT_TYPE_DISC || lt == LIGHT_TYPE_SPHERE )
-\t\t\t\t{
-\t\t\t\t\tfloat3 PosToLight = Light_Position_Radius[i].xyz - WorldSpacePos;
-\t\t\t\t\tfloat Dist = max( length( PosToLight ), 1e-4f );
-\t\t\t\t\tLDir = PosToLight / Dist;
-\t\t\t\t\tfloat Atten = CalculatePointLightAttenuation( PosToLight, max( Light_Position_Radius[i].w, 0.1f ) );
-\t\t\t\t\tif ( lt == LIGHT_TYPE_SPOTLIGHT )
-\t\t\t\t\t{
-\t\t\t\t\t\tfloat3 SpotDir = MaliangCoreSafeNorm( Light_Direction_Type[i].xyz, float3( 0.0f, -1.0f, 0.0f ) );
-\t\t\t\t\t\tfloat InnerAngle = RemapClamped( Light_InnerCone_OuterCone_ShadowToUse[i].x, 0.0f, 1.0f, 0.0f, PI / 2.0f );
-\t\t\t\t\t\tfloat OuterAngle = RemapClamped( Light_InnerCone_OuterCone_ShadowToUse[i].y, 0.0f, 1.0f, 0.0f, PI / 2.0f );
-\t\t\t\t\t\tAtten *= GetAngleAttenuation( LDir, -SpotDir, InnerAngle, OuterAngle );
-\t\t\t\t\t}
-\t\t\t\t\tfloat Scale = ( lt == LIGHT_TYPE_DISC || lt == LIGHT_TYPE_SPHERE ) ? 1.0f : 1000.0f;
-\t\t\t\t\tLInt = Light_Color_Intensity[i].xyz * Light_Color_Intensity[i].w * ( Scale * Atten );
-\t\t\t\t}
-\t\t\t\tfloat Lum = LInt.r + LInt.g + LInt.b;
-\t\t\t\tif ( Lum > BestLum )
-\t\t\t\t{
-\t\t\t\t\tBestLum = Lum;
-\t\t\t\t\tKeyDir = LDir;
-\t\t\t\t\tKeyCol = LInt;
-\t\t\t\t\tKeyShadow = LightShadow;
-\t\t\t\t}
+\t\t\t\treturn;
+\t\t\t}
+\t\t\tfloat lt = Light_Direction_Type[0].w;
+\t\t\tif ( lt == LIGHT_TYPE_DIRECTIONAL )
+\t\t\t{
+\t\t\t\tKeyDir = MaliangCoreSafeNorm( -Light_Direction_Type[0].xyz, LightingProps._ToLightDir );
+\t\t\t\tKeyCol = Light_Color_Intensity[0].rgb;
+\t\t\t}
+\t\t\telse
+\t\t\t{
+\t\t\t\tfloat3 p2l = Light_Position_Radius[0].xyz - WorldSpacePos;
+\t\t\t\tfloat dist = max( length( p2l ), 1e-4f );
+\t\t\t\tKeyDir = p2l / dist;
+\t\t\t\tfloat att = CalculatePointLightAttenuation( p2l, max( Light_Position_Radius[0].w, 0.1f ) );
+\t\t\t\tfloat sc = ( lt == LIGHT_TYPE_DISC || lt == LIGHT_TYPE_SPHERE ) ? 1.0f : 1000.0f;
+\t\t\t\tKeyCol = Light_Color_Intensity[0].xyz * Light_Color_Intensity[0].w * ( sc * att );
 \t\t\t}
 \t\t}"""
 
@@ -837,7 +806,7 @@ def patch_ck3_court(txt: str) -> str:
             "\t\t\t\tfloat3 Color = DiffuseIBL + SpecularIBL + DiffuseLight + SpecularLight + DiffuseTranslucency * lerp( 1.0f, 0.38f, MlSkinMix );\n"
             "\t\t\t\tfloat3 MlKeyDir, MlKeyCol;\n"
             "\t\t\t\tfloat MlKeyShadow;\n"
-            "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, Shadows, LightingProps, MlKeyDir, MlKeyCol, MlKeyShadow );\n"
+            "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, Shadows[0], LightingProps, MlKeyDir, MlKeyCol, MlKeyShadow );\n"
             "\t\t\t\tMaliangCoreSkinEnhance( Normal, LightingProps._ToCameraDir, MlKeyDir, MlKeyCol, MlKeyShadow, Diffuse.rgb, MaterialProps._PerceptualRoughness, ScatteringMask, DiffuseIBL, ML_CFG_VANILLA_PORTRAIT * ML_CFG_SKIN_SSS, ML_CFG_VANILLA_PORTRAIT * ML_CFG_SKIN_PORE_SHEEN, Color );\n"
             "\t\t\t#else\n"
             "\t\t\t\tfloat3 Color = DiffuseIBL + SpecularIBL + DiffuseLight + SpecularLight + DiffuseTranslucency;\n"
@@ -873,10 +842,9 @@ def patch_ck3_court(txt: str) -> str:
                 "float3 EyeNormal = TangentSpaceToWorldNormal( Input, NormalSample );\n"
                 "\t\t\t\tfloat3 Color = CommonPixelShaderColor( Diffuse, Properties, EyeNormal, Input, 0.0f );\n"
                 "\t\t\t\tSLightingProperties EyeLP = GetSunLightingProperties( Input.WorldSpacePos, ShadowTexture );\n"
-                + _court_shadow_arr("EyeShadows")
-                + "\t\t\t\tfloat3 EyeKeyDir, EyeKeyCol;\n"
+                "\t\t\t\tfloat3 EyeKeyDir, EyeKeyCol;\n"
                 "\t\t\t\tfloat EyeKeyShadow;\n"
-                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, EyeShadows, EyeLP, EyeKeyDir, EyeKeyCol, EyeKeyShadow );\n"
+                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, 1.0f, EyeLP, EyeKeyDir, EyeKeyCol, EyeKeyShadow );\n"
                 "\t\t\t\tfloat3 EyeReflDir = reflect( -EyeLP._ToCameraDir, EyeNormal );\n"
                 "\t\t\t\tfloat3 EyeEnvRefl = PdxTexCubeLod( EnvironmentMap, mul( CastTo3x3( EyeLP._CubemapYRotation ), EyeReflDir ), 0.5f ).rgb * EyeLP._CubemapIntensity;\n"
                 "\t\t\t\tMaliangCoreEyeEnhance( EyeNormal, EyeLP._ToCameraDir, EyeKeyDir, EyeKeyCol, EyeKeyShadow, Diffuse.rgb, ColorMaskStrength, EyeEnvRefl, ML_CFG_VANILLA_PORTRAIT * ML_CFG_EYE_OPTICS, Color );\n"
@@ -902,10 +870,9 @@ def patch_ck3_court(txt: str) -> str:
                 "\t\t\t\tMaliangCoreSpecAA( AttNormal, NormalSample, AttRough, AttMicroAO );\n"
                 "\t\t\t\tfloat3 Color = CommonPixelShaderColor( Diffuse, Properties, AttNormal, Input, AppliedHover );\n"
                 "\t\t\t\tSLightingProperties AttLP = GetSunLightingProperties( Input.WorldSpacePos, ShadowTexture );\n"
-                + _court_shadow_arr("AttShadows")
-                + "\t\t\t\tfloat3 AttKeyDir, AttKeyCol;\n"
+                "\t\t\t\tfloat3 AttKeyDir, AttKeyCol;\n"
                 "\t\t\t\tfloat AttKeyShadow;\n"
-                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, AttShadows, AttLP, AttKeyDir, AttKeyCol, AttKeyShadow );\n"
+                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, 1.0f, AttLP, AttKeyDir, AttKeyCol, AttKeyShadow );\n"
                 "\t\t\t\tfloat3 AttDiffIBL = PdxTexCubeLod( EnvironmentMap, mul( CastTo3x3( AttLP._CubemapYRotation ), AttNormal ), ( PDX_NumMips - 1.0f - PDX_MipOffset ) ).rgb * AttLP._CubemapIntensity;\n"
                 "\t\t\t\tMaliangCoreClothEnhance( AttNormal, AttLP._ToCameraDir, AttKeyDir, AttKeyCol, AttKeyShadow, Diffuse.rgb, AttRough, saturate( Properties.b ), AttMicroAO, AttDiffIBL, ML_CFG_VANILLA_PORTRAIT * ML_CFG_VANILLA_CLOTH_PBR, Color );\n"
                 "\t\t\t\tColor = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 2.80f, ML_CFG_TONEGUARD_CEIL + 7.20f, ML_CFG_VANILLA_TONEGUARD );"
@@ -930,10 +897,9 @@ def patch_ck3_court(txt: str) -> str:
                 "float3 HairNormal = TangentSpaceToWorldNormal( Input, NormalSample );\n"
                 "\t\t\t\tfloat3 Color = CommonPixelShaderColor( Diffuse, Properties, HairNormal, Input, HoverMult );\n"
                 "\t\t\t\tSLightingProperties HairLP = GetSunLightingProperties( Input.WorldSpacePos, ShadowTexture );\n"
-                + _court_shadow_arr("HairShadows")
-                + "\t\t\t\tfloat3 HairKeyDir, HairKeyCol;\n"
+                "\t\t\t\tfloat3 HairKeyDir, HairKeyCol;\n"
                 "\t\t\t\tfloat HairKeyShadow;\n"
-                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, HairShadows, HairLP, HairKeyDir, HairKeyCol, HairKeyShadow );\n"
+                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, 1.0f, HairLP, HairKeyDir, HairKeyCol, HairKeyShadow );\n"
                 "\t\t\t\tfloat3 HairDiffIBL = PdxTexCubeLod( EnvironmentMap, mul( CastTo3x3( HairLP._CubemapYRotation ), HairNormal ), ( PDX_NumMips - 1.0f - PDX_MipOffset ) ).rgb * HairLP._CubemapIntensity;\n"
                 "\t\t\t\tfloat StrandMask = smoothstep( 0.01f, 0.25f, ColorMaskStrength );\n"
                 "\t\t\t\tMaliangCoreHairEnhance( HairNormal, Input.Bitangent, HairLP._ToCameraDir, HairKeyDir, HairKeyCol, HairKeyShadow, Diffuse.rgb, saturate( Properties.a ), StrandMask, HairDiffIBL, UV0, ML_CFG_VANILLA_PORTRAIT * ML_CFG_VANILLA_HAIR_FIX * ML_CFG_HAIR_SHEEN, Color );\n"
@@ -960,10 +926,9 @@ def patch_ck3_court(txt: str) -> str:
                 "float3 HairNormal = TangentSpaceToWorldNormal( Input, NormalSample );\n"
                 "\t\t\t\tfloat3 Color = CommonPixelShaderColor( Diffuse, Properties, HairNormal, Input, HoverMult );\n"
                 "\t\t\t\tSLightingProperties HairLP = GetSunLightingProperties( Input.WorldSpacePos, ShadowTexture );\n"
-                + _court_shadow_arr("HairShadows")
-                + "\t\t\t\tfloat3 HairKeyDir, HairKeyCol;\n"
+                "\t\t\t\tfloat3 HairKeyDir, HairKeyCol;\n"
                 "\t\t\t\tfloat HairKeyShadow;\n"
-                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, HairShadows, HairLP, HairKeyDir, HairKeyCol, HairKeyShadow );\n"
+                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, 1.0f, HairLP, HairKeyDir, HairKeyCol, HairKeyShadow );\n"
                 "\t\t\t\tfloat3 HairDiffIBL = PdxTexCubeLod( EnvironmentMap, mul( CastTo3x3( HairLP._CubemapYRotation ), HairNormal ), ( PDX_NumMips - 1.0f - PDX_MipOffset ) ).rgb * HairLP._CubemapIntensity;\n"
                 "\t\t\t\tMaliangCoreHairEnhance( HairNormal, Input.Bitangent, HairLP._ToCameraDir, HairKeyDir, HairKeyCol, HairKeyShadow, Diffuse.rgb, saturate( Properties.a ), 1.0f, HairDiffIBL, UV0, ML_CFG_VANILLA_PORTRAIT * ML_CFG_VANILLA_HAIR_FIX * ML_CFG_HAIR_SHEEN * 0.85f, Color );\n"
                 "\t\t\t\tColor = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 2.80f, ML_CFG_TONEGUARD_CEIL + 7.20f, ML_CFG_VANILLA_TONEGUARD );"
@@ -981,7 +946,7 @@ def patch_ck3_court(txt: str) -> str:
                 r"\1" + "\n"
                 "\t\t\t\tfloat3 AhKeyDir, AhKeyCol;\n"
                 "\t\t\t\tfloat AhKeyShadow;\n"
-                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, Shadows, LightingProps, AhKeyDir, AhKeyCol, AhKeyShadow );\n"
+                "\t\t\t\tMaliangExtractCourtKeyLight( Input.WorldSpacePos, Shadows[0], LightingProps, AhKeyDir, AhKeyCol, AhKeyShadow );\n"
                 "\t\t\t\tfloat3 AhDiffIBL = PdxTexCubeLod( EnvironmentMap, mul( CastTo3x3( LightingProps._CubemapYRotation ), Normal ), ( PDX_NumMips - 1.0f - PDX_MipOffset ) ).rgb * LightingProps._CubemapIntensity;\n"
                 "\t\t\t\tMaliangCoreHairEnhance( Normal, T, LightingProps._ToCameraDir, AhKeyDir, AhKeyCol, AhKeyShadow, HairBaseDiffuse, saturate( Properties.a ), smoothstep( 0.01f, 0.25f, ColorMaskStrength ), AhDiffIBL, DIFFUSE_UV_SET, ML_CFG_VANILLA_PORTRAIT * ML_CFG_VANILLA_HAIR_FIX * ML_CFG_HAIR_SHEEN * 0.25f, Color );\n"
                 "\t\t\t\tMaliangCoreCourtRelight( Normal, LightingProps._ToCameraDir, HairBaseDiffuse, saturate( Properties.a ), 0.0f, AhDiffIBL * HairBaseDiffuse, ML_CFG_COURT_AMBIENT_LIFT * 0.75f, Color );\n"

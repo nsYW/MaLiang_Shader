@@ -228,20 +228,6 @@ PixelShader =
 			return Rho * ssW + ( ( Rho * Rho ) / max( vec3( 1e-4f ), vec3( 1.0f ) - Rho * ( 1.0f - AvgEF ) ) ) * msW;
 		}
 
-		float MaliangGlintLevel( float2 UV, float Level, float2 SlopeH, float SlopeVar )
-		{
-			float Dens = exp2( clamp( 7.0f - Level, 1.0f, 7.0f ) );
-			float2 p = UV * Dens;
-			float2 cell = floor( p );
-			float3 h = MaliangHash3( float3( cell, Level ), Level * 0.125f, 0.37f );
-			float2 microSlope = ( h.xy - 0.5f ) * 0.90f;
-			float2 ds = SlopeH - microSlope;
-			float sparkle = exp( -dot( ds, ds ) / max( SlopeVar, 0.0045f ) );
-			float binomGate = smoothstep( 0.42f, 0.88f, h.z );
-			float densityNorm = 1.0f / ( 1.0f + exp2( Level * 0.65f ) * 0.28f );
-			return sparkle * binomGate * densityNorm;
-		}
-
 		float MaliangEvalStochasticGlint(
 			float2 UV0,
 			float  UvFoot,
@@ -253,14 +239,12 @@ PixelShader =
 			float  Roughness )
 		{
 			float NoH = saturate( dot( N, H ) );
-			float lvlCont = clamp( log2( max( UvFoot * 96.0f, 1e-4f ) ), 0.0f, 6.0f );
-			float lvl0 = floor( lvlCont );
-			float lvlF = lvlCont - lvl0;
-			float2 slopeH = float2( dot( H, T ), dot( H, B ) ) / max( NoH, 0.22f );
-			float slopeVar = lerp( 0.006f, 0.042f, saturate( Roughness * Roughness ) );
-			float g0 = MaliangGlintLevel( UV0, lvl0, slopeH, slopeVar );
-			float g1 = MaliangGlintLevel( UV0, lvl0 + 1.0f, slopeH, slopeVar * 1.45f );
-			return lerp( g0, g1, lvlF ) * NoL * smoothstep( 0.15f, 0.55f, NoH );
+			float gLod = clamp( log2( max( UvFoot * 4200.0f, 1.0f ) ), 0.0f, 6.0f );
+			float2 gTilt = float2( dot( H, T ), dot( H, B ) ) * lerp( 0.42f, 0.22f, saturate( Roughness ) );
+			float4 gN0 = PdxTex2DLod( MaliangNoiseLUT, UV0 * 28.0f + gTilt, gLod );
+			float4 gN1 = PdxTex2DLod( MaliangNoiseLUT, UV0 * 53.0f - gTilt * 1.35f, max( gLod - 0.5f, 0.0f ) );
+			float spark = smoothstep( 0.66f, 0.96f, gN0.r * gN1.g * 1.48f );
+			return spark * NoL * smoothstep( 0.16f, 0.58f, NoH );
 		}
 
 		float3 MaliangEvalClearcoat(
@@ -670,106 +654,64 @@ PixelShader =
 				}
 			#else
 				float SunSum = SunInt.r + SunInt.g + SunInt.b;
-				for ( int li = 0; li < 5; ++li )
+				for ( int li = 0; li < 3; ++li )
 				{
-					float3 LDir = vec3( 0.0f );
-					float3 LInt = vec3( 0.0f );
-					float  LShad = 1.0f;
-					bool   Active = false;
-
-					if ( li < 3 )
+					float lt = MaliangGetPortraitLightType( li );
+					float3 lcol = Light_Color_Falloff[li].rgb;
+					float colSum = lcol.r + lcol.g + lcol.b;
+					if ( colSum > 0.005f && colSum < 65000.0f )
 					{
-						float lt = MaliangGetPortraitLightType( li );
-						float3 lcol = Light_Color_Falloff[li].rgb;
-						float colSum = lcol.r + lcol.g + lcol.b;
-						if ( colSum > 0.005f && colSum < 65000.0f )
+						float LShad = ( Light_InnerCone_OuterCone_AffectedByShadows[li].z > 0.5f ) ? SunShadow : 1.0f;
+						float3 RawDir = MaliangGetPortraitLightDir( li );
+						float dlen2 = dot( RawDir, RawDir );
+						bool isDir = ( abs( lt - 1.0f ) < 0.01f ) && ( abs( dlen2 - 1.0f ) < 0.12f );
+						bool isPos = ( abs( lt - 2.0f ) < 0.01f || abs( lt - 3.0f ) < 0.01f ) && ( Light_Position_Radius[li].w > 2.0f );
+						if ( isDir || isPos )
 						{
-							LShad = ( Light_InnerCone_OuterCone_AffectedByShadows[li].z > 0.5f ) ? SunShadow : 1.0f;
-							if ( abs( lt - 1.0f ) < 0.01f )
+							Valid = true;
+							float3 PosToL = Light_Position_Radius[li].xyz - S.WorldPos;
+							float DistSq = max( dot( PosToL, PosToL ), 1e-6f );
+							float InvDist = rsqrt( DistSq );
+							float Dist = DistSq * InvDist;
+							float3 PosDir = PosToL * InvDist;
+							float Atten = CalcLightFalloff( Light_Position_Radius[li].w, Dist, Light_Color_Falloff[li].w );
+							float OuterC = Light_InnerCone_OuterCone_AffectedByShadows[li].y;
+							float InnerC = max( Light_InnerCone_OuterCone_AffectedByShadows[li].x, OuterC + 1e-4f );
+							float SpotAtt = ( abs( lt - 2.0f ) < 0.01f ) ? smoothstep( OuterC, InnerC, dot( -PosDir, RawDir ) ) : 1.0f;
+							float3 LDir = isDir ? ( -RawDir * rsqrt( max( dlen2, 1e-6f ) ) ) : PosDir;
+							float3 LInt = isDir ? lcol : ( lcol * ( Atten * SpotAtt ) );
+							if ( ( LInt.r + LInt.g + LInt.b ) > 0.001f )
 							{
-								float3 RawDir = MaliangGetPortraitLightDir( li );
-								float dlen2 = dot( RawDir, RawDir );
-								if ( abs( dlen2 - 1.0f ) < 0.12f )
+								MaliangAccumOneLight( S, LDir, LDir, 1.0f, LInt, LShad, DirectMsScale, EonEFo, SssThickness, SssCol, SssStrength, ColorAcc );
+								float attenLum = dot( LInt, float3( 0.2126f, 0.7152f, 0.0722f ) );
+								if ( attenLum > BestLum )
 								{
-									Valid = true;
-									Active = true;
-									LDir = -RawDir * rsqrt( max( dlen2, 1e-6f ) );
-									LInt = lcol;
+									BestLum = attenLum;
+									KeyDir = LDir;
+									KeyCol = LInt;
+									KeyShadow = LShad;
 								}
 							}
-							else if ( ( abs( lt - 2.0f ) < 0.01f || abs( lt - 3.0f ) < 0.01f ) && Light_Position_Radius[li].w > 2.0f )
-							{
-								Valid = true;
-								float3 PosToLight = Light_Position_Radius[li].xyz - S.WorldPos;
-								float DistSq = max( dot( PosToLight, PosToLight ), 1e-6f );
-								float InvDist = rsqrt( DistSq );
-								float Dist = DistSq * InvDist;
-								LDir = PosToLight * InvDist;
-								float Atten = CalcLightFalloff( Light_Position_Radius[li].w, Dist, Light_Color_Falloff[li].w );
-								if ( abs( lt - 2.0f ) < 0.01f )
-								{
-									float PdotL = dot( -LDir, MaliangGetPortraitLightDir( li ) );
-									float OuterC = Light_InnerCone_OuterCone_AffectedByShadows[li].y;
-									float InnerC = max( Light_InnerCone_OuterCone_AffectedByShadows[li].x, OuterC + 1e-4f );
-									Atten *= smoothstep( OuterC, InnerC, PdotL );
-								}
-								if ( Atten > 0.0f )
-								{
-									Active = true;
-									LInt = lcol * Atten;
-								}
-							}
-						}
-					}
-					else if ( !Valid )
-					{
-						if ( SunSum > 0.05f )
-						{
-							if ( li == 3 )
-							{
-								LDir = SunDir;
-								LInt = SunInt;
-								LShad = SunShadow;
-								Active = true;
-							}
-							else
-							{
-								break;
-							}
-						}
-						else
-						{
-							float LiftScale = 0.65f + 0.55f * clamp( ML_CFG_COURT_AMBIENT_LIFT, 0.0f, 2.5f );
-							float isKeyV = ( li == 3 ) ? 1.0f : 0.0f;
-							LDir = ( li == 3 ) ? normalize( float3( -0.45f, 0.72f, 0.52f ) ) : MaliangSafeNormalize( S.V * 0.72f + float3( 0.22f, 0.65f, 0.0f ), float3( 0.0f, 1.0f, 0.0f ) );
-							LInt = ( max( RawDiffRad, vec3( 0.0f ) ) * lerp( 0.92f, 1.45f, isKeyV ) + float3( 0.20f, 0.17f, 0.14f ) * lerp( 1.0f, 1.38f, isKeyV ) ) * LiftScale;
-							LShad = 1.0f;
-							Active = true;
-						}
-					}
-					else
-					{
-						break;
-					}
-
-					if ( Active )
-					{
-						MaliangAccumOneLight( S, LDir, LDir, 1.0f, LInt, LShad, DirectMsScale, EonEFo, SssThickness, SssCol, SssStrength, ColorAcc );
-						float attenLum = dot( LInt, float3( 0.2126f, 0.7152f, 0.0722f ) );
-						if ( attenLum > BestLum )
-						{
-							BestLum = attenLum;
-							KeyDir = LDir;
-							KeyCol = LInt;
-							KeyShadow = LShad;
 						}
 					}
 				}
-				if ( !Valid && SunSum <= 0.05f )
+				if ( !Valid )
 				{
-					float3 BaseDiff = S.BaseColor * ( 1.0f - S.Metalness );
-					float3 FloorDiff = MaliangCoreCourtAlbedoFloor( BaseDiff, S.Metalness, ML_CFG_COURT_AMBIENT_LIFT );
-					ColorAcc += max( FloorDiff - BaseDiff, vec3( 0.0f ) ) * ( max( RawDiffRad, vec3( 0.0f ) ) + float3( 0.22f, 0.19f, 0.16f ) ) * ( 0.48f * ( 0.65f + 0.55f * clamp( ML_CFG_COURT_AMBIENT_LIFT, 0.0f, 2.5f ) ) );
+					float LiftScale = 0.65f + 0.55f * clamp( ML_CFG_COURT_AMBIENT_LIFT, 0.0f, 2.5f );
+					bool useSun = ( SunSum > 0.05f );
+					float3 fDir = useSun ? SunDir : normalize( float3( -0.45f, 0.72f, 0.52f ) );
+					float3 fInt = useSun ? SunInt : ( ( max( RawDiffRad, vec3( 0.0f ) ) * 1.45f + float3( 0.276f, 0.235f, 0.193f ) ) * LiftScale );
+					float fShad = useSun ? SunShadow : 1.0f;
+					MaliangAccumOneLight( S, fDir, fDir, 1.0f, fInt, fShad, DirectMsScale, EonEFo, SssThickness, SssCol, SssStrength, ColorAcc );
+					KeyDir = fDir;
+					KeyCol = fInt;
+					KeyShadow = fShad;
+					if ( !useSun )
+					{
+						float3 BaseDiff = S.BaseColor * ( 1.0f - S.Metalness );
+						float3 FloorDiff = MaliangCoreCourtAlbedoFloor( BaseDiff, S.Metalness, ML_CFG_COURT_AMBIENT_LIFT );
+						ColorAcc += max( FloorDiff - BaseDiff, vec3( 0.0f ) ) * ( max( RawDiffRad, vec3( 0.0f ) ) + float3( 0.22f, 0.19f, 0.16f ) ) * ( 0.48f * LiftScale );
+					}
 				}
 			#endif
 			return Valid;

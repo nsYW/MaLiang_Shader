@@ -737,6 +737,12 @@ def cmd_install(args: argparse.Namespace) -> int:
         return 0
 
     dst_ml.mkdir(parents=True, exist_ok=True)
+    mod_shader_names = ("maliang_pbr.shader", "maliang_vfx_volumetric.shader", "maliang_vfx_particles.shader", "maliang_vfx_procedural.shader")
+    planned_names = {d.name for _, d in plan if d.parent == dst_fx}
+    stale_candidates = mod_shader_names if mod_arg == "all" else ("maliang.shader", *mod_shader_names)
+    for stale_nm in stale_candidates:
+        if stale_nm not in planned_names and (dst_fx / stale_nm).exists():
+            (dst_fx / stale_nm).unlink()
     for s, d in plan:
         d.parent.mkdir(parents=True, exist_ok=True)
         if engine == "eu5" and s.name == "maliang_states.fxh":
@@ -1439,12 +1445,17 @@ def cmd_check_mod(args: argparse.Namespace) -> int:
     issues: list[str] = []
     warnings: list[str] = []
 
-    track_a_core = [fx_root / "maliang.shader", fx_root / "maliang_noise_lut.dds", fx_root / "maliang_optics_lut.dds"]
-    present_a = sum(1 for p in track_a_core if p.exists())
-    if present_a == 0:
+    mod_shaders = [fx_root / nm for nm in ("maliang_pbr.shader", "maliang_vfx_volumetric.shader", "maliang_vfx_particles.shader", "maliang_vfx_procedural.shader")]
+    has_mono = (fx_root / "maliang.shader").exists()
+    has_mods = any(p.exists() for p in mod_shaders)
+    if has_mono and has_mods:
+        issues.append(f"[MOD_COLLISION] {fx_root} contains both monolithic maliang.shader and modular maliang_*.shader — remove one to avoid duplicate Effects.")
+    lut_present = sum(1 for p in (fx_root / "maliang_noise_lut.dds", fx_root / "maliang_optics_lut.dds") if p.exists())
+    has_any_shader = has_mono or has_mods
+    if not has_any_shader and lut_present == 0:
         warnings.append(f"Track A core not bundled inside {mod_dir.name} (OK if loaded as separate MaLiang dependency mod).")
-    elif present_a < len(track_a_core):
-        issues.append(f"Incomplete Track A core in {fx_root}: found {present_a}/{len(track_a_core)} core files.")
+    elif not (has_any_shader and lut_present == 2):
+        issues.append(f"Incomplete Track A core in {fx_root}: shader={'yes' if has_any_shader else 'no'}, LUTs={lut_present}/2.")
 
     model_roots = (
         [mod_dir / "in_game" / "gfx" / "models", mod_dir / "main_menu" / "gfx" / "models", mod_dir / "loading_screen" / "gfx" / "models", mod_dir / "gfx" / "models"]

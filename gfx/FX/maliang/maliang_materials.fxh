@@ -108,32 +108,33 @@ PixelShader =
 		{
 			float3 H = MaliangSafeNormalize( S.V + KeyDir, S.N );
 			float NoL = saturate( dot( S.N, KeyDir ) );
+			float NoH = saturate( dot( S.N, H ) );
 
 			if ( ClothMask > 0.005f )
 			{
 				float FineSilk = 1.0f - smoothstep( 0.66f, 0.94f, S.Roughness );
 				float WeaveLod = clamp( log2( max( UvFoot * 9000.0f, 1.0f ) ), 0.0f, 7.0f );
 				float4 WeaveN = PdxTex2DLod( MaliangNoiseLUT, UV0 * float2( 42.0f, 28.0f ), WeaveLod );
-				float2 WeaveShift = ( WeaveN.ba - 0.5f ) * 0.26f;
 				float WeaveThread = 0.86f + 0.28f * ( WeaveN.r * 0.60f + WeaveN.g * 0.40f );
 
-				float SheenRough = lerp( 0.54f, 0.34f, FineSilk );
-				float DirAlb;
-				float SheenLTC = MaliangAtomSheenLTC( S.N, S.V, KeyDir, SheenRough, DirAlb );
+				float invR = rcp( lerp( 0.54f, 0.34f, FineSilk ) );
+				float sin2H = max( 1.0f - NoH * NoH, 1e-4f );
+				float dCharlie = ( 2.0f + invR ) * MaliangSafePow( sin2H, invR * 0.5f ) * 0.15915494f;
+				float DirAlb = S.BrdfLut.b;
 				float SheenWeight = ( 0.28f + 0.22f * FineSilk ) * ClothMask * ML_CFG_SILK_SHEEN;
 
 				Color *= ( 1.0f - saturate( SheenWeight * DirAlb ) );
 
 				float3 SurfB0 = MaliangSurfaceB( S );
-				float3 T1 = MaliangSafeNormalize( S.T + S.N * ( 0.16f + WeaveShift.x ) + SurfB0 * WeaveShift.y, S.T );
-				float3 T2 = MaliangSafeNormalize( SurfB0 - S.N * ( 0.12f - WeaveShift.y ), SurfB0 );
-				float WarpLobe = MaliangAtomSGGXMicroflake( T1, S.V, KeyDir, lerp( 0.38f, 0.24f, FineSilk ), 1.0f );
-				float WeftLobe = MaliangAtomSGGXMicroflake( T2, S.V, KeyDir, lerp( 0.46f, 0.30f, FineSilk ), 1.0f );
+				float TdH = dot( S.T, H ) + ( WeaveN.b - 0.5f ) * 0.18f;
+				float BdH = dot( SurfB0, H ) + ( WeaveN.a - 0.5f ) * 0.18f;
+				float WarpLobe = exp( -TdH * TdH * lerp( 6.0f, 14.0f, FineSilk ) ) * saturate( 1.0f - abs( BdH ) * 0.60f );
+				float WeftLobe = exp( -BdH * BdH * lerp( 4.5f, 10.0f, FineSilk ) ) * saturate( 1.0f - abs( TdH ) * 0.60f );
 
 				float3 SilkLUT = MaliangSampleSilkTint( S.NdotV );
 				float3 WarpCol = lerp( DiffuseRGB, DiffuseRGB * SilkLUT * 1.14f + vec3( 0.024f ), 0.30f );
 				float3 WeftCol = lerp( DiffuseRGB, DiffuseRGB * float3( 1.05f, 0.99f, 0.93f ) + vec3( 0.018f ), 0.26f );
-				float3 DirectSheen = WarpCol * KeyCol * ( SheenLTC * ( 0.32f + 0.22f * FineSilk ) * ShadowTerm );
+				float3 DirectSheen = WarpCol * KeyCol * ( dCharlie * NoL * ( 0.26f + 0.20f * FineSilk ) * ShadowTerm );
 				float3 DirectAniso = ( WarpCol * WarpLobe * 0.66f + WeftCol * WeftLobe * 0.34f ) * WeaveThread * KeyCol * ( NoL * 0.22f * FineSilk * ShadowTerm );
 				float3 IblSheen = RawDiffRad * WarpCol * ( DirAlb * ( 0.26f + 0.18f * FineSilk ) * WeaveThread * S.MicroAO );
 
@@ -146,7 +147,7 @@ PixelShader =
 			{
 				float Glint = MaliangEvalStochasticGlint( UV0, UvFoot, S.N, S.T, MaliangSurfaceB( S ), H, NoL, S.Roughness );
 				float3 GoldCol = lerp( float3( 1.00f, 0.84f, 0.42f ), DiffuseRGB * 1.35f, 0.45f );
-				Color += GoldCol * KeyCol * ( Glint * GoldMask * 0.58f * ML_CFG_SILK_GLINT * ShadowTerm * S.MicroAO );
+				Color += GoldCol * KeyCol * ( Glint * GoldMask * 0.82f * ML_CFG_SILK_GLINT * ShadowTerm * S.MicroAO );
 			}
 		}
 
