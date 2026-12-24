@@ -1,5 +1,6 @@
 Includes = {
-	"maliang/maliang_user_config.fxh"
+	"maliang/maliang_cfg_pbr.fxh"
+	"maliang/maliang_cfg_vfx.fxh"
 	"maliang/maliang_vanilla_core.fxh"
 	"maliang/maliang_platform.fxh"
 	"maliang/maliang_states.fxh"

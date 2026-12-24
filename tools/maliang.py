@@ -195,20 +195,102 @@ def extract_brace_block(txt: str, start: int) -> tuple[str, int]:
 
 
 def parse_knobs(cfg_path: Path) -> list[dict]:
-    txt = cfg_path.read_text(encoding="utf-8")
-    knobs = []
-    for m in re.finditer(r"^\s*#define\s+(ML_CFG_\w+)\s+([^\s]+)\s*$", txt, re.M):
-        name, val = m.group(1), m.group(2)
-        knobs.append({"name": name, "short": name[7:], "ov": None, "kind": "macro", "type": "int", "default": val})
-    pat = re.compile(
-        r"#ifdef\s+(ML_OV_\w+)\s+static\s+const\s+(float|int)\s+(ML_CFG_\w+)\s*=\s*\1;\s+"
-        r"#else\s+static\s+const\s+\2\s+\3\s*=\s*([^;]+);\s+#endif",
-        re.S,
-    )
-    for m in pat.finditer(txt):
-        ov, typ, name, val = m.group(1), m.group(2), m.group(3), m.group(4).strip()
-        knobs.append({"name": name, "short": name[7:], "ov": ov, "kind": "const", "type": typ, "default": val})
+    knobs: list[dict] = []
+    seen_files: set[Path] = set()
+    seen_names: set[str] = set()
+
+    def scan_file(p: Path) -> None:
+        rp = p.resolve()
+        if rp in seen_files or not p.exists():
+            return
+        seen_files.add(rp)
+        txt = p.read_text(encoding="utf-8")
+        inc_m = re.search(r"Includes\s*=\s*\{([^}]*)\}", txt, re.S)
+        if inc_m:
+            fx_root = p.parent.parent if p.parent.name == "maliang" else p.parent
+            for inc in re.findall(r'"([^"]+)"', inc_m.group(1)):
+                scan_file(fx_root / inc)
+        for m in re.finditer(r"^\s*#define\s+(ML_CFG_\w+)\s+([^\s]+)\s*$", txt, re.M):
+            name, val = m.group(1), m.group(2)
+            if name.endswith("_INCLUDED") or name in seen_names:
+                continue
+            seen_names.add(name)
+            knobs.append({"name": name, "short": name[7:], "ov": None, "kind": "macro", "type": "int", "default": val, "file": p})
+        pat = re.compile(
+            r"#ifdef\s+(ML_OV_\w+)\s+static\s+const\s+(float3|float|int)\s+(ML_CFG_\w+)\s*=\s*\1;\s+"
+            r"#else\s+static\s+const\s+\2\s+\3\s*=\s*([^;]+);\s+#endif",
+            re.S,
+        )
+        for m in pat.finditer(txt):
+            ov, typ, name, val = m.group(1), m.group(2), m.group(3), m.group(4).strip()
+            if name in seen_names:
+                continue
+            seen_names.add(name)
+            knobs.append({"name": name, "short": name[7:], "ov": ov, "kind": "const", "type": typ, "default": val, "file": p})
+
+    scan_file(cfg_path)
     return knobs
+
+
+def minimal_includes_for_effects(fx_dir: Path, effs: list[dict]) -> list[str]:
+    vs_ps = set()
+    for e in effs:
+        if e.get("VertexShader"):
+            vs_ps.add(e["VertexShader"])
+        if e.get("PixelShader"):
+            vs_ps.add(e["PixelShader"])
+    needs_form = any(x in vs_ps for x in ("VS_maliang_form", "VS_maliang_blackhole_stream", "VS_maliang_getcolor", "PS_maliang_form", "PS_maliang_blackhole_core", "PS_maliang_blackhole_stream", "PS_maliang_getcolor"))
+    needs_plexus = any(x in vs_ps for x in ("VS_maliang_plexus_nodes", "VS_maliang_plexus_edges", "VS_maliang_plexus_facets", "VS_maliang_aux_burst", "VS_maliang_trail", "PS_maliang_plexus_nodes", "PS_maliang_plexus_edges", "PS_maliang_plexus_facets", "PS_maliang_aux_burst", "PS_maliang_trail"))
+    needs_particles = any(x in vs_ps for x in ("VS_maliang_billboard", "VS_maliang_orbit_quad", "VS_maliang_vortex", "PS_maliang_vol_puff", "PS_maliang_sprite", "PS_maliang_comet", "PS_maliang_vortex"))
+    needs_vfx_spec = any(x in vs_ps for x in (
+        "VS_maliang_lightning", "VS_maliang_vortex_shell", "VS_maliang_flame_tongue", "VS_maliang_vol_proxy",
+        "PS_maliang_vfx_3d", "PS_maliang_uv_fx", "PS_maliang_veil_cloud", "PS_maliang_lightning", "PS_maliang_eye_vfx",
+        "PS_maliang_turb_vortex", "PS_maliang_vortex_ribbon", "PS_maliang_constellation", "PS_maliang_godrays",
+        "PS_maliang_ritual_ripple", "PS_maliang_flame_tongue", "PS_maliang_saber_blade", "PS_maliang_mir_surface",
+        "PS_maliang_shine_rays", "PS_maliang_ray_banner", "PS_maliang_liquid_vessel", "PS_maliang_interior_room",
+        "PS_maliang_gem_fire", "PS_maliang_pocket_universe", "PS_maliang_optical_flare", "PS_maliang_sacred_geometry",
+        "PS_maliang_vol_cloud",
+    ))
+    needs_materials = needs_vfx_spec or any(x in vs_ps for x in ("PS_maliang_pbr", "PS_maliang_shadow_clip", "PS_maliang_court_selection"))
+    needs_lighting = needs_materials or needs_particles
+    needs_dynamics = needs_materials or needs_particles or any(x in vs_ps for x in (
+        "VS_maliang_standard", "VS_maliang_shadow", "VS_maliang_shadow_clip", "VS_maliang_mesh_anim",
+        "VS_maliang_mesh_anim_shadow", "VS_maliang_ribbon", "VS_maliang_tao_knot", "VS_maliang_tao_knot_shadow", "VS_maliang_mir_surface",
+    ))
+    needs_vfx_cfg = needs_form or needs_plexus or needs_particles or needs_vfx_spec
+    needs_physics = needs_vfx_cfg
+    needs_primitives = needs_plexus
+
+    incs = ["maliang/maliang_cfg_pbr.fxh"]
+    if needs_vfx_cfg:
+        incs.append("maliang/maliang_cfg_vfx.fxh")
+    incs.extend([
+        "maliang/maliang_vanilla_core.fxh",
+        "maliang/maliang_platform.fxh",
+        "maliang/maliang_states.fxh",
+        "maliang/maliang_math.fxh",
+        "maliang/maliang_atoms.fxh",
+    ])
+    if needs_physics:
+        incs.append("maliang/maliang_physics.fxh")
+    if needs_dynamics:
+        incs.append("maliang/maliang_skinning.fxh")
+        incs.append("maliang/maliang_dynamics.fxh")
+    if needs_lighting:
+        incs.append("maliang/maliang_lighting.fxh")
+    if needs_materials:
+        incs.append("maliang/maliang_materials.fxh")
+    if needs_particles:
+        incs.append("maliang/maliang_particles.fxh")
+    if needs_vfx_spec:
+        incs.append("maliang/maliang_vfx_special.fxh")
+    if needs_primitives:
+        incs.append("maliang/maliang_primitives.fxh")
+    if needs_plexus:
+        incs.append("maliang/maliang_plexus.fxh")
+    if needs_form:
+        incs.append("maliang/maliang_form.fxh")
+    return [i for i in incs if (fx_dir / i).exists()]
 
 
 def parse_shader_includes(shader_path: Path) -> list[str]:
@@ -367,6 +449,25 @@ def resolve_knob(key: str, knob_map: dict[str, dict]) -> dict:
 
 def format_hlsl_val(val_str: str, typ: str, default_str: str = "") -> str:
     s = val_str.strip()
+    if typ == "float3":
+        if s.startswith("#") and len(s) in (4, 7):
+            hx = s[1:]
+            if len(hx) == 3:
+                hx = "".join(c * 2 for c in hx)
+            try:
+                rgb = [((int(hx[i:i + 2], 16) / 255.0) ** 2.2) for i in (0, 2, 4)]
+            except ValueError:
+                raise SystemExit(f"Error: invalid hex color '{val_str}'")
+            return f"float3({rgb[0]:.3f}f,{rgb[1]:.3f}f,{rgb[2]:.3f}f)"
+        inner = re.sub(r"^\s*float3\s*\(\s*|\s*\)\s*$", "", s)
+        parts = [p.strip() for p in inner.split(",") if p.strip()]
+        if len(parts) != 3:
+            raise SystemExit(f"Error: expected float3 value ('r,g,b', '#RRGGBB', or 'float3(r,g,b)'), got '{val_str}'")
+        try:
+            nums = [float(p.rstrip("fF")) for p in parts]
+        except ValueError:
+            raise SystemExit(f"Error: expected numeric float3 components, got '{val_str}'")
+        return f"float3({nums[0]:.3f}f,{nums[1]:.3f}f,{nums[2]:.3f}f)"
     try:
         num = float(s.rstrip("fF"))
     except ValueError:
@@ -406,11 +507,27 @@ def update_config_text(cfg_text: str, updates: dict[str, tuple[str, str]]) -> st
         if kind == "macro":
             out, n = re.subn(rf"(^\s*#define\s+{re.escape(name)}\s+)[^\s]+(\s*$)", rf"\g<1>{fval}\g<2>", out, count=1, flags=re.M)
         else:
-            pat = re.compile(rf"(#else\s+static\s+const\s+(?:float|int)\s+{re.escape(name)}\s*=\s*)([^;]+)(;)", re.S)
+            pat = re.compile(rf"(#else\s+static\s+const\s+(?:float3|float|int)\s+{re.escape(name)}\s*=\s*)([^;]+)(;)", re.S)
             out, n = pat.subn(rf"\g<1>{fval}\g<3>", out, count=1)
         if n != 1:
             raise SystemExit(f"Error: failed to update {name}")
     return out
+
+
+def apply_knob_updates(updates: dict[str, tuple[str, str]], knob_map: dict[str, dict], out_override: Path | None = None) -> list[Path]:
+    by_file: dict[Path, dict[str, tuple[str, str]]] = {}
+    for name, upd in updates.items():
+        fp = knob_map[name]["file"]
+        by_file.setdefault(fp, {})[name] = upd
+    if out_override is not None and len(by_file) > 1:
+        raise SystemExit("Error: -o/--output can only target a single config file; pass knobs from one domain or omit -o.")
+    written: list[Path] = []
+    for fp, f_upds in by_file.items():
+        dst = out_override if out_override is not None else fp
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(update_config_text(fp.read_text(encoding="utf-8"), f_upds), encoding="utf-8", newline="\n")
+        written.append(dst)
+    return written
 
 
 # ---------------- Subcommands ----------------
@@ -497,6 +614,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     want_shadow = args.with_shadow if args.with_shadow is not None else (shadow_key in effects)
     if want_shadow and shadow_key in effects:
         sh_eff = effects[shadow_key]
+        sh_eff["defines"] = shadow_defs
         sh_reach = reachable_knobs(sh_eff, bodies)
         sh_defs = list(sh_eff["defines"])
         for d in defines:
@@ -506,7 +624,8 @@ def cmd_new(args: argparse.Namespace) -> int:
                 sh_defs.append(d)
         blocks.append(render_effect_block(args.name + "Shadow", sh_eff, sh_defs))
 
-    includes = parse_shader_includes(fx_dir / "maliang.shader")
+    eff_objs = [base_eff] + ([effects[shadow_key]] if (want_shadow and shadow_key in effects) else [])
+    includes = minimal_includes_for_effects(fx_dir, eff_objs)
     inc_str = "\n".join(f'\t"{inc}"' for inc in includes)
     shader_src = f"Includes = {{\n{inc_str}\n}}\n\n" + "\n\n".join(blocks) + "\n"
 
@@ -541,11 +660,9 @@ def cmd_config(args: argparse.Namespace) -> int:
     if not updates:
         raise SystemExit("Nothing to do. Pass --set KEY=VAL or --show [--group PREFIX].")
 
-    final_text = update_config_text(cfg_path.read_text(encoding="utf-8"), updates)
-    out_p = Path(args.output) if args.output else cfg_path
-    out_p.parent.mkdir(parents=True, exist_ok=True)
-    out_p.write_text(final_text, encoding="utf-8", newline="\n")
-    print(f"Updated {out_p} ({len(updates)} knob(s) changed)")
+    out_override = Path(args.output) if args.output else None
+    written = apply_knob_updates(updates, knob_map, out_override)
+    print(f"Updated {', '.join(str(p) for p in written)} ({len(updates)} knob(s) changed)")
     return 0
 
 
@@ -565,8 +682,27 @@ def cmd_install(args: argparse.Namespace) -> int:
 
     plan: list[tuple[Path, Path]] = [
         (src_fx / fname, dst_fx / fname)
-        for fname in ("maliang.shader", "maliang_noise_lut.dds", "maliang_optics_lut.dds")
+        for fname in ("maliang_noise_lut.dds", "maliang_optics_lut.dds")
     ]
+    mod_arg = (getattr(args, "modules", None) or "all").strip().lower()
+    if mod_arg == "all":
+        plan.insert(0, (src_fx / "maliang.shader", dst_fx / "maliang.shader"))
+    else:
+        mod_map = {
+            "pbr": "maliang_pbr.shader",
+            "volumetric": "maliang_vfx_volumetric.shader",
+            "particles": "maliang_vfx_particles.shader",
+            "procedural": "maliang_vfx_procedural.shader",
+        }
+        mod_dir = root / "presets" / "modules"
+        wanted_mods = [x.strip() for x in mod_arg.split(",") if x.strip()]
+        for wm in wanted_mods:
+            if wm not in mod_map:
+                raise SystemExit(f"Error: unknown module '{wm}'. Valid: all, {', '.join(mod_map)}")
+            mp = mod_dir / mod_map[wm]
+            if not mp.exists():
+                raise SystemExit(f"Error: module shader missing: {mp}")
+            plan.append((mp, dst_fx / mp.name))
     if args.with_map:
         map_src = (src_fx / "maliang_map.shader") if engine == "ck3" else (root / "docs" / f"maliang_map_{engine}.shader")
         if not map_src.exists():
@@ -687,8 +823,8 @@ def cmd_grade(args: argparse.Namespace) -> int:
         for k, (_, v) in updates.items():
             print(f"  {k:28s} = {v}")
         return 0
-    cfg_path.write_text(update_config_text(cfg_path.read_text(encoding="utf-8"), updates), encoding="utf-8", newline="\n")
-    print(f"Applied 3D color grade preset '{key}' ({desc}) -> {cfg_path}")
+    written = apply_knob_updates(updates, knob_map)
+    print(f"Applied 3D color grade preset '{key}' ({desc}) -> {', '.join(str(p) for p in written)}")
     print("Run 'reloadfx all' in game console (ensure Track B module B5 is installed).")
     return 0
 
@@ -730,9 +866,10 @@ def cmd_audit(args: argparse.Namespace) -> int:
     ) if (root / "docs").exists() else []
     pdir = Path(args.presets_dir) if args.presets_dir else (root / "presets")
     preset_files = sorted(pdir.glob("*.shader")) if pdir.exists() else []
+    module_files = sorted((pdir / "modules").glob("*.shader")) if (pdir / "modules").exists() else []
 
     # 1. Zero-comment + SPIR-V/GLSL static UB audit
-    all_files = shader_files + fxh_files + tpl_files + preset_files
+    all_files = shader_files + fxh_files + tpl_files + preset_files + module_files
     for p in all_files:
         txt = p.read_text(encoding="utf-8")
         _check_shader_static_ub(p, txt, errors)
@@ -741,7 +878,8 @@ def cmd_audit(args: argparse.Namespace) -> int:
     knobs = parse_knobs(ml_dir / "maliang_user_config.fxh")
     knob_names = {k["name"] for k in knobs}
     ov_names = {k["ov"] for k in knobs if k["ov"]}
-    corpus = "\n".join(p.read_text(encoding="utf-8") for p in fxh_files + shader_files if p.name != "maliang_user_config.fxh")
+    cfg_names = {"maliang_user_config.fxh", "maliang_cfg_pbr.fxh", "maliang_cfg_vfx.fxh", "maliang_cfg_trackb.fxh"}
+    corpus = "\n".join(p.read_text(encoding="utf-8") for p in fxh_files + shader_files if p.name not in cfg_names)
     patcher_py = Path(__file__).resolve().parent / "maliang_patcher.py"
     if patcher_py.exists():
         corpus += "\n" + patcher_py.read_text(encoding="utf-8")
@@ -750,11 +888,11 @@ def cmd_audit(args: argparse.Namespace) -> int:
     if unused:
         errors.append(f"[UNUSED_KNOBS] {len(unused)} unused: {unused}")
 
-    # 3. Validate Effects, duplicate Effect names, preset Includes, entrypoints, states, and live ML_OV_* reachability
+    # 3. Validate Effects, duplicate Effect names, preset/module Includes, entrypoints, states, and live ML_OV_* reachability
     valid_vs, valid_ps, valid_states, bodies = collect_shader_symbols(fxh_files)
-    maliang_incs = parse_shader_includes(fx_dir / "maliang.shader")
     total_effects = 0
-    for sp in [fx_dir / "maliang.shader"] + preset_files:
+    seen_mod_en: set[str] = set()
+    for sp in [fx_dir / "maliang.shader"] + preset_files + module_files:
         sp_txt = sp.read_text(encoding="utf-8")
         raw_names = re.findall(r"\bEffect\s+(\w+)\s*\{", sp_txt)
         seen_en: set[str] = set()
@@ -762,27 +900,35 @@ def cmd_audit(args: argparse.Namespace) -> int:
             if rn in seen_en:
                 errors.append(f"[DUP_EFFECT] {sp.name}: duplicate Effect '{rn}'")
             seen_en.add(rn)
-        if sp in preset_files:
-            p_incs = parse_shader_includes(sp)
-            for inc in p_incs:
-                if inc.startswith("maliang/") and not (fx_dir / inc).exists():
-                    errors.append(f"[BAD_INCLUDE] {sp.name}: missing include '{inc}'")
-            if set(p_incs) != set(maliang_incs):
-                missing_i = [x for x in maliang_incs if x not in p_incs]
-                if missing_i:
-                    errors.append(f"[SYNC_INCLUDE] {sp.name}: out-of-sync Includes missing {missing_i}")
+            if sp in module_files:
+                if rn in seen_mod_en:
+                    errors.append(f"[MOD_COLLISION] {sp.name}: Effect '{rn}' duplicated across modular shaders")
+                seen_mod_en.add(rn)
+        p_incs = parse_shader_includes(sp)
+        for inc in p_incs:
+            if inc.startswith("maliang/") and not (fx_dir / inc).exists():
+                errors.append(f"[BAD_INCLUDE] {sp.name}: missing include '{inc}'")
+        inc_fxhs = [fx_dir / inc for inc in p_incs if inc.startswith("maliang/") and (fx_dir / inc).exists()]
+        sp_vs, sp_ps, sp_states, _ = collect_shader_symbols(inc_fxhs)
         effs = parse_effects(sp)
-        total_effects += len(effs)
+        if sp not in module_files:
+            total_effects += len(effs)
         for en, e in effs.items():
             vs, ps = e.get("VertexShader"), e.get("PixelShader")
             if vs and vs not in valid_vs:
                 errors.append(f"[BAD_VS] {sp.name}::{en}: unknown VertexShader '{vs}'")
+            elif vs and vs not in sp_vs:
+                errors.append(f"[MISSING_INC_VS] {sp.name}::{en}: '{vs}' not provided by file Includes")
             if ps and ps not in valid_ps:
                 errors.append(f"[BAD_PS] {sp.name}::{en}: unknown PixelShader '{ps}'")
+            elif ps and ps not in sp_ps:
+                errors.append(f"[MISSING_INC_PS] {sp.name}::{en}: '{ps}' not provided by file Includes")
             for st_key in ("BlendState", "RasterizerState", "DepthStencilState"):
                 sv = e.get(st_key)
                 if sv and sv not in valid_states:
                     errors.append(f"[BAD_STATE] {sp.name}::{en}: unknown {st_key} '{sv}'")
+                elif sv and sv not in sp_states:
+                    errors.append(f"[MISSING_INC_STATE] {sp.name}::{en}: '{sv}' not provided by file Includes")
             reach = reachable_knobs(e, bodies)
             for d in e["defines"]:
                 tok = d.split()[0]
@@ -1545,6 +1691,7 @@ def cmd_compose(args: argparse.Namespace) -> int:
     if any(m in defines for m in ("MALIANG_BRONZE_LACQUER", "MALIANG_JADE", "MALIANG_MYTHIC_SCALE", "MALIANG_COURT_PBR", "MALIANG_PORCELAIN_CRACKLE", "MALIANG_BURLEY_SSS", "MALIANG_WEINGARTEN_AA")):
         defines = [d for d in defines if d != "MALIANG_SKIP_CURVATURE"]
 
+    eff["defines"] = defines
     reach = reachable_knobs(eff, bodies)
     for k, v in parse_kv_pairs(args.set):
         kb = resolve_knob(k, knob_map)
@@ -1575,6 +1722,7 @@ def cmd_compose(args: argparse.Namespace) -> int:
                 "PixelShader": "PixelPdxMeshStandardShadow",
                 "RasterizerState": "maliang_shadow_rs",
             }
+        sh_eff["defines"] = shadow_defs
         sh_reach = reachable_knobs(sh_eff, bodies)
         for d in defines:
             tok = d.split()[0]
@@ -1583,7 +1731,8 @@ def cmd_compose(args: argparse.Namespace) -> int:
                 shadow_defs.append(d)
         blocks.append(render_effect_block(args.name + "Shadow", sh_eff, shadow_defs))
 
-    includes = parse_shader_includes(fx_dir / "maliang.shader")
+    eff_objs = [eff] + ([sh_eff] if want_shadow else [])
+    includes = minimal_includes_for_effects(fx_dir, eff_objs)
     inc_str = "\n".join(f'\t"{inc}"' for inc in includes)
     shader_src = f"Includes = {{\n{inc_str}\n}}\n\n" + "\n\n".join(blocks) + "\n"
 
@@ -1632,6 +1781,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_inst.add_argument("--mod", required=True, help="Target Paradox mod root directory")
     p_inst.add_argument("--engine", default="ck3", choices=["ck3", "vic3", "eu5"], help="Target Clausewitz/Jomini engine")
     p_inst.add_argument("--with-map", action="store_true", help="Also install cross-engine maliang_map.shader (CK3 / Vic3 / EU5)")
+    p_inst.add_argument("--modules", default="all", help="Install monolithic 'all' (default) or fast-compile subset: pbr,volumetric,particles,procedural")
     p_inst.add_argument("--effects", help="Comma-separated effect presets from presets/ (or 'all')")
     p_inst.add_argument("--dry-run", action="store_true", help="Preview copied files without modifying disk")
     p_inst.set_defaults(func=cmd_install)

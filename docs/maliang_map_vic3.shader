@@ -17,7 +17,7 @@ Includes = {
 	"coloroverlay.fxh"
 	"ssao_struct.fxh"
 	"seasons.fxh"
-	"maliang/maliang_user_config.fxh"
+	"maliang/maliang_cfg_pbr.fxh"
 	"maliang/maliang_vanilla_core.fxh"
 }
 

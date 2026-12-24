@@ -1,5 +1,6 @@
 Includes = {
-	"maliang/maliang_user_config.fxh"
+	"maliang/maliang_cfg_pbr.fxh"
+	"maliang/maliang_cfg_vfx.fxh"
 	"maliang/maliang_vanilla_core.fxh"
 	"maliang/maliang_platform.fxh"
 	"maliang/maliang_states.fxh"
@@ -10,11 +11,7 @@ Includes = {
 	"maliang/maliang_dynamics.fxh"
 	"maliang/maliang_lighting.fxh"
 	"maliang/maliang_materials.fxh"
-	"maliang/maliang_particles.fxh"
 	"maliang/maliang_vfx_special.fxh"
-	"maliang/maliang_primitives.fxh"
-	"maliang/maliang_plexus.fxh"
-	"maliang/maliang_form.fxh"
 }
 
 Effect fx_bezier_delay_ribbon

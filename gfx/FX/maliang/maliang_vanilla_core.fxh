@@ -349,7 +349,11 @@ PixelShader =
 				float Glint = ( p64 * p64 * 0.52f + p16 * 0.042f ) * NoL * ZoomAtten * lerp( 0.25f, 1.0f, ShadowTerm );
 				WaterRGB += float3( 1.00f, 0.94f, 0.82f ) * ( Glint * 0.40f * gs );
 			}
+			#ifdef ML_CFG_TRACKB_INCLUDED
 			float cs = saturate( ML_CFG_WATER_CAUSTICS );
+			#else
+			float cs = 0.0f;
+			#endif
 			if ( cs > 0.005f )
 			{
 				float ZoomC = saturate( 1.0f - ZoomFactor * 0.88f );
@@ -434,6 +438,7 @@ PixelShader =
 			return lerp( vec3( 0.0f ), BounceTint, s );
 		}
 
+		#ifdef ML_CFG_TRACKB_INCLUDED
 		float3 MaliangCoreColorGrade( float3 SrgbCol, float2 ScreenUV, float AllowVignette )
 		{
 			float str = saturate( ML_CFG_GRADE_STRENGTH );
@@ -538,5 +543,6 @@ PixelShader =
 			float3 outSrgb = MaliangCoreLinToSrgb( lin );
 			return lerp( baseC, outSrgb, str );
 		}
+		#endif
 	]]
 }

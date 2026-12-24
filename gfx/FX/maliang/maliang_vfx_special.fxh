@@ -443,14 +443,14 @@ PixelShader =
 					SLightingProperties LP = GetSunLightingProperties( Input.WorldSpacePos, ShadowTexture );
 
 					SMaliangSurface S;
-					S.WorldPos = Input.WorldSpacePos; S.N = N; S.GeoN = N0; S.T = T0; S.B = B0; S.V = V;
+					S.WorldPos = Input.WorldSpacePos; S.N = N; S.GeoN = N0; S.T = T0; S.BSign = ( dot( cross( N, T0 ), B0 ) < 0.0f ) ? -1.0f : 1.0f; S.V = V;
 					S.NdotV = NdotV; S.Roughness = Roughness; S.Alpha = Mat._Roughness; S.Metalness = Metalness;
-					S.DiffuseColor = Mat._DiffuseColor; S.F0 = Mat._SpecularColor;
+					S.BaseColor = Albedo; S.F0 = Mat._SpecularColor;
 					S.MicroAO = MicroAO; S.SpecAO = SpecAO; S.ConvexEdge = ConvexEdge; S.BrdfLut = vec4( 0.0f );
 					S.ThinFilmF = vec3( 0.0f ); S.ThinFilmW = 0.0f;
 
-					float3 DiffIBL, SpecIBL, DirectMS, RawDiffRad;
-					MaliangEvalUnifiedIBL( S, LP, DiffIBL, SpecIBL, DirectMS, RawDiffRad );
+					S.BrdfLut = MaliangSampleBrdfLut( S.NdotV, S.Roughness );
+					float DirectMsScale = min( 1.0f / max( saturate( S.BrdfLut.r + S.BrdfLut.g ), 0.16f ) - 1.0f, 1.35f );
 
 					#ifdef MALIANG_DRAGON_PBR
 						float SssStr = 0.0f; float SssTh = 0.0f;
@@ -460,15 +460,23 @@ PixelShader =
 						float SssStr = ( Metalness < 0.25f ) ? 0.65f : 0.0f; float SssTh = Props.r;
 					#endif
 
-					float3 DiffL, SpecL, TranslL, KeyDir, KeyCol;
+					float3 IblTotal, RawDiffRad;
+					MaliangEvalUnifiedIBL( S, IblTotal, RawDiffRad );
+
+					float3 DirectL = vec3( 0.0f );
+					float3 KeyDir, KeyCol;
 					float KeyShadow;
-					MaliangEvalDirectLights( S, LP, RawDiffRad, DirectMS, SssTh, Albedo, SssStr, DiffL, SpecL, TranslL, KeyDir, KeyCol, KeyShadow );
+					MaliangEvalDirectLights( S, LP._ToLightDir, LP._LightIntensity, LP._ShadowTerm, RawDiffRad, DirectMsScale, SssTh, Albedo, SssStr, DirectL, KeyDir, KeyCol, KeyShadow );
+					if ( SssStr > 0.01f && SssTh > 0.01f )
+					{
+						DirectL += RawDiffRad * ( 0.45f * SssStr * SssTh ) * Albedo;
+					}
 
 					#ifdef MALIANG_DRAGON_PBR
 						float Rim = ( 1.0f - NdotV ) * ( 1.0f - NdotV ) * ( 1.0f - NdotV );
 						float3 GoldRim = Albedo * float3( 1.15f, 0.82f, 0.28f ) * ( Rim * 0.24f * ( 0.40f + 0.60f * BronzeMask ) );
 						float3 Emissive = Albedo * float3( 1.35f, 0.92f, 0.32f ) * ( saturate( Props.r ) * 1.15f * ML_CFG_GLOBAL_GLOW );
-						float3 Color = ( DiffIBL + SpecIBL * 0.80f + DiffL + SpecL * 0.78f ) * ( 0.92f + 0.08f * Input.UV2.x ) + GoldRim + Emissive;
+						float3 Color = ( IblTotal * 0.88f + DirectL * 0.86f ) * ( 0.92f + 0.08f * Input.UV2.x ) + GoldRim + Emissive;
 						Color = MaliangToneGuard( Color, 0.72f, 1.38f, 0.0f );
 						float Alpha = MaliangApplyOpacity( 1.0f, Input.Position.xy, Input.InstanceIndex );
 						return MaliangPackOutput( float4( Color, Alpha ), float4( Albedo * 0.10f, 1.0f ) );
@@ -482,23 +490,26 @@ PixelShader =
 						float3 SpiritRim = lerp( Albedo, AiryIrid * 1.35f, 0.28f ) * ( Rim * 0.55f ) + Albedo * ( Props.r * 0.30f + CausticVeins * 0.28f ) + MaliangPrismRimFast( NdotV, Albedo, 0.14f );
 						#ifdef MALIANG_LOTUS_BREATHE
 							float3 BeerJ = MaliangSampleJadeBeer( lerp( 0.28f, 1.15f, NdotV ), 0.72f );
-							SpiritRim += MaliangJadeInteriorParallax( S, SUV, dSUVdx, dSUVdy, Albedo, BeerJ, RawDiffRad, KeyDir, KeyCol, KeyShadow, saturate( 1.0f - Metalness * 3.0f ), 1.0f - smoothstep( 0.20f, 0.72f, Roughness ) );
+							float sFoot = max( length( dSUVdx ), length( dSUVdy ) );
+							float3 LotusW = MaliangJadeInteriorPrepass( S, SUV, sFoot, Albedo, BeerJ, saturate( 1.0f - Metalness * 3.0f ), 1.0f - smoothstep( 0.20f, 0.72f, Roughness ) );
+							float lotusFwd = MaliangAtomHGPhase( dot( S.V, -KeyDir ), 0.52f, -0.15f, 0.78f ) * 3.14159265f;
+							SpiritRim += LotusW * ( RawDiffRad + KeyCol * ( lotusFwd * 0.55f * lerp( 0.35f, 1.0f, KeyShadow ) ) );
 						#endif
-						float3 Color = MaliangToneGuard( ( DiffIBL + SpecIBL + DiffL + SpecL + TranslL + SpiritRim ) * Input.UV2.x * ML_CFG_GLOBAL_GLOW, 0.78f, 1.55f, 0.04f );
+						float3 Color = MaliangToneGuard( ( IblTotal + DirectL + SpiritRim ) * Input.UV2.x * ML_CFG_GLOBAL_GLOW, 0.78f, 1.55f, 0.04f );
 						float Alpha = MaliangApplyOpacity( saturate( 0.96f * ML_CFG_GLOBAL_OPACITY ), Input.Position.xy, Input.InstanceIndex );
 						return MaliangPackOutput( float4( Color, Alpha ), vec4( 0.0f ) );
 					#else
 						float Rim = ( 1.0f - NdotV ) * ( 1.0f - NdotV );
 						#ifdef MALIANG_SNOW_CRYSTAL
 							float3 IcePrism = MaliangPrismRimFast( NdotV, Albedo, 0.68f ) + float3( 0.56f, 0.84f, 1.00f ) * ( Rim * 0.72f + ConvexEdge * 0.38f );
-							float3 Color = MaliangToneGuard( ( DiffIBL + SpecIBL * 1.35f + DiffL + SpecL * 1.40f + TranslL * 0.65f + IcePrism ) * ML_CFG_GLOBAL_GLOW, 0.82f, 1.72f, 0.02f );
+							float3 Color = MaliangToneGuard( ( IblTotal * 1.25f + DirectL * 1.30f + IcePrism ) * ML_CFG_GLOBAL_GLOW, 0.82f, 1.72f, 0.02f );
 							float Alpha = MaliangApplyOpacity( saturate( Input.UV2.x * ( 0.72f + 0.26f * Rim ) * ML_CFG_GLOBAL_OPACITY ), Input.Position.xy, Input.InstanceIndex );
 							clip( Alpha - 0.015f );
 							return MaliangPackOutput( float4( Color, Alpha ), vec4( 0.0f ) );
 						#else
 							float EmissiveMask = ( Metalness > 0.25f ) ? Props.r : ( Props.r * 0.16f );
 							float3 QiGlow = Albedo * ( EmissiveMask * 0.80f + Rim * 0.32f ) * Input.UV2.x * ML_CFG_GLOBAL_GLOW;
-							float3 Color = MaliangToneGuard( DiffIBL + SpecIBL + DiffL + SpecL + TranslL + QiGlow, 0.72f, 1.42f, 0.0f );
+							float3 Color = MaliangToneGuard( IblTotal + DirectL + QiGlow, 0.72f, 1.42f, 0.0f );
 							#ifdef MALIANG_VS_LEAF
 								float Alpha = MaliangApplyOpacity( saturate( Diff.a * Input.UV2.x * ML_CFG_GLOBAL_OPACITY ), Input.Position.xy, Input.InstanceIndex );
 								clip( Alpha - 0.015f );
@@ -1183,8 +1194,14 @@ PixelShader =
 				float Temp = saturate( ( 1.0f - h * 0.82f ) * ( 0.62f + 0.48f * SharpCore + 0.22f * n2.x ) - Layer * 0.14f );
 				float3 FireCol = MaliangSampleBlackbody( lerp( 980.0f, 3850.0f, MaliangSafePow( Temp, 1.22f ) ) );
 				float3 HotFlame = lerp( FireCol * float3( 1.72f, 1.28f, 0.68f ), float3( 1.00f, 0.94f, 0.72f ) * 1.95f, saturate( SharpCore * ( 1.0f - h * 0.85f ) * 0.72f ) );
+				float FlameTintMix = saturate( ML_CFG_FLAME_TINT_MIX );
+				if ( FlameTintMix > 0.005f )
+				{
+					float3 CustomFlame = lerp( ML_CFG_FLAME_COLOR_A * ( 1.38f + 0.52f * Temp ), ML_CFG_FLAME_COLOR_B * 1.95f, saturate( SharpCore * ( 1.0f - h * 0.85f ) * 0.78f + Temp * 0.24f ) );
+					HotFlame = lerp( HotFlame, CustomFlame, FlameTintMix );
+				}
 				float3 EmissiveRGB = MaliangToneGuard( HotFlame * ( 1.28f + 0.58f * SharpCore ) * ML_CFG_FLAME_INTENSITY * ML_CFG_GLOBAL_GLOW, 0.88f, 2.25f, 0.02f ) * FireVis;
-				float3 SmokeRGB = lerp( float3( 0.055f, 0.032f, 0.026f ), float3( 0.24f, 0.068f, 0.020f ), saturate( FireVis * 0.70f ) );
+				float3 SmokeRGB = lerp( float3( 0.055f, 0.032f, 0.026f ), lerp( float3( 0.24f, 0.068f, 0.020f ), ML_CFG_FLAME_COLOR_A * 0.26f, FlameTintMix ), saturate( FireVis * 0.70f ) );
 
 				float3 PremulRGB = EmissiveRGB + SmokeRGB * SmokeA;
 				float DitherKeep = MaliangApplyOpacity( 1.0f, Input.Position.xy, Input.InstanceIndex );
@@ -1213,13 +1230,13 @@ PixelShader =
 				float Warp = ( Turb.x - 0.5f ) * 0.14f * ML_CFG_GLOBAL_TURBULENCE;
 
 				#ifdef MALIANG_SABER_THUNDER
-					float3 OuterC = float3( 0.30f, 0.14f, 0.96f );
-					float3 MidC   = float3( 0.24f, 0.78f, 1.00f );
-					float3 CoreC  = float3( 0.96f, 0.99f, 1.00f );
+					float3 OuterC = float3( 0.30f, 0.14f, 0.96f ) * ML_CFG_SABER_COLOR;
+					float3 MidC   = float3( 0.24f, 0.78f, 1.00f ) * ML_CFG_SABER_COLOR;
+					float3 CoreC  = float3( 0.96f, 0.99f, 1.00f ) * lerp( vec3( 1.0f ), ML_CFG_SABER_COLOR, 0.22f );
 				#else
-					float3 OuterC = float3( 0.92f, 0.16f, 0.05f );
-					float3 MidC   = float3( 1.00f, 0.58f, 0.14f );
-					float3 CoreC  = float3( 1.00f, 0.97f, 0.88f );
+					float3 OuterC = float3( 0.92f, 0.16f, 0.05f ) * ML_CFG_SABER_COLOR;
+					float3 MidC   = float3( 1.00f, 0.58f, 0.14f ) * ML_CFG_SABER_COLOR;
+					float3 CoreC  = float3( 1.00f, 0.97f, 0.88f ) * lerp( vec3( 1.0f ), ML_CFG_SABER_COLOR, 0.22f );
 				#endif
 
 				float RawEnergy;
@@ -1839,6 +1856,10 @@ PixelShader =
 					float3 ShadowCol = float3( 0.36f, 0.48f, 0.58f ) * TintSafe;
 					float3 RimCol = float3( 1.14f, 1.12f, 1.06f );
 				#endif
+				LitCol *= ML_CFG_VOL_CLOUD_TINT;
+				AmbTopCol *= ML_CFG_VOL_CLOUD_TINT;
+				ShadowCol *= ML_CFG_VOL_CLOUD_TINT;
+				RimCol *= lerp( vec3( 1.0f ), ML_CFG_VOL_CLOUD_TINT, 0.65f );
 
 				float Jitter = MaliangIGN( Input.Position.xy );
 				float StepLen = Span * 0.08333333f;

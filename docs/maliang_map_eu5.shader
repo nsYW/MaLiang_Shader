@@ -6,7 +6,7 @@ Includes = {
 	"winter.fxh"
 	"dynamic_masks.fxh"
 	"jomini/jomini_mapobject.fxh"
-	"maliang/maliang_user_config.fxh"
+	"maliang/maliang_cfg_pbr.fxh"
 	"maliang/maliang_vanilla_core.fxh"
 }
 

@@ -17,7 +17,7 @@ Includes = {
 	"dynamic_masks.fxh"
 	"clouds.fxh"
 	"province_effects.fxh"
-	"maliang/maliang_user_config.fxh"
+	"maliang/maliang_cfg_pbr.fxh"
 	"maliang/maliang_vanilla_core.fxh"
 }
 
