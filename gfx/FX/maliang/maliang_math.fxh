@@ -25,11 +25,20 @@ Code
 
 	float3 MaliangHash3( float3 Key, float p1, float p2 )
 	{
-		float q1 = floor( p1 * 64.0f + 0.37f ) * 0.015625f;
-		float q2 = floor( p2 * 16.0f + 0.37f ) * 0.0625f;
-		float3 p3 = frac( ( Key + float3( q1 * 19.31f, q2 * 13.71f, q1 * 7.13f + q2 * 17.41f ) ) * float3( 0.1031f, 0.1030f, 0.0973f ) );
-		p3 += dot( p3, p3.yxz + 33.33f );
-		return frac( ( p3.xxy + p3.yxx ) * p3.zyx );
+		uint3 v = uint3(
+			asuint( int( floor( Key.x * 64.0f + 0.5f ) ) + int( floor( p1 * 4096.0f + 0.5f ) ) * 73 ),
+			asuint( int( floor( Key.y * 64.0f + 0.5f ) ) + int( floor( p2 * 4096.0f + 0.5f ) ) * 151 ),
+			asuint( int( floor( Key.z * 64.0f + 0.5f ) ) + int( floor( ( p1 + p2 ) * 2048.0f + 0.5f ) ) * 283 )
+		);
+		v = v * 1664525u + 1013904223u;
+		v.x += v.y * v.z;
+		v.y += v.z * v.x;
+		v.z += v.x * v.y;
+		v ^= v >> 16u;
+		v.x += v.y * v.z;
+		v.y += v.z * v.x;
+		v.z += v.x * v.y;
+		return float3( v & 0x00FFFFFFu ) * ( 1.0f / 16777216.0f );
 	}
 
 	float MaliangSafePow( float x, float e )
@@ -198,8 +207,39 @@ Code
 		Forward = MaliangSafeNormalize( CameraPosition - WorldPos, MaliangSafeNormalize( -CameraLookAtDir, float3( 0.0f, 0.0f, -1.0f ) ) );
 		float3 UpRef = MaliangSafeNormalize( CameraUpDir, float3( 0.0f, 1.0f, 0.0f ) );
 		float3 RightFb = MaliangSafeNormalize( CameraRightDir, float3( 1.0f, 0.0f, 0.0f ) );
-		Right = MaliangSafeNormalize( cross( UpRef, Forward ), RightFb );
+		float3 RawR = cross( UpRef, Forward );
+		float poleW = smoothstep( 0.94f, 0.995f, abs( dot( UpRef, Forward ) ) );
+		float3 SafeR = lerp( MaliangSafeNormalize( RawR, RightFb ), MaliangSafeNormalize( RightFb - Forward * dot( RightFb, Forward ), RightFb ), poleW );
+		Right = MaliangSafeNormalize( SafeR, RightFb );
 		Up = cross( Forward, Right );
+	}
+
+	float MaliangClampScreenSize( float WorldHalfSize, float3 WorldPos, float MinNdc, float MaxNdc )
+	{
+		float depth = max( dot( CameraLookAtDir, WorldPos - CameraPosition ), max( ZNear, 0.1f ) );
+		return clamp( WorldHalfSize, depth * MinNdc, depth * MaxNdc );
+	}
+
+	float MaliangFaceFrustumAvoid( float3 ParticleWorld, float3 HeadWorld, float HeadRad, float Strength )
+	{
+		float s = saturate( Strength );
+		if ( s < 0.01f )
+		{
+			return 1.0f;
+		}
+		float3 seg = HeadWorld - CameraPosition;
+		float segLen2 = max( dot( seg, seg ), 1e-4f );
+		float t = dot( ParticleWorld - CameraPosition, seg ) / segLen2;
+		float inFront = smoothstep( 0.08f, 0.22f, t ) * ( 1.0f - smoothstep( 0.94f, 1.08f, t ) );
+		if ( inFront <= 0.005f )
+		{
+			return 1.0f;
+		}
+		float3 closest = CameraPosition + seg * saturate( t );
+		float dist = length( ParticleWorld - closest );
+		float coneR = max( HeadRad, 1.0f ) * lerp( 0.55f, 1.0f, saturate( t ) );
+		float occ = ( 1.0f - smoothstep( coneR * 0.65f, coneR * 1.45f, dist ) ) * inFront;
+		return 1.0f - s * occ;
 	}
 
 	void MaliangHandFrame( float4x4 WorldMatrix, out float3 HoverOrigin, out float3 CamRight, out float3 WorldUp, out float3 CamFwd, out float AvgScale )

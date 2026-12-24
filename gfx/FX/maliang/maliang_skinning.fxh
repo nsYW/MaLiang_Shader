@@ -187,5 +187,16 @@ VertexShader =
 				Pos = C0 * Pos.x + C1 * Pos.y + C2 * Pos.z + C3;
 			#endif
 		}
+
+		float3 MaliangSampleLiveBodyShift( uint JointsInstanceIndex )
+		{
+			#ifdef PDX_MESH_SKINNED
+				float3 b0, b1, b2, b3;
+				MaliangLoadJointCols( JointsInstanceIndex, b0, b1, b2, b3 );
+				return clamp( b3, vec3( -45.0f ), vec3( 45.0f ) );
+			#else
+				return vec3( 0.0f );
+			#endif
+		}
 	]]
 }

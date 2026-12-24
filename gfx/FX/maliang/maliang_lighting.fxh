@@ -22,6 +22,8 @@ PixelShader =
 			float4 BrdfLut;
 			float3 ThinFilmF;
 			float  ThinFilmW;
+			float  CoatW;
+			float  CoatR;
 		};
 
 		float3 MaliangSurfaceB( SMaliangSurface S )
@@ -32,49 +34,76 @@ PixelShader =
 		float3 MaliangSampleAiryDielectric( float ThickNm, float NdotV )
 		{
 			float u = saturate( ( ThickNm - 200.0f ) * 0.0025f );
-			float v = lerp( 0.001953f, 0.248047f, saturate( NdotV ) );
+			float v = lerp( 0.001953125f, 0.248046875f, saturate( NdotV ) );
 			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) ).rgb;
 		}
 
 		float3 MaliangSampleAiryBronze( float ThickNm, float NdotV )
 		{
 			float u = saturate( ( ThickNm - 200.0f ) * 0.0025f );
-			float v = lerp( 0.251953f, 0.498047f, saturate( NdotV ) );
+			float v = lerp( 0.251953125f, 0.498046875f, saturate( NdotV ) );
 			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) ).rgb;
+		}
+
+		float MaliangSampleBlueNoise( float2 ScreenPos )
+		{
+			float2 p = floor( ScreenPos );
+			float2 tile = p - 64.0f * floor( p * 0.015625f );
+			return PdxTex2DLod0( MaliangOpticsLUT, ( tile + 0.5f ) * 0.00390625f ).a;
 		}
 
 		float4 MaliangSampleBrdfLut( float NdotV, float PerceptualRoughness )
 		{
-			float v = lerp( 0.501953f, 0.748047f, saturate( PerceptualRoughness ) );
+			float v = lerp( 0.501953125f, 0.748046875f, saturate( PerceptualRoughness ) );
 			return PdxTex2DLod0( MaliangOpticsLUT, float2( saturate( NdotV ), v ) );
 		}
 
-		float3 MaliangSampleJadeBeer( float OptDepth, float Purity )
+		float3 MaliangSampleSkinSSS( float NdotL, float Curvature )
 		{
-			float u = saturate( OptDepth * 0.666667f );
-			float v = lerp( 0.751953f, 0.873047f, saturate( Purity ) );
+			float u = saturate( NdotL * 0.5f + 0.5f );
+			float v = lerp( 0.751953125f, 0.873046875f, saturate( Curvature ) );
 			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) ).rgb;
+		}
+
+		float MaliangSampleSkinShadowScatter( float ShadowTerm, float Curvature )
+		{
+			float v = lerp( 0.751953125f, 0.873046875f, saturate( Curvature ) );
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( saturate( ShadowTerm ), v ) ).a;
+		}
+
+		float4 MaliangSampleHairAzimuth( float CosPhi, float Beta )
+		{
+			float u = saturate( CosPhi * 0.5f + 0.5f );
+			float v = lerp( 0.876953125f, 0.966796875f, saturate( ( Beta - 0.12f ) * 1.388889f ) );
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) );
 		}
 
 		float3 MaliangSampleBlackbody( float TempK )
 		{
 			float u = saturate( ( TempK - 1000.0f ) * 0.00009091f );
-			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, 0.890625f ) ).rgb;
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, 0.970703125f ) ).rgb;
 		}
 
 		float3 MaliangSampleSilkTint( float NdotV )
 		{
-			return PdxTex2DLod0( MaliangOpticsLUT, float2( saturate( NdotV ), 0.921875f ) ).rgb;
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( saturate( NdotV ), 0.974609375f ) ).rgb;
 		}
 
 		float3 MaliangSampleJadeRim( float Grazing )
 		{
-			return PdxTex2DLod0( MaliangOpticsLUT, float2( saturate( Grazing ), 0.953125f ) ).rgb;
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( saturate( Grazing ), 0.978515625f ) ).rgb;
 		}
 
 		float3 MaliangSamplePrism( float Phase )
 		{
-			return PdxTex2DLod0( MaliangOpticsLUT, float2( frac( Phase ), 0.984375f ) ).rgb;
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( frac( Phase ), 0.982421875f ) ).rgb;
+		}
+
+		float3 MaliangSampleJadeBeer( float OptDepth, float Purity )
+		{
+			float u = saturate( OptDepth * 0.666667f );
+			float v = lerp( 0.986328125f, 0.998046875f, saturate( Purity ) );
+			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) ).rgb;
 		}
 
 		void MaliangComputeMicroGeoAndSpecAA(
@@ -334,9 +363,38 @@ PixelShader =
 			float3 DiffCol = S.BaseColor * ( 1.0f - S.Metalness );
 			float3 AoAlbedo = lerp( DiffCol, S.F0, S.Metalness );
 			float3 ColoredAO = MaliangMultiBounceAO( S.MicroAO, AoAlbedo );
-			float3 DiffIBL = DiffuseRad * ( DiffCol * ( Edss * EonIbl ) + FmsEms ) * ColoredAO;
-			float3 SpecIBL = SpecRad * FssEss * ( Horizon * Horizon ) * S.SpecAO;
+
+			#if defined( MALIANG_HAIR ) || defined( MALIANG_FEATHER_FUR ) || defined( MALIANG_FEATHER )
+				float hairG = 1.0f - S.NdotV;
+				float hairF = 0.046f + 0.16f * ( hairG * hairG * hairG * hairG );
+				float3 DiffIBL = DiffuseRad * S.BaseColor * ( 0.62f + 0.38f * S.MicroAO ) * ColoredAO;
+				float3 SpecIBL = SpecRad * ( float3( 0.96f, 0.95f, 0.93f ) * hairF + S.BaseColor * ( 0.18f * hairG * hairG ) ) * ( Horizon * Horizon ) * S.SpecAO;
+			#elif defined( MALIANG_VELVET )
+				float sheenE = S.BrdfLut.b * ML_CFG_SILK_SHEEN;
+				float3 SheenTint = lerp( S.BaseColor * 1.35f + vec3( 0.04f ), vec3( 1.0f ), 0.18f );
+				float3 DiffIBL = DiffuseRad * DiffCol * ( 0.52f * saturate( 1.0f - sheenE * 0.65f ) ) * ColoredAO;
+				float3 SpecIBL = DiffuseRad * SheenTint * ( sheenE * 0.78f * S.MicroAO );
+			#else
+				float3 DiffIBL = DiffuseRad * ( DiffCol * ( Edss * EonIbl ) + FmsEms ) * ColoredAO;
+				float3 SpecIBL = SpecRad * FssEss * ( Horizon * Horizon ) * S.SpecAO;
+			#endif
 			IblTotal = DiffIBL + SpecIBL;
+
+			if ( S.CoatW > 0.01f )
+			{
+				#if defined( MALIANG_EYE ) || defined( MALIANG_PORCELAIN_CRACKLE ) || defined( MALIANG_NEURAL_BROCADE ) || defined( MALIANG_TEETH )
+					float3 CoatN = S.GeoN;
+				#else
+					float3 CoatN = MaliangSafeNormalize( lerp( S.N, S.GeoN, 0.42f ), S.N );
+				#endif
+				float cNoV = saturate( dot( CoatN, S.V ) ) + 1e-5f;
+				float4 cLut = MaliangSampleBrdfLut( cNoV, S.CoatR );
+				float fCoatIbl = saturate( 0.04f * cLut.x + cLut.y );
+				float3 cRefl = reflect( -S.V, CoatN );
+				float3 cEnv = PdxTexCubeLod( EnvironmentMap, mul( CubeRot, cRefl ), BurleyToMipSimple( S.CoatR ) ).rgb * CubemapIntensity;
+				float cHor = min( 1.0f + dot( cRefl, S.GeoN ), 1.0f );
+				IblTotal = IblTotal * ( 1.0f - saturate( S.CoatW * fCoatIbl ) ) + cEnv * ( fCoatIbl * cHor * cHor * S.SpecAO * S.CoatW );
+			}
 		}
 
 		void MaliangAccumOneLight(
@@ -353,7 +411,77 @@ PixelShader =
 			float  SssStrength,
 			inout float3 DirectOut )
 		{
-			float NdotL = saturate( dot( S.N, LDir ) );
+			float RawNdotL = dot( S.N, LDir );
+			float NdotL = saturate( RawNdotL );
+
+			#if defined( MALIANG_HAIR ) || defined( MALIANG_FEATHER_FUR ) || defined( MALIANG_FEATHER )
+				float3 StrandDir = MaliangSafeNormalize( MaliangSurfaceB( S ), float3( 0.0f, 1.0f, 0.0f ) );
+				float sinThI = clamp( dot( LDir, StrandDir ), -0.995f, 0.995f );
+				float sinThO = clamp( dot( S.V, StrandDir ), -0.995f, 0.995f );
+				float thH = 0.5f * ( asin( sinThI ) + asin( sinThO ) );
+				float thD = 0.5f * ( asin( sinThO ) - asin( sinThI ) );
+				float cosThD = max( cos( thD ), 0.08f );
+				float betaM = clamp( S.Roughness * S.Roughness, 0.06f, 0.65f );
+				float tiltShift = S.ConvexEdge;
+				float dR = thH - ( -0.052f + tiltShift );
+				float dTT = thH - ( 0.026f + tiltShift * 0.75f );
+				float dTRT = thH - ( 0.082f + tiltShift * 0.70f );
+				float mR = exp( -( dR * dR ) / max( 2.0f * betaM * betaM, 0.008f ) ) / max( betaM * 2.5066f, 0.16f );
+				float mTT = exp( -( dTT * dTT ) / max( 0.5f * betaM * betaM, 0.004f ) ) / max( betaM * 1.2533f, 0.10f );
+				float mTRT = exp( -( dTRT * dTRT ) / max( 4.0f * betaM * betaM, 0.016f ) ) / max( betaM * 3.5449f, 0.22f );
+
+				float3 Vp = S.V - StrandDir * sinThO;
+				float3 Lp = LDir - StrandDir * sinThI;
+				float cosPhi = clamp( dot( MaliangSafeNormalize( Vp, S.N ), MaliangSafeNormalize( Lp, S.N ) ), -1.0f, 1.0f );
+				float4 Az = MaliangSampleHairAzimuth( cosPhi, clamp( S.Roughness, 0.14f, 0.82f ) );
+
+				float fh = 1.0f - cosThD;
+				float fh2 = fh * fh;
+				float fCuticle = 0.046f + 0.954f * ( fh2 * fh2 * fh );
+				float3 MelaninTT = float3( MaliangSafePow( S.BaseColor.r, 0.55f ), MaliangSafePow( S.BaseColor.g, 0.55f ), MaliangSafePow( S.BaseColor.b, 0.55f ) );
+				float3 MelaninTRT = S.BaseColor * ( 0.52f + 0.88f * S.BaseColor );
+				float wrapVis = lerp( 0.28f, 1.0f, ShadowTerm ) * S.MicroAO;
+				float hairLit = saturate( RawNdotL * 0.55f + 0.45f );
+				float ttW = saturate( ML_CFG_HAIR_TT_SCATTER );
+				float3 LobeR = float3( 0.98f, 0.97f, 0.95f ) * ( mR * Az.r * fCuticle * NdotL * ShadowTerm * S.SpecAO * 0.34f );
+				float3 LobeTT = MelaninTT * ( mTT * Az.g * ttW * wrapVis * 0.28f );
+				float3 LobeTRT = MelaninTRT * ( mTRT * Az.b * hairLit * ShadowTerm * S.MicroAO * 0.32f );
+				float3 MultiHair = S.BaseColor * ( Az.a * hairLit * wrapVis * 0.24f );
+				DirectOut += LInt * ( ( LobeR + LobeTT + LobeTRT ) * ML_CFG_HAIR_SHEEN + MultiHair );
+				return;
+			#endif
+
+			#ifdef MALIANG_SKIN
+				if ( RawNdotL > -0.35f )
+				{
+					float skinCurv = S.ConvexEdge;
+					float sssMix = saturate( ML_CFG_SKIN_SSS );
+					float3 sssDiff = lerp( vec3( NdotL ), MaliangSampleSkinSSS( RawNdotL, skinCurv ), sssMix );
+					float penRed = MaliangSampleSkinShadowScatter( ShadowTerm, skinCurv );
+					float3 shCol = lerp( vec3( ShadowTerm ), saturate( vec3( ShadowTerm ) + float3( 0.34f, 0.09f, 0.03f ) * penRed ), sssMix );
+					float microS = MaliangMicroShadow( max( NdotL, 0.05f ), S.MicroAO );
+					DirectOut += ( S.BaseColor * 0.31830989f ) * sssDiff * LInt * ( shCol * microS );
+
+					if ( NdotL > 1e-4f )
+					{
+						float Alpha = max( S.Alpha, 0.08f );
+						float3 H = MaliangSafeNormalize( S.V + LDir, S.N );
+						float NoH = saturate( dot( S.N, H ) );
+						float LoH = saturate( dot( LDir, H ) );
+						float t = 1.0f - LoH;
+						float t2 = t * t;
+						float F_sk = 0.028f + 0.972f * ( t2 * t2 * t );
+						float aOil = max( Alpha * 0.36f, 0.045f );
+						float dWide = MaliangDGGX( NoH, Alpha * Alpha ) * MaliangVSmithGGXFast( S.NdotV, NdotL, Alpha );
+						float dOil = MaliangDGGX( NoH, aOil * aOil ) * MaliangVSmithGGXFast( S.NdotV, NdotL, aOil );
+						float dualSpec = lerp( dWide, dWide * 0.85f + dOil * 0.15f, saturate( ML_CFG_SKIN_PORE_SHEEN ) );
+						float VisSk = ShadowTerm * MaliangMicroShadow( NdotL, S.MicroAO );
+						DirectOut += LInt * ( F_sk * dualSpec * NdotL * VisSk );
+					}
+				}
+				return;
+			#endif
+
 			if ( NdotL > 1e-4f )
 			{
 				float Alpha = max( S.Alpha, 0.045f );
@@ -396,16 +524,51 @@ PixelShader =
 					F = lerp( F, S.ThinFilmF, S.ThinFilmW );
 				}
 				float3 LVis = LInt * Vis;
-				DirectOut += ( F + ( F * S.F0 ) * DirectMsScale ) * ( LVis * ( SpecDV * SpecAtten ) );
+				float3 BaseLight = ( F + ( F * S.F0 ) * DirectMsScale ) * ( LVis * ( SpecDV * SpecAtten ) );
 
 				if ( S.Metalness < 0.995f )
 				{
 					float3 DiffAlbedo = S.BaseColor * ( 1.0f - S.Metalness );
-					float EonMix = saturate( ML_CFG_DIFFUSE_EON );
-					float3 DiffBRDF = ( EonMix > 0.01f )
-						? lerp( DiffAlbedo * 0.31830989f, MaliangEvalEONFast( DiffAlbedo, saturate( S.Roughness * S.Roughness ), EonEFo, LDir, S.V, NdotL, S.NdotV ), EonMix )
-						: ( DiffAlbedo * 0.31830989f );
-					DirectOut += DiffBRDF * saturate( vec3( 1.0f ) - F ) * ( LVis * NdotL );
+					#ifdef MALIANG_VELVET
+						float vDirAlb;
+						float vSheen = MaliangAtomSheenLTC( S.N, S.V, LDir, clamp( S.Roughness * 0.65f, 0.22f, 0.58f ), vDirAlb );
+						float3 vTint = lerp( DiffAlbedo * 1.45f + vec3( 0.04f ), vec3( 1.0f ), 0.16f );
+						BaseLight = BaseLight * 0.18f + ( DiffAlbedo * ( 0.18f * saturate( 1.0f - vDirAlb * ML_CFG_SILK_SHEEN ) ) + vTint * ( vSheen * 0.85f * ML_CFG_SILK_SHEEN ) ) * ( LVis * NdotL );
+					#elif defined( MALIANG_TEETH )
+						float3 tDiff = lerp( vec3( NdotL ), MaliangSampleSkinSSS( RawNdotL, 0.35f ), 0.45f );
+						BaseLight += ( DiffAlbedo * 0.31830989f ) * saturate( vec3( 1.0f ) - F ) * tDiff * LVis;
+					#else
+						float EonMix = saturate( ML_CFG_DIFFUSE_EON );
+						float3 DiffBRDF = ( EonMix > 0.01f )
+							? lerp( DiffAlbedo * 0.31830989f, MaliangEvalEONFast( DiffAlbedo, saturate( S.Roughness * S.Roughness ), EonEFo, LDir, S.V, NdotL, S.NdotV ), EonMix )
+							: ( DiffAlbedo * 0.31830989f );
+						BaseLight += DiffBRDF * saturate( vec3( 1.0f ) - F ) * ( LVis * NdotL );
+					#endif
+				}
+
+				if ( S.CoatW > 0.01f )
+				{
+					#if defined( MALIANG_EYE ) || defined( MALIANG_PORCELAIN_CRACKLE ) || defined( MALIANG_NEURAL_BROCADE ) || defined( MALIANG_TEETH )
+						float3 CoatN = S.GeoN;
+					#else
+						float3 CoatN = MaliangSafeNormalize( lerp( S.N, S.GeoN, 0.42f ), S.N );
+					#endif
+					float cNoV = saturate( dot( CoatN, S.V ) ) + 1e-5f;
+					float cNoL = saturate( dot( CoatN, LDirSpec ) );
+					float3 cH = MaliangSafeNormalize( S.V + LDirSpec, CoatN );
+					float cNoH = saturate( dot( CoatN, cH ) );
+					float cLoH = saturate( dot( LDirSpec, cH ) );
+					float cA = max( S.CoatR * S.CoatR, 0.0012f );
+					float cD = min( MaliangDGGX( cNoH, cA * cA ), 2400.0f );
+					float cV = MaliangVSmithGGXFast( cNoV, cNoL, cA );
+					float ct = 1.0f - cLoH;
+					float ct2 = ct * ct;
+					float cF = 0.04f + 0.96f * ( ct2 * ct2 * ct );
+					DirectOut += BaseLight * ( 1.0f - saturate( S.CoatW * cF ) ) + LVis * ( cD * cV * cF * cNoL * SpecNorm * S.CoatW );
+				}
+				else
+				{
+					DirectOut += BaseLight;
 				}
 			}
 			if ( SssStrength > 0.01f && SssThickness > 0.01f )

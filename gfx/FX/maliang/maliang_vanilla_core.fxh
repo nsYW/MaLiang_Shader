@@ -130,8 +130,8 @@ PixelShader =
 				float g = 1.0f - NdotV;
 				float Fuzz = ( g * g * g ) * saturate( NdotL * 0.5f + 0.5f );
 				float skinLum = saturate( dot( DiffuseRGB, float3( 0.2126f, 0.7152f, 0.0722f ) ) );
-				float3 PeachTint = lerp( DiffuseRGB * 1.25f + vec3( 0.02f ), DiffuseRGB * 0.75f + vec3( 0.25f ), smoothstep( 0.08f, 0.45f, skinLum ) );
-				float3 PeachRim = ( DiffIBL + EffKeyCol * 0.16f ) * PeachTint * ( Fuzz * 0.10f );
+				float3 PeachTint = lerp( DiffuseRGB * 1.12f, DiffuseRGB * 0.78f + vec3( 0.20f ), smoothstep( 0.08f, 0.45f, skinLum ) );
+				float3 PeachRim = ( DiffIBL + EffKeyCol * 0.14f ) * PeachTint * ( Fuzz * 0.08f * smoothstep( 0.03f, 0.22f, skinLum ) );
 				Color += ( PoreSpec + PeachRim ) * sp;
 			}
 		}
@@ -423,11 +423,11 @@ PixelShader =
 			float g = 1.0f - NdotV;
 			float Grazing = g * g * ( 0.35f + 0.65f * g );
 			float3 SheenAlbedo = lerp( SafeAlbedo, float3( 0.18f, 0.16f, 0.14f ), 0.30f * saturate( Roughness ) );
-			float3 MicroSheen = ( max( DiffIBL, vec3( 0.0f ) ) * 0.35f + BounceEnv * 0.16f ) * SheenAlbedo * ( Grazing * Dielectric );
-			float3 AlbedoBounce = max( DiffIBL, vec3( 0.0f ) ) * SafeAlbedo * ( 0.55f * Dielectric * DarkW );
-			Color = CleanCol * ( 1.0f + 0.24f * s * DarkW )
+			float3 MicroSheen = ( max( DiffIBL, vec3( 0.0f ) ) * 0.30f + BounceEnv * 0.14f ) * SheenAlbedo * ( Grazing * Dielectric );
+			float3 AlbedoBounce = max( DiffIBL, vec3( 0.0f ) ) * SafeAlbedo * ( 0.46f * Dielectric * DarkW );
+			Color = CleanCol * ( 1.0f + 0.20f * s * DarkW )
 				+ AlbedoBounce * s
-				+ BounceEnv * SafeAlbedo * ( 0.72f * s * DarkW )
+				+ BounceEnv * SafeAlbedo * ( 0.52f * s * DarkW )
 				+ MicroSheen * s;
 		}
 

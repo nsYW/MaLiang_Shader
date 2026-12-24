@@ -281,9 +281,9 @@ VertexShader =
 						float ShieldGF;
 						LocalP = MaliangApplyShieldDeflect( CenterPos + DriftLocal, 0.0f, ShieldGF );
 						SizeAnim *= ( 1.0f + 0.22f * ShieldGF );
-						float InFrontF = ( 1.0f - smoothstep( -26.0f * bsB, -4.0f * bsB, LocalP.z ) ) * ( 1.0f - smoothstep( 12.0f * bsB, 28.0f * bsB, abs( LocalP.x ) ) ) * smoothstep( 124.0f * bsB, 144.0f * bsB, LocalP.y ) * ( 1.0f - smoothstep( 168.0f * bsB, 186.0f * bsB, LocalP.y ) );
-						OpacityAnim *= ( 1.0f - ML_CFG_FACE_AVOID_STRENGTH * InFrontF );
 						float3 Drift = mul( CastTo3x3( WorldMatrix ), LocalP - CenterPos );
+						float3 HeadWorldB = mul( WorldMatrix, float4( 0.0f, 156.0f * bsB, -2.0f * bsB, 1.0f ) ).xyz;
+						OpacityAnim *= MaliangFaceFrustumAvoid( PivotWorld + Drift, HeadWorldB, 21.0f * bsB * AvgScale, ML_CFG_FACE_AVOID_STRENGTH );
 					#elif defined( MALIANG_RADIAL_EXPAND )
 						#if defined( MALIANG_EXPAND_DIST )
 							float ExpandDist = MALIANG_EXPAND_DIST;
@@ -328,6 +328,7 @@ VertexShader =
 					float3 ParticleWorld = PivotWorld + Drift;
 					float3 Forward, Right, Up;
 					MaliangBillboardBasis( ParticleWorld, Forward, Right, Up );
+					SizeAnim = MaliangClampScreenSize( SizeAnim, ParticleWorld, 0.0020f, 0.42f );
 
 					#if defined( MALIANG_MIST_EXPAND ) && !defined( MALIANG_RADIAL_EXPAND )
 						float3 MeshAxisX = MaliangSafeNormalize( float3( GetMatrixData( WorldMatrix, 0, 0 ), GetMatrixData( WorldMatrix, 1, 0 ), GetMatrixData( WorldMatrix, 2, 0 ) ), float3( 1.0f, 0.0f, 0.0f ) );
@@ -639,9 +640,9 @@ VertexShader =
 						float dR_c = lerp( -44.0f, 18.0f, uUp ) * ML_CFG_VORTEX_RADIAL_PULL;
 						float dY_c = lerp( 26.0f, 140.0f, uUp ) * ML_CFG_VORTEX_BUOYANCY;
 						VelLocal = float3( -sTh * R_cur * AngVel * DirSign + cTh * dR_c, dY_c, cTh * R_cur * AngVel * DirSign + sTh * dR_c ) + CurlC * 1.8f;
-						float InFrontFace = ( 1.0f - smoothstep( -26.0f * bsV, -10.0f * bsV, RotP.z ) ) * ( 1.0f - smoothstep( 14.0f * bsV, 28.0f * bsV, abs( RotP.x ) ) ) * smoothstep( 128.0f * bsV, 144.0f * bsV, RotP.y ) * ( 1.0f - smoothstep( 170.0f * bsV, 186.0f * bsV, RotP.y ) );
-						float FrontSoftC = 1.0f - 0.42f * ( 1.0f - smoothstep( -28.0f * bsV, -4.0f * bsV, RotP.z ) );
-						Fade *= ( 1.0f - ML_CFG_FACE_AVOID_STRENGTH * InFrontFace ) * FrontSoftC;
+						float3 HeadWorldVC = mul( WorldMatrix, float4( 0.0f, 156.0f * bsV, -2.0f * bsV, 1.0f ) ).xyz;
+						float3 PartWorldVC = mul( WorldMatrix, float4( RotP, 1.0f ) ).xyz;
+						Fade *= MaliangFaceFrustumAvoid( PartWorldVC, HeadWorldVC, 22.0f * bsV * AvgScale, ML_CFG_FACE_AVOID_STRENGTH );
 					}
 					else
 					{
@@ -665,9 +666,9 @@ VertexShader =
 							float R_safe = max( length( RotP.xz ), 35.0f * bsV );
 							RotP.xz = ( RotP.xz / max( length( RotP.xz ), 0.001f ) ) * R_safe;
 							VelLocal = float3( -sTh * R_cur * AngVel * DirSign + cTh * dR_dt, 54.0f * SpeedVar * ML_CFG_VORTEX_BUOYANCY, cTh * R_cur * AngVel * DirSign + sTh * dR_dt ) + CurlE * 2.0f;
-							float InFrontFace = ( 1.0f - smoothstep( -26.0f * bsV, -10.0f * bsV, RotP.z ) ) * ( 1.0f - smoothstep( 14.0f * bsV, 28.0f * bsV, abs( RotP.x ) ) ) * smoothstep( 128.0f * bsV, 144.0f * bsV, RotP.y ) * ( 1.0f - smoothstep( 170.0f * bsV, 186.0f * bsV, RotP.y ) );
-							float FrontSoftT = 1.0f - 0.42f * ( 1.0f - smoothstep( -28.0f * bsV, -4.0f * bsV, RotP.z ) );
-							Fade *= ( 1.0f - ML_CFG_FACE_AVOID_STRENGTH * InFrontFace ) * FrontSoftT;
+							float3 HeadWorldVT = mul( WorldMatrix, float4( 0.0f, 156.0f * bsV, -2.0f * bsV, 1.0f ) ).xyz;
+							float3 PartWorldVT = mul( WorldMatrix, float4( RotP, 1.0f ) ).xyz;
+							Fade *= MaliangFaceFrustumAvoid( PartWorldVT, HeadWorldVT, 22.0f * bsV * AvgScale, ML_CFG_FACE_AVOID_STRENGTH );
 						#else
 							VortexCY = 112.0f * bsV;
 						#endif
@@ -712,6 +713,7 @@ VertexShader =
 				SizeAnim = BaseSize * MaliangEvalSizeCurve( Life, ML_CFG_VORTEX_SIZE_START, ML_CFG_VORTEX_SIZE_PEAK, ML_CFG_VORTEX_SIZE_END ) * Breathe;
 
 				float3 ParticleWorld = mul( WorldMatrix, float4( RotP, 1.0f ) ).xyz;
+				SizeAnim = MaliangClampScreenSize( SizeAnim, ParticleWorld, 0.0020f, 0.36f );
 				float3 VelWorld = mul( CastTo3x3( WorldMatrix ), VelLocal );
 				float3 Forward, Right, Up;
 				MaliangBillboardBasis( ParticleWorld, Forward, Right, Up );

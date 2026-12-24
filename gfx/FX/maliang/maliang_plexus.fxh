@@ -35,14 +35,15 @@ VertexShader =
 				float3 HashKey = floor( CenterPos + 0.5f );
 				float3 H = MaliangHash3( HashKey, frac( dot( HashKey, float3( 0.013f, 0.017f, 0.023f ) ) ), ModeId );
 
+				float3 ParticleWorld = mul( WorldMatrix, float4( LiveP, 1.0f ) ).xyz;
 				float bsP = max( ML_CFG_BODY_SCALE, 0.25f );
-				float FaceAvoid = 1.0f;
 				#ifdef MALIANG_HEAD_SPACE
-					float InFront = ( 1.0f - smoothstep( -26.0f * bsP, -4.0f * bsP, LiveP.z ) ) * ( 1.0f - smoothstep( 14.0f * bsP, 30.0f * bsP, abs( LiveP.x ) ) ) * smoothstep( -24.0f * bsP, -6.0f * bsP, LiveP.y ) * ( 1.0f - smoothstep( 18.0f * bsP, 34.0f * bsP, LiveP.y ) );
+					float3 HeadLocal = float3( 0.0f, 0.0f, -2.0f * bsP );
 				#else
-					float InFront = ( 1.0f - smoothstep( -26.0f * bsP, -4.0f * bsP, LiveP.z ) ) * ( 1.0f - smoothstep( 14.0f * bsP, 30.0f * bsP, abs( LiveP.x ) ) ) * smoothstep( 122.0f * bsP, 142.0f * bsP, LiveP.y ) * ( 1.0f - smoothstep( 168.0f * bsP, 188.0f * bsP, LiveP.y ) );
+					float3 HeadLocal = float3( 0.0f, 156.0f * bsP, -2.0f * bsP );
 				#endif
-				FaceAvoid = 1.0f - ML_CFG_FACE_AVOID_STRENGTH * InFront;
+				float3 HeadWorld = mul( WorldMatrix, float4( HeadLocal, 1.0f ) ).xyz;
+				float FaceAvoid = MaliangFaceFrustumAvoid( ParticleWorld, HeadWorld, 20.0f * bsP * AvgScale, ML_CFG_FACE_AVOID_STRENGTH );
 				float FinalOpacity = saturate( LifeFade * FaceAvoid );
 				if ( FinalOpacity < 0.015f )
 				{
@@ -52,12 +53,11 @@ VertexShader =
 					return Out;
 				}
 
-				float3 ParticleWorld = mul( WorldMatrix, float4( LiveP, 1.0f ) ).xyz;
 				float3 Forward, Right, Up;
 				MaliangBillboardBasis( ParticleWorld, Forward, Right, Up );
 
 				float Pulse = 0.86f + 0.22f * sin( T * ( 2.2f + 1.8f * H.y ) + H.x * 29.0f );
-				float HalfSize = max( BaseUV1.y, 0.4f ) * AvgScale * ML_CFG_GLOBAL_SCALE * ML_CFG_SPARK_SCALE * Pulse * ( 1.0f + 0.28f * HitFlash );
+				float HalfSize = MaliangClampScreenSize( max( BaseUV1.y, 0.4f ) * AvgScale * ML_CFG_GLOBAL_SCALE * ML_CFG_SPARK_SCALE * Pulse * ( 1.0f + 0.28f * HitFlash ), ParticleWorld, 0.0022f, 0.14f );
 				float3 FinalWorld = ParticleWorld + Right * ( Corner.x * HalfSize ) + Up * ( Corner.y * HalfSize );
 
 				Out.WorldSpacePos = FinalWorld;
@@ -133,7 +133,7 @@ VertexShader =
 				float3 FallbackAxis = ( abs( SegDir.y ) < 0.99f ) ? float3( 0.0f, 1.0f, 0.0f ) : float3( 1.0f, 0.0f, 0.0f );
 				RibSide = ( RibLen > 0.001f ) ? ( RibSide / RibLen ) : MaliangSafeNormalize( cross( SegDir, FallbackAxis ), float3( 1.0f, 0.0f, 0.0f ) );
 
-				float HalfW = ML_CFG_PLEXUS_LINE_WIDTH * ( 0.42f + 0.72f * Prox ) * ML_CFG_GLOBAL_SCALE * AvgScale;
+				float HalfW = MaliangClampScreenSize( ML_CFG_PLEXUS_LINE_WIDTH * ( 0.42f + 0.72f * Prox ) * ML_CFG_GLOBAL_SCALE * AvgScale, CenterW, 0.0014f, 0.045f );
 				float3 FinalWorld = CenterW + RibSide * ( Side * HalfW );
 
 				float3 MidL = lerp( PA, PB, u );

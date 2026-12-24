@@ -1936,3 +1936,50 @@ Effect maliang_vfx_volumetric_cloud_vortex
 	DepthStencilState = "maliang_depth_ro"
 	Defines = { "MALIANG_VOL_VORTEX" }
 }
+
+Effect maliang_velvet
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "MALIANG_VELVET" "MALIANG_SKIP_CURVATURE" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_velvetShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_feather_irid
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	BlendState = "maliang_alpha_to_coverage"
+	RasterizerState = "maliang_no_cull"
+	Defines = { "MALIANG_FEATHER" "MALIANG_SKIP_CURVATURE" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_feather_iridShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_teeth
+{
+	VertexShader = "VS_maliang_standard"
+	PixelShader = "PS_maliang_pbr"
+	Defines = { "MALIANG_TEETH" "MALIANG_SKIP_CURVATURE" "PDX_MESH_BLENDSHAPES" }
+}
+
+Effect maliang_teethShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_shadow_rs"
+	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
+}

@@ -339,40 +339,64 @@ PixelShader =
 				float R = length( C );
 				clip( 0.99f - R );
 
-				float Theta = MaliangSafeAtan2( C.y, C.x );
-				float HorizonR = 0.28f;
+				float3 CamVecW = MaliangSafeNormalize( Input.WorldSpacePos - CameraPosition, float3( 0.0f, 0.0f, 1.0f ) );
+				float3 CardN = MaliangSafeNormalize( Input.Normal, float3( 0.0f, 0.0f, 1.0f ) );
+				float3 UpRef = ( abs( CardN.y ) < 0.95f ) ? float3( 0.0f, 1.0f, 0.0f ) : float3( 1.0f, 0.0f, 0.0f );
+				float3 CardR = MaliangSafeNormalize( cross( UpRef, CardN ), float3( 1.0f, 0.0f, 0.0f ) );
+				float3 CardU = cross( CardN, CardR );
+				float3 ViewDir3 = MaliangSafeNormalize( float3( dot( CamVecW, CardR ), dot( CamVecW, CardU ), max( abs( dot( CamVecW, CardN ) ), 0.35f ) ), float3( 0.0f, 0.0f, 1.0f ) );
 
-				float VoidMask = 1.0f - smoothstep( HorizonR - 0.015f, HorizonR + 0.025f, R );
-				float PhotonD = ( R - HorizonR - 0.024f ) * 30.0f;
+				float Rs = 0.26f;
+				float b = max( R, 0.02f );
+				float VoidMask = 1.0f - smoothstep( Rs - 0.012f, Rs + 0.022f, R );
+				float PhotonD = ( R - Rs * 1.12f ) * 34.0f;
 				float PhotonRing = exp( -( PhotonD * PhotonD ) );
 
-				float2 SwirlUV = float2( Theta * 0.31831f - T * 0.22f + ( 0.44f / max( R, 0.16f ) ), R * 1.45f - T * 0.18f );
-				float2 c2 = MaliangSampleVolume3DLod0( MaliangNoiseLUT, float3( SwirlUV, T * 0.24f ), 0.28f * ML_CFG_GLOBAL_TURBULENCE );
+				float deflect = clamp( ( 1.85f * Rs * Rs ) / max( b * b, Rs * Rs * 0.85f ), 0.0f, 2.2f );
+				float2 rad2 = C / max( R, 1e-4f );
+				float3 DeflDirW = MaliangSafeNormalize( CamVecW - ( CardR * rad2.x + CardU * rad2.y ) * ( deflect * 0.55f ), CamVecW );
+				float3 LensedEnv = PdxTexCubeLod( EnvironmentMap, mul( CastTo3x3( CubemapYRotation ), DeflDirW ), 0.5f ).rgb * CubemapIntensity;
+				float EinsteinAmp = 1.0f + 1.8f * exp( -( ( R - Rs * 1.38f ) * 9.0f ) * ( ( R - Rs * 1.38f ) * 9.0f ) );
+
+				float3 DiskN = normalize( float3( 0.16f, 0.93f, -0.33f ) );
+				float3 RayO3 = float3( C.x, C.y, -2.2f );
+				float3 RayD3 = normalize( float3( C * 0.24f, 1.0f ) + ViewDir3 * 0.35f );
+				float denomD = dot( RayD3, DiskN );
+				float tDisk = -dot( RayO3, DiskN ) / ( ( abs( denomD ) > 0.05f ) ? denomD : 0.05f );
+				float3 pDisk = RayO3 + RayD3 * clamp( tDisk, 0.1f, 5.0f );
+				float rDisk = length( pDisk );
+				float phiDisk = MaliangSafeAtan2( pDisk.z, pDisk.x );
+				float2 SwirlUV = float2( phiDisk * 0.31831f - MaliangWrapScroll( T, 0.24f ) + ( 0.42f / max( rDisk, 0.18f ) ), rDisk * 1.35f - MaliangWrapScroll( T, 0.16f ) );
+				float2 c2 = MaliangSampleVolume3DLod0( MaliangNoiseLUT, float3( SwirlUV, T * 0.26f ), 0.30f * ML_CFG_GLOBAL_TURBULENCE );
 
 				float2 Ctilt = float2( C.x * 0.961f - C.y * 0.276f, C.x * 0.276f + C.y * 0.961f );
-				float DiskY = abs( Ctilt.y + sin( Ctilt.x * 3.14f - T * 0.7f ) * 0.020f );
-				float DiskD = DiskY * 7.8f;
-				float DiskBand = exp( -( DiskD * DiskD ) ) * smoothstep( HorizonR - 0.01f, HorizonR + 0.06f, R ) * ( 1.0f - smoothstep( 0.40f, 0.98f, R ) );
-				float LensD = ( R - 0.39f - 0.032f * c2.x ) * 11.5f;
-				float LensArc = exp( -( LensD * LensD ) ) * ( 0.34f + 0.66f * abs( sin( Theta + 0.28f ) ) );
-				float Accretion = saturate( ( DiskBand * ( 0.74f + 0.82f * c2.x ) + LensArc * ( 0.60f + 0.68f * c2.y ) ) * ( 1.0f - smoothstep( 0.64f, 0.99f, R ) ) );
+				float DiskY = abs( Ctilt.y + sin( Ctilt.x * 3.14f - T * 0.7f ) * 0.018f );
+				float PrimaryDisk = exp( -( DiskY * 8.2f ) * ( DiskY * 8.2f ) ) * smoothstep( Rs * 1.02f, Rs * 1.35f, R ) * ( 1.0f - smoothstep( 0.42f, 0.97f, R ) );
+				float UpperArchD = ( R - Rs * 1.44f - 0.035f * c2.x ) * 11.5f;
+				float DualEinsteinArc = exp( -( UpperArchD * UpperArchD ) ) * ( 0.38f + 0.62f * abs( sin( MaliangSafeAtan2( C.y, C.x ) + 0.28f ) ) );
+				float Accretion = saturate( ( PrimaryDisk * ( 0.76f + 0.85f * c2.x ) + DualEinsteinArc * ( 0.64f + 0.72f * c2.y ) ) * ( 1.0f - smoothstep( 0.66f, 0.99f, R ) ) );
 
-				float Doppler = saturate( 0.5f - 0.5f * ( C.x / max( R, 0.15f ) ) );
-				float3 RedShift = float3( 1.00f, 0.42f, 0.12f );
-				float3 BlueShift = float3( 0.24f, 0.74f, 1.00f );
-				float3 PhotonGold = float3( 1.00f, 0.88f, 0.48f );
-				float3 AccCol = lerp( RedShift, BlueShift, Doppler * 0.72f + c2.y * 0.20f );
-				float3 HaloCol = lerp( AccCol, PhotonGold, saturate( PhotonRing * 0.85f + DiskBand * 0.35f ) );
+				float beta = 0.42f;
+				float vLos = clamp( -Ctilt.x / max( R, 0.18f ), -1.0f, 1.0f );
+				float dopplerD = 0.907f / max( 1.0f - beta * vLos, 0.28f );
+				float beaming = clamp( dopplerD * dopplerD * dopplerD * 0.55f, 0.25f, 2.85f );
+				float dopplerT = saturate( ( dopplerD - 0.62f ) * 1.15f );
+				float3 RedShift = float3( 1.00f, 0.34f, 0.09f );
+				float3 BlueShift = float3( 0.36f, 0.80f, 1.00f );
+				float3 PhotonGold = float3( 1.00f, 0.90f, 0.54f );
+				float3 AccCol = lerp( RedShift, BlueShift, saturate( dopplerT * 0.78f + c2.y * 0.18f ) ) * beaming;
+				float3 HaloCol = lerp( AccCol, PhotonGold, saturate( PhotonRing * 0.82f ) );
+				float LensVis = ( 1.0f - VoidMask ) * ( 1.0f - smoothstep( 0.42f, 0.96f, R ) ) * 0.35f;
 
-				float GlowA = saturate( PhotonRing * 0.96f + Accretion * 0.88f );
+				float GlowA = saturate( PhotonRing * 0.96f + Accretion * 0.88f + LensVis );
 				float SoftBody = MaliangSoftBodyFade( Input.Tangent, 0.0f, ML_CFG_SDF_SOFTNESS * 0.70f );
-				float Alpha = saturate( max( VoidMask * 0.94f, GlowA ) * SoftBody * ML_CFG_GLOBAL_OPACITY );
+				float Alpha = saturate( max( VoidMask * 0.96f, GlowA ) * SoftBody * ML_CFG_GLOBAL_OPACITY );
 				Alpha = MaliangApplyOpacity( Alpha, Input.Position.xy, Input.InstanceIndex );
 				clip( Alpha - 0.010f );
 
-				float3 VoidRGB = float3( 0.010f, 0.008f, 0.022f );
-				float3 BrightRGB = MaliangToneGuard( HaloCol * ( 1.38f + 0.85f * PhotonRing ) * ML_CFG_GLOBAL_GLOW, 0.80f, 1.98f, 0.03f );
-				float3 FinalRGB = lerp( BrightRGB, VoidRGB, VoidMask * ( 1.0f - PhotonRing * 0.75f ) );
+				float3 VoidRGB = float3( 0.006f, 0.005f, 0.014f );
+				float3 BrightRGB = MaliangToneGuard( ( HaloCol * ( 1.25f + 0.80f * PhotonRing ) + LensedEnv * ( EinsteinAmp * LensVis ) ) * ML_CFG_GLOBAL_GLOW, 0.85f, 2.20f, 0.03f );
+				float3 FinalRGB = lerp( BrightRGB, VoidRGB, VoidMask * ( 1.0f - PhotonRing * 0.72f ) );
 				return MaliangPackOutput( float4( FinalRGB, Alpha ), vec4( 0.0f ) );
 			}
 		]]
