@@ -1474,6 +1474,12 @@ def cmd_check_mod(args: argparse.Namespace) -> int:
         txt = af.read_text(encoding="utf-8", errors="replace")
         for ln, line in enumerate(txt.splitlines(), 1):
             code_part = line.split("#", 1)[0]
+            for sfm in re.finditer(r'\bshader_file\s*=\s*"([^"]+)"', code_part):
+                sf_rel = sfm.group(1)
+                if "maliang" in sf_rel.lower() or "fx_" in sf_rel.lower():
+                    sf_name = Path(sf_rel).name
+                    if not any((fr / sf_name).exists() for fr in fx_roots):
+                        issues.append(f"[ASSET_MISSING_SHADER_FILE] {af.relative_to(mod_dir)}:{ln}: shader_file '{sf_rel}' not found in {fx_root}")
             for sm in re.finditer(r'\bshader\s*=\s*"((?:maliang_|fx_)\w+)"', code_part):
                 sh = sm.group(1)
                 asset_refs += 1
