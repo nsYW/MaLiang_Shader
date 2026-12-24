@@ -2,13 +2,13 @@ PixelShader =
 {
 	TextureSampler MaliangOpticsLUT
 	{
-		Index = 14
+		Index = 15
 		MagFilter = "Linear"
 		MinFilter = "Linear"
 		MipFilter = "Point"
 		SampleModeU = "Clamp"
 		SampleModeV = "Clamp"
-		File = "loading_screen/gfx/FX/maliang_optics_lut.dds"
+		File = "gfx/FX/maliang_optics_lut.dds"
 		srgb = no
 	}
 
@@ -17,14 +17,14 @@ PixelShader =
 		float3 MaliangEU5Mesh2SampleAiryBronze( float ThickNm, float NdotV )
 		{
 			float u = saturate( ( ThickNm - 200.0f ) * 0.0025f );
-			float v = lerp( 0.251953f, 0.498047f, saturate( NdotV ) );
+			float v = lerp( 0.251953125f, 0.498046875f, saturate( NdotV ) );
 			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) ).rgb;
 		}
 
 		float3 MaliangEU5Mesh2SampleJadeBeer( float OptDepth, float Purity )
 		{
 			float u = saturate( OptDepth * 0.666667f );
-			float v = lerp( 0.751953f, 0.873047f, saturate( Purity ) );
+			float v = lerp( 0.986328125f, 0.998046875f, saturate( Purity ) );
 			return PdxTex2DLod0( MaliangOpticsLUT, float2( u, v ) ).rgb;
 		}
 

@@ -228,27 +228,22 @@ BlendState maliang_map_blend
 	BlendEnable = no
 }
 
-DepthStencilState DepthStencilState
+DepthStencilState maliang_map_ds
 {
 	StencilEnable = yes
 	FrontStencilPassOp = replace
 	StencilRef = 1
 }
 
-DepthStencilState DepthStencilStateNoReplace
+DepthStencilState maliang_map_ds_noreplace
 {
 	StencilEnable = yes
 }
 
-RasterizerState ShadowRasterizerState
+RasterizerState maliang_map_shadow_rs
 {
 	DepthBias = 40000
 	SlopeScaleDepthBias = 2
-}
-
-RasterizerState rasterizer_no_culling
-{
-	CullMode = "none"
 }
 
 Effect maliang_map_pbr
@@ -262,7 +257,7 @@ Effect maliang_map_pbrShadow
 {
 	VertexShader = "VertexPdxMeshStandardShadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
-	RasterizerState = "ShadowRasterizerState"
+	RasterizerState = "maliang_map_shadow_rs"
 }
 
 Effect maliang_map_usercolor
@@ -277,7 +272,7 @@ Effect maliang_map_usercolorShadow
 {
 	VertexShader = "VertexPdxMeshStandardShadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
-	RasterizerState = "ShadowRasterizerState"
+	RasterizerState = "maliang_map_shadow_rs"
 }
 
 Effect maliang_map_terrain_snap
@@ -285,7 +280,7 @@ Effect maliang_map_terrain_snap
 	VertexShader = "VS_maliang_map"
 	PixelShader = "PS_maliang_map"
 	BlendState = "maliang_map_blend"
-	DepthStencilState = "DepthStencilStateNoReplace"
+	DepthStencilState = "maliang_map_ds_noreplace"
 	Defines = { "PDX_MESH_SNAP_VERTICES_TO_TERRAIN" "APPLY_WINTER" "MESH_COLOR_OVERLAY" }
 }
 
@@ -293,6 +288,22 @@ Effect maliang_map_terrain_snapShadow
 {
 	VertexShader = "VertexPdxMeshStandardShadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
-	RasterizerState = "ShadowRasterizerState"
+	RasterizerState = "maliang_map_shadow_rs"
 	Defines = { "PDX_MESH_SNAP_VERTICES_TO_TERRAIN" }
+}
+
+Effect maliang_map_skinned
+{
+	VertexShader = "VS_maliang_map"
+	PixelShader = "PS_maliang_map"
+	BlendState = "maliang_map_blend"
+	Defines = { "USER_COLOR" "PDX_MESH_SKINNED" }
+}
+
+Effect maliang_map_skinnedShadow
+{
+	VertexShader = "VertexPdxMeshStandardShadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_map_shadow_rs"
+	Defines = { "PDX_MESH_SKINNED" }
 }

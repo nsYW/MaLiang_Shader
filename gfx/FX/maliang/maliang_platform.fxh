@@ -218,7 +218,6 @@ ConstantBuffer( 5 )
 	float  HasNormalMapOverride;
 	float  HasPropertiesMapOverride;
 };
-
 ConstantBuffer( SceneLightConstants )
 {
 	float4 CourtLight_Color_Intensity[20];
@@ -249,6 +248,8 @@ ConstantBuffer( SceneShadowConstants )
 
 Code
 [[
+	#ifndef MALIANG_PLATFORM_INCLUDED
+	#define MALIANG_PLATFORM_INCLUDED 1
 	float MaliangTime()
 	{
 		#if defined( MALIANG_ENGINE_VIC3 )
@@ -289,6 +290,7 @@ Code
 	{
 		return vPaletteColorEyes.rgb;
 	}
+	#endif
 ]]
 
 PixelShader =
@@ -313,7 +315,6 @@ PixelShader =
 			float Opacity = PdxMeshGetOpacity( InstanceIndex );
 			return PdxMeshApplyOpacity( Alpha, NoiseCoord, Opacity );
 		}
-
 		#if defined( MALIANG_COURT_PBR ) && !defined( MALIANG_ENGINE_VIC3 ) && !defined( MALIANG_ENGINE_EU5 )
 			float MaliangSampleCourtAtlasPCF( float2 UV, float Depth, float4 OffScale )
 			{

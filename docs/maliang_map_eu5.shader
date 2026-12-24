@@ -58,6 +58,11 @@ PixelShader =
 
 				float Alpha = PdxMeshApplyOpacity( Diffuse.a, Input.Position.xy, GetOpacity( Input.InstanceIndex ) );
 
+				#ifdef USER_COLOR
+					float4 UserColor = GetUserData( Input.InstanceIndex, 0 );
+					Diffuse.rgb = lerp( Diffuse.rgb, Overlay( Diffuse.rgb, UserColor.rgb ), saturate( Properties.r ) );
+				#endif
+
 				float3 NormalTS = UnpackRRxGNormal( NormalRaw );
 				float3x3 TBN = Create3x3( normalize( Input.Tangent ), normalize( Input.Bitangent ), normalize( Input.Normal ) );
 				float3 Normal = normalize( mul( NormalTS, TBN ) );
@@ -80,13 +85,14 @@ PixelShader =
 				Color *= lerp( 1.0f, MicroAO, 0.45f );
 				Color = MaliangCoreToneGuard( Color, ML_CFG_TONEGUARD_KNEE + 0.12f, ML_CFG_TONEGUARD_CEIL + 0.20f, 1.0f );
 
-				Color = ApplyFogOfWar( Color, Input.WorldSpacePos, FogOfWarAlpha );
-				Color = ApplyDistanceFog( Color, Input.WorldSpacePos );
-
-				#ifdef USER_COLOR
-					float4 UserColor = GetUserData( Input.InstanceIndex, 0 );
-					Color.rgb = Overlay( Color.rgb, UserColor.rgb );
-				#endif
+				float flatLerp = saturate( GetFlatMapLerp() );
+				if ( flatLerp < 0.995f )
+				{
+					float3 Unfogged = Color;
+					Color = ApplyFogOfWar( Color, Input.WorldSpacePos, FogOfWarAlpha );
+					Color = ApplyDistanceFog( Color, Input.WorldSpacePos );
+					Color = lerp( Color, Unfogged, flatLerp );
+				}
 
 				return PS_Return( Color, Alpha, MaterialProps );
 			}
@@ -99,9 +105,15 @@ BlendState maliang_map_blend
 	BlendEnable = no
 }
 
-DepthStencilState DepthStencilStateNoReplace
+DepthStencilState maliang_map_ds_noreplace
 {
 	StencilEnable = yes
+}
+
+RasterizerState maliang_map_shadow_rs
+{
+	DepthBias = 500
+	SlopeScaleDepthBias = 2
 }
 
 Effect maliang_map_pbr
@@ -115,7 +127,7 @@ Effect maliang_map_pbrShadow
 {
 	VertexShader = "VS_standard_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
-	RasterizerState = "ShadowRasterizerState"
+	RasterizerState = "maliang_map_shadow_rs"
 }
 
 Effect maliang_map_usercolor
@@ -130,7 +142,7 @@ Effect maliang_map_usercolorShadow
 {
 	VertexShader = "VS_standard_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
-	RasterizerState = "ShadowRasterizerState"
+	RasterizerState = "maliang_map_shadow_rs"
 }
 
 Effect maliang_map_terrain_snap
@@ -138,7 +150,7 @@ Effect maliang_map_terrain_snap
 	VertexShader = "VS_standard"
 	PixelShader = "PS_maliang_map"
 	BlendState = "maliang_map_blend"
-	DepthStencilState = "DepthStencilStateNoReplace"
+	DepthStencilState = "maliang_map_ds_noreplace"
 	Defines = { "PDX_MESH_SNAP_VERTICES_TO_TERRAIN" "APPLY_WINTER" }
 }
 
@@ -146,6 +158,22 @@ Effect maliang_map_terrain_snapShadow
 {
 	VertexShader = "VS_standard_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
-	RasterizerState = "ShadowRasterizerState"
+	RasterizerState = "maliang_map_shadow_rs"
 	Defines = { "PDX_MESH_SNAP_VERTICES_TO_TERRAIN" }
+}
+
+Effect maliang_map_skinned
+{
+	VertexShader = "VS_standard"
+	PixelShader = "PS_maliang_map"
+	BlendState = "maliang_map_blend"
+	Defines = { "USER_COLOR" "PDX_MESH_SKINNED" }
+}
+
+Effect maliang_map_skinnedShadow
+{
+	VertexShader = "VS_standard_shadow"
+	PixelShader = "PixelPdxMeshStandardShadow"
+	RasterizerState = "maliang_map_shadow_rs"
+	Defines = { "PDX_MESH_SKINNED" }
 }

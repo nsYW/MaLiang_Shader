@@ -21,6 +21,15 @@ VertexShader =
 		SampleModeU = "Wrap"
 		SampleModeV = "Wrap"
 	}
+	TextureSampler DiffuseMapOverride
+	{
+		Index = 9
+		MagFilter = "Linear"
+		MinFilter = "Linear"
+		MipFilter = "Linear"
+		SampleModeU = "Wrap"
+		SampleModeV = "Wrap"
+	}
 }
 
 PixelShader =
@@ -111,7 +120,7 @@ PixelShader =
 	}
 	TextureSampler MaliangNoiseLUT
 	{
-		Index = 13
+		Index = 14
 		MagFilter = "Linear"
 		MinFilter = "Linear"
 		MipFilter = "Linear"
@@ -122,7 +131,7 @@ PixelShader =
 	}
 	TextureSampler MaliangOpticsLUT
 	{
-		Index = 14
+		Index = 15
 		MagFilter = "Linear"
 		MinFilter = "Linear"
 		MipFilter = "Point"
@@ -203,6 +212,8 @@ ConstantBuffer( 5 )
 
 Code
 [[
+	#ifndef MALIANG_PLATFORM_INCLUDED
+	#define MALIANG_PLATFORM_INCLUDED 1
 	#define MALIANG_ENGINE_VIC3
 	float MaliangTime()
 	{
@@ -244,6 +255,7 @@ Code
 	{
 		return vPaletteColorEyes.rgb;
 	}
+	#endif
 ]]
 
 PixelShader =

@@ -712,6 +712,8 @@ def cmd_install(args: argparse.Namespace) -> int:
             raise SystemExit(f"Error: map shader template missing: {map_src}")
         map_dst = (dst_mod / "main_menu" / "gfx" / "FX" / "maliang_map.shader") if engine == "eu5" else (dst_fx / "maliang_map.shader")
         plan.append((map_src, map_dst))
+        if engine == "eu5" and (root / "docs" / "maliang_eu5_mesh2.shader").exists():
+            plan.append((root / "docs" / "maliang_eu5_mesh2.shader", dst_fx / "maliang_eu5_mesh2.shader"))
 
     for fxh in sorted((src_fx / "maliang").glob("*.fxh")):
         plan.append((plat_src if fxh.name == "maliang_platform.fxh" else fxh, dst_ml / fxh.name))
@@ -866,6 +868,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
     tpl_files = (
         sorted((root / "docs").glob("maliang_platform_*.fxh"))
         + sorted((root / "docs").glob("maliang_map_*.shader"))
+        + sorted((root / "docs").glob("maliang_eu5_mesh2.shader"))
     ) if (root / "docs").exists() else []
     pdir = Path(args.presets_dir) if args.presets_dir else (root / "presets")
     preset_files = sorted(pdir.glob("*.shader")) if pdir.exists() else []
@@ -941,7 +944,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
                     elif ("ML_CFG_" + tok[6:]) not in reach:
                         errors.append(f"[DEAD_OV] {sp.name}::{en}: '{tok}' is not read by {vs}/{ps}")
 
-    for map_sp in [p for p in (shader_files + tpl_files) if "maliang_map" in p.name]:
+    for map_sp in [p for p in (shader_files + tpl_files) if ("maliang_map" in p.name or "mesh2" in p.name)]:
         m_txt = map_sp.read_text(encoding="utf-8")
         m_names = re.findall(r"\bEffect\s+(\w+)\s*\{", m_txt)
         total_effects += len(m_names)
@@ -999,6 +1002,8 @@ def _find_hlsl_compiler(engine: str) -> tuple[str, Path]:
 
 
 def _bench_search_roots(engine: str, fx_dir: Path, game_dir: Path) -> list[Path]:
+    if (game_dir / "cw").exists():
+        return [fx_dir, game_dir]
     if engine == "eu5":
         return [
             fx_dir,
@@ -1176,7 +1181,7 @@ def _parse_pdxfx_stage(txt: str, stage: str) -> tuple[list[str], list[tuple[str,
     return includes, items, maincodes
 
 
-def _flatten_pdxfx_stage(engine: str, fx_dir: Path, game_dir: Path, stage: str) -> tuple[str, dict[str, tuple[str, str, str]]]:
+def _flatten_pdxfx_stage(engine: str, fx_dir: Path, game_dir: Path, stage: str, shader_path: Path | None = None) -> tuple[str, dict[str, tuple[str, str, str]]]:
     root = repo_root()
     roots = _bench_search_roots(engine, fx_dir, game_dir)
     plat_override = None if engine == "ck3" else (root / "docs" / f"maliang_platform_{engine}.fxh")
@@ -1258,7 +1263,8 @@ def _flatten_pdxfx_stage(engine: str, fx_dir: Path, game_dir: Path, stage: str) 
                 stage_code.append(val)
         all_mcs.update(mcs)
 
-    proc((fx_dir / "maliang.shader").read_text(encoding="utf-8"))
+    target_shader = shader_path if shader_path is not None else (fx_dir / "maliang.shader")
+    proc(target_shader.read_text(encoding="utf-8"))
     def_common = resolve_inc("cw/defines_common.fxh").read_text(encoding="utf-8", errors="replace")
     def_hlsl = resolve_inc("cw/defines_hlsl.fxh").read_text(encoding="utf-8", errors="replace")
     stage_macro = "VERTEX_SHADER" if stage == "VertexShader" else "PIXEL_SHADER"
@@ -1273,10 +1279,14 @@ def _flatten_pdxfx_stage(engine: str, fx_dir: Path, game_dir: Path, stage: str) 
         "#ifndef PdxTex2DCmpLod0\n#define PdxTex2DCmpLod0(samp,uv,v) (samp)._Texture.SampleCmpLevelZero((samp)._Sampler,(uv),(v))\n#endif",
         "#ifndef PDX_MipOffset\n#define PDX_MipOffset 0.0f\n#endif",
         "#ifndef PDX_NumMips\n#define PDX_NumMips 8.0f\n#endif",
+        "#ifndef PDX_MAX_HEIGHTMAP_COMPRESS_LEVELS\n#define PDX_MAX_HEIGHTMAP_COMPRESS_LEVELS 8\n#endif",
+        "#ifndef PDX_MAX_DETAIL_TEXTURES\n#define PDX_MAX_DETAIL_TEXTURES 64\n#endif",
+        "#ifndef ML_TEST_NO_DEFAULT_MESH_DEFINES",
         "#ifndef PDX_MESH_UV1\n#define PDX_MESH_UV1\n#endif",
         "#ifndef PDX_MESH_UV2\n#define PDX_MESH_UV2\n#endif",
         "#ifndef PDX_MESH_SKINNED\n#define PDX_MESH_SKINNED 4\n#endif",
         "#ifndef PDX_MESH_TANGENTS\n#define PDX_MESH_TANGENTS\n#endif",
+        "#endif",
         *(["Texture2D _ml_bindless_2d[] : register(t0, space9);", "#define GetBindlessTexture2DNonUniform(idx) _ml_bindless_2d[NonUniformResourceIndex(idx)]"] if engine == "eu5" else []),
         *struct_chunks,
         *cbuf_chunks,
