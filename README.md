@@ -43,109 +43,98 @@
 
 Clausewitz portrait and accessory shaders were never built for custom physics, procedural VFX, or layered material optics. There are no Compute Shaders in portrait passes, no persistent particle buffers, and vanilla `pdxmesh.shader` burns **1,759 PS instruction slots** on map assets while vanilla portraits fake skin scattering with flat emissive tints and clip alpha beards into jagged stairs.
 
-**MaLiang Shader** fixes this strictly inside standard Vertex/Pixel Shader pipelines (`vs_5_0`/`ps_5_0` DX11, `vs_6_0`/`ps_6_0` DXC DX12 & Vulkan SPIR-V, and `PDX_GLSL`), split into **21 composable `.fxh` primitive modules** (anchored by the **5-Domain Orthogonal Atom Library**: `maliang_atom_{domain,field,optic,slab,radiance}.fxh` via umbrella `maliang_atoms.fxh`, totaling **32 deduplicated single-pass atoms**) and **2 prebaked LUTs**, with **zero external runtime dependencies** and **zero shader comments** to avoid Paradox preprocessor edge cases.
+**MaLiang Shader** solves this strictly inside standard Vertex/Pixel Shader pipelines (`vs_5_0`/`ps_5_0` DX11 with **0 FXC register spills**, `vs_6_0`/`ps_6_0` DXC DX12 & Vulkan 1.1 SPIR-V validated by `spirv-val`, and `PDX_GLSL`), organized into **24 orthogonal `.fxh` modules** (including split PBR/VFX/Track B configs and the **5-Domain Orthogonal Atom Library** with **32 deduplicated single-pass atoms**) and **2 prebaked LUTs**, with **zero external runtime dependencies** and **zero shader comments**.
 
 ---
 
 ## Technical Innovations
 
-### 1. Single-Fetch 8-Band Optics Atlas (`maliang_optics_lut.dds`)
-One `256×256` RGBA16F texture packs eight optical models into horizontal UV bands, sampled at LOD0 with zero runtime integration:
-- **Airy thin-film interference** for both dielectric iridescence (scales/feathers) and oxidized bronze patina.
-- **5-Domain Orthogonal Atom Library (`maliang_atom_{domain,field,optic,slab,radiance}.fxh`)**: Distills **32 composable single-pass atoms** across Domain, Field, Optic, Slab, and Radiance modules with **zero compile-time overhead** when unused:
-  - **Always-On Physical Upgrades**: Shadow terminator softening (`ML_CFG_SHADOW_TERMINATOR`), anisotropic GGX specular on silk/bronze/brocade, analytical LTC fiber sheen (saving 1 LUT fetch) + SGGX microflake yarn BRDF, representative-point area-light specular on CK3 Royal Court, Snell cornea dome refraction (`ML_CFG_EYE_REFRACT`) on `maliang_eye`, total-internal-reflection coat darkening (`MaliangAtomCoatDarkening`) inside `MaliangAtomWetness`, and analytical 2×2 wave-Hessian RGB chromatic caustics in Track B `B3`.
-  - **Zero-Cost Opt-In Materials & Stylized Rendering**: Song Ge-ware Voronoi iron+gold crackle + normalized diffusion SSS + dual-lobe glaze (`maliang_porcelain_ge`), Yohen Tenmoku 4-order Fraunhofer diffraction + analytical Airy thin-film (`maliang_yohen_tenmoku`), thin-walled backlit translucency (`maliang_lantern_thin`), ink-wash dry-brush & mineral pigment slab (`maliang_guofeng_ink`), cel terminator + hair angel-ring highlight (`maliang_cel_toon`, `maliang_cel_hair`), top-down snow/dust/moss height-lerp accumulation (`maliang_snow_armor`, `maliang_dust_statue`), 3D seamless TPMS Gyroid openwork carving (`maliang_gyroid_jade`), CMYK woodblock halftone (`maliang_woodblock_print`), 5-tap contrast-adaptive sharpening + sub-texel nearest AA + zero-texture `NormalMap.r` emissive (`maliang_crisp_heraldry`), dual-phase flow maps (`maliang_flow_silk`), hex forcefield (`maliang_hex_shield`), holographic prism glitch (`maliang_holo_glitch`), and Jacobian-exact taper/twist/bend, conical page-curl, and helical screw-motor VS deformers (`maliang_barr_banner`, `maliang_page_curl`, `maliang_pga_relic`).
-  - **Single-Pass Procedural & Geometric Effects**: Sloshing liquid vessel (`maliang_vfx_liquid_vessel`, 269 PS slots), single-quad parallax room interior (`maliang_vfx_interior_room`, 212 PS slots), 2-bounce TIR gem dispersion fire (`maliang_vfx_gem_fire`, 314 PS slots), 8-slice blue-noise fractal pocket universe (`maliang_vfx_pocket_universe`, 141 PS slots), anamorphic lens flare (`maliang_vfx_optical_flare`, 142 PS slots), conformal Droste spiral + exact quadratic Bézier runes (`maliang_vfx_droste_runes`, 331 PS slots), 4D Hopf Villarceau fiber cage (`maliang_vfx_hopf_cage`, 170 PS slots), Poincaré `{7,3}` hyperbolic mirror (`maliang_vfx_hyperbolic_mirror`, 126 PS slots), and Goursat quartic crystal ray-trace (`maliang_vfx_goursat_crystal`, 136 PS slots).
-- **Layered Slab Algebra**: Composes multi-layer materials via closed-form Adding-Doubling (`SMaliangSlab`, `MaliangSlabLayer`, `MaliangSlabMix`), complex-IOR metallic edge-tint Fresnel (`ML_CFG_METAL_EDGE_TINT`), `R+TT+TRT` backlit dual-scattering hair/fur (`ML_CFG_HAIR_TT_SCATTER`), porous wetness darkening + water-film clearcoat (`maliang_wet_bronze`, `maliang_wet_silk`, `ML_CFG_WETNESS`), and dual-lobe Henyey-Greenstein volumetric phase (`ML_CFG_VOLUME_HG_G`).
-- **Energy-Preserving Rough Diffuse, Dual-MIP Microfacet Glints & Curvature Skin SSS**: Replaces flat Lambert with energy-preserving EON rough diffuse (`ML_CFG_DIFFUSE_EON`), renders zoom-invariant $O(1)$ micro-sparkle on gold embroidery & gilded bronze, and computes screen-space curvature hemoglobin scattering across Track A `maliang_skin` and Track B `B1`.
-- **Kulla-Conty Multiscatter BRDF + Anisotropic Bent IBL + Dual-Normal Clearcoat + Multi-Bounce Colored AO + RNM Micro-Weave Normals**: Restores physical energy and crevice color bounce on silk, lacquerware, and metals.
-- **5-Step Relief POM (`maliang_relief_pom`) + 3-Tap Hexagonal Stochastic De-Tiling (`maliang_court_hex_pbr`) + Dual-Quaternion Skinning (`maliang_silk_dqs`)**: Zero-extra-texture carved parallax + 2-step soft self-shadowing, zero-tiling floor/wall repetition via `PdxTex2DGrad`, and zero-collapse quaternion joint skinning with matching Shadow passes.
-- **Tiny-MLP Neural BTF (`maliang_neural_brocade`)**: Compact 2-layer 8-neuron MLP evaluated purely in standard HLSL (`float4` dot products + ReLU) for view-dependent silk brocade, mother-of-pearl, and Jian-ware shimmer.
-- **Beer-Lambert Jade Absorption** + 2-layer Snell-refracted interior parallax, **IGN blue-noise sheer silk gauze** (`maliang_silk_gauze`), **5 full-body material morphs** (`maliang_statue_{gold,jade,terracotta}`, `maliang_{frost,ember}_body`), and **burn-edge dissolve** (`maliang_vfx_dissolve_{burn,jade}`).
-- **Planck Blackbody Thermal Ramp** (`1,000 K – 12,000 K`), silk angle tint, jade rim tint, and prism dispersion.
+### 1. High-Density 6-Band Optics + Blue-Noise Atlas (`maliang_optics_lut.dds` & `maliang_noise_lut.dds`)
+One `256×256` RGBA16F **1-mip** texture (**524 KB — 33% less VRAM and zero cross-band mip bleed**) packs six physical optical integrals plus two `64×64` periodic Void-and-Cluster Blue Noise tiles in `.a`, paired with a `256×256` 9-mip $C^2$ Perlin + 3-octave inverted Worley cellular cloud + divergence-free curl LUT at zero extra sampler cost:
+- **CIE 1931 32-Band Complex s/p-Polarized Airy Thin-Film Interference** (with exact $\pi$ phase inversion): drives structural iridescence on scales/feathers (`maliang_feather_irid`) and oxidized bronze patina; `.a` channels deliver 16-bit tiled blue noise for volumetric ray jitter.
+- **4096-spp Heitz VNDF + Height-Correlated Smith G2 Split-Sum + Charlie Sheen + Kulla-Conty `E_avg`**: restores multiscatter energy across rough metals, silk, and lacquer.
+- **Hero Character Materials & All-Light Clearcoat**:
+  - **Pre-Integrated 6-Gaussian Penner Skin SSS (`maliang_skin` / `maliang_skin_face`)**: combines shadow-penumbra red scatter, scale-invariant `fwidth(GeoN)/fwidth(WorldPos)` curvature, and dual-lobe (85% epidermis / 15% sebum) specular in just **22 temp registers / 0 spills**.
+  - **3-Lobe Cylindrical Marschner/Chiang Hair BSDF (`maliang_hair` / `maliang_hair_opaque`)**: azimuthal LUT `(N_R, N_TT, N_TRT, MultiEnv)` with colorless cuticle R reflection and logarithmic melanin TT/TRT across all lights in **523 PS slots / 23 temps**.
+  - **Strict Dual-Surface Cornea/Iris Eye (`maliang_eye`)**: samples unrefracted iris mask before Snell corneal refraction, adding multi-light corneal catchlights on `GeoN`, concave iris contralateral caustics, sclera SSS, lower tear meniscus, and upper-lid AO.
+  - **New Materials**: `maliang_velvet` (485 slots), `maliang_feather_irid` (564 slots), and `maliang_teeth` (505 slots), plus unified **all-light Clearcoat** with TIR coat darkening across jade, bronze lacquer, 12-light Royal Court (`30` temps), mythic scales, wet coats, and Ge-ware crackle porcelain.
+- **5-Domain Orthogonal Atom Library (32 Single-Pass Atoms)**: shadow terminator softening, anisotropic GGX, analytical LTC sheen + SGGX microflake yarn, representative-point area lights, Song Ge-ware Voronoi crackle (`maliang_porcelain_ge`), Yohen Tenmoku 4-order Fraunhofer diffraction (`maliang_yohen_tenmoku`), backlit translucent lanterns (`maliang_lantern_thin`), ink-wash mineral pigments (`maliang_guofeng_ink`), cel shading (`maliang_cel_toon`), top-down snow/dust (`maliang_snow_armor`), seamless 3D TPMS Gyroid openwork (`maliang_gyroid_jade`), CMYK woodblock halftone (`maliang_woodblock_print`), 5-tap contrast-adaptive sharpening (`maliang_crisp_heraldry`), 5-step Relief POM (`maliang_relief_pom`), 3-tap Hex stochastic de-tiling (`maliang_court_hex_pbr`), 2-layer 8-neuron MLP neural brocade (`maliang_neural_brocade`), Beer-Lambert jade parallax, IGN sheer gauze (`maliang_silk_gauze`), and 5 full-body material morphs.
 
-### 2. Exact Cofactor LBS Skinning & Analytic `C¹` Cloth-Wave TBN
-- Computes the exact 3×3 cofactor normal matrix directly from Clausewitz's packed `JointVertexMatrices` (3 `float4`s per bone), avoiding normal skew under non-uniform bone scales.
-- Detects LBS candy-wrapper joint collapse via Frobenius norm ratio (`‖M_lbs‖² / Σ w_i‖M_i‖²`) and pushes collapsed vertices outward along the skinned normal.
-- Drives sleeves, hems, ribbons, and hanging jade beads purely in the Vertex Shader with **analytic partial-derivative TBN reconstruction** (`∂Δ/∂s`, `∂Δ/∂u`) and **Rodrigues rotation-minimizing frames (RMF)** so moving fabric keeps physically accurate specular highlights and matching shadow silhouettes (`VS_maliang_shadow`).
+### 2. Exact Cofactor LBS / Dual-Quaternion DQS Skinning & Analytic `C¹` Cloth Waves
+- Computes the exact 3×3 cofactor normal matrix directly from Clausewitz's packed `JointVertexMatrices` with Frobenius candy-wrapper volume restoration; ships built-in **Dual-Quaternion Skinning** (`maliang_silk_dqs`) and offline **HDR16F dual-row normal VAT playback** (`maliang_vfx_vat_cloth`).
+- Sleeves, hems, ribbons, hanging beads, and Jacobian-exact Barr/page-curl/screw-motor deformers run purely in the VS with analytic partial-derivative TBN and **Rodrigues rotation-minimizing frames (RMF)** synchronized to the Shadow pass.
 
-### 3. Stateless GPU Particle & VFX Engine (Zero Compute Shaders)
-Every dynamic simulation is solved in closed form from vertex attributes + time `T` — zero CPU updates, zero Ping-Pong buffers, zero frame-rate dependence:
-- **3D Plexus Webs (Lines & Facets)**: Edge and triangle meshes store neighbor offsets in `Normal`/`Tangent` + `UV1`. All endpoints evaluate the identical deterministic trajectory `MaliangPlexusTrajectory()`, smoothly connecting or culling edges and translucent Fresnel facets live by real-time 3D distance (`ML_CFG_PLEXUS_LINE_DIST` / `ML_CFG_PLEXUS_FACET_DIST`).
-- **Analytic Multi-Bounce, Impact Sparks & Time-Lag Trails**: Piecewise-quadratic gravity bounces (`MaliangAnalyticBounceY`) compute exact first-impact time `FirstHitT` analytically so child Aux sparks (`VS_maliang_aux_burst`) erupt at the exact landing coordinate, while multi-segment trails (`VS_maliang_trail`) sample `T - Δt` directly with 3-stop Color-over-Life.
-- **Analytical Ray-Traced & Anti-Aliased Primitives (`maliang_atom_*.fxh`, `maliang_primitives.fxh`)**: Analytic box-filtered periodic seam/grout integral AA (`maliang_court_masonry_aa`, zero moiré at grazing distances), 4-step Newton-Raphson curved wave-surface ray intersection with exact analytical ray-plane differential transfer (`maliang_vfx_ray_banner`, 221 PS slots on a single quad), boundary-only FBM erosion (`4*m*(1-m)`), plus 4× RGSS rotated-grid ray-traced spheres, OBB wireframe cubes, and faceted crystals.
-- **Offline Physics VAT Playback (`maliang_vfx_vat_cloth` + `tools/maliang_vat_packer.py`)**: Bakes offline cloth/shatter vertex simulations into RGBA8/RGBA16F `.dds` Vertex Animation Textures + 8+8-bit packed `UV1` for 120 FPS VS + Shadow playback with zero Compute Shaders.
-- **Procedural Analytical VFX Suite**: SDF plasma/thunder blades (`maliang_vfx_saber_{blade,thunder}`, 92 PS slots), $(3,5)$ torus-knot RMF tube (`maliang_vfx_tao_knot`), flat-faceted low-poly fractal terrain (`maliang_vfx_mir_surface`, 107 PS slots), 6-step radial volumetric rays (`maliang_vfx_shine_rays`), inextensible cylinder scroll unroll (`maliang_vfx_scroll_unroll`), ballistic shatter & spring reassembly (`maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble`), curvature-adaptive dry-brush ink outline (`maliang_ink_outline`), and 3-octave inverse-square soft portrait bloom (`B4`).
-- **Fractal Fields & Field Deformers (`maliang_form.fxh`, `maliang_physics.fxh`)**: 2-octave 3D fractal sand-silk sheets, `N`-fold polar Kaleidospace mandalas, ellipsoidal body-shield tangential flow deflection, and a Doppler-shifted gravitational-lensing Black Hole.
-- **Single-Pass Premultiplied Fire-to-Smoke**: Uses premultiplied alpha (`BlendState maliang_rt_premul`: `ONE / INV_SRC_ALPHA`) so one draw pass outputs additive glowing blackbody flames at the base and alpha-blended dark charcoal smoke at the tips, deformed by 2-octave divergence-free Beltrami 3D curl fields (`181–201` PS slots, 4–5 temp registers).
-- **Analytic Portrait Body+Head SDF**: Soft-fades mist and ribbons against a procedural torso capsule + head sphere so VFX wrap around characters without hard clipping planes.
+### 3. True 3D Volumetric Clouds, Camera-Ray Raytracing & Stateless GPU Particles (Zero Compute)
+Every volumetric march, optical refraction, and particle simulation is evaluated in closed form with zero CPU updates and zero Compute Shaders:
+- **True 3D Volumetric Cloud Raymarching (`maliang_vfx_volumetric_cloud*`)**: pairs closed ellipsoid proxy meshes (`maliang_mesh_packer.py volume`) with Void-and-Cluster blue-noise jitter, coarse-fine empty-space skipping (18 coarse / 24 fine steps), 3-step sun self-shadowing, 3-order normalized multi-scattering, forward-gated powder, `EnvironmentMap` sky/ground bounce coupling, isotropic Perlin-Worley cellular billows, and live skinned bone shift (`767` PS slots / `26` temps).
+- **Real 3D Camera-Ray Effects**: Schwarzschild gravitational-lensing black hole with `EnvironmentMap` deflection, tilted dual-image accretion disk & $D^3$ relativistic Doppler beaming (`maliang_vfx_blackhole_core`, 289 slots), 4-step Newton-Raphson waving 3D banner (`maliang_vfx_ray_banner`, 249 slots), 2-bounce TIR gem dispersion fire (`maliang_vfx_gem_fire`), 4D $S^3$ Hopf fiber cage (`maliang_vfx_hopf_cage`), quartic Goursat crystal (`maliang_vfx_goursat_crystal`), single-quad parallax room (`maliang_vfx_interior_room`), and sloshing liquid vessel (`maliang_vfx_liquid_vessel`).
+- **3D Plexus Webs, Multi-Bounce Aux Sparks, Trails & Premultiplied Fire-to-Smoke**: upgraded with 360° camera-frustum face avoidance (`MaliangFaceFrustumAvoid`), screen-pixel size clamping (`MaliangClampScreenSize`), bit-exact integer `pcg3d` hashing, horizon-free billboard basis, and customizable `float3` RGB flame/cloud/saber tint knobs.
 
-### 4. Dual-Track Zero-Conflict Architecture & Cross-Engine Live Patcher
-- **Track A (`gfx/FX/`, Zero Vanilla Conflict)**: `maliang.shader` (200 Effects) + cross-engine `maliang_map.shader` (6 unified map Fast-PBR Effects for **CK3 / Vic3 / EU5** via `--with-map`) + 21 `maliang/*.fxh` modules. Ships with **zero vanilla shader overrides** so it stays safe across Paradox DLC updates and total conversions.
-- **Track B (`tools/maliang_patcher.py`, Zero-Copy Cross-Engine Live Vanilla Patcher)**: Instead of bundling stale static vanilla `.shader` copies, `python tools/maliang.py patches` reads your local Steam installation (CK3, Victoria 3, or EU5), strips comments, and injects zero-comment MaLiang hooks on the fly with strict anchor verification into any target mod or optional submod:
-  - **CK3 (`B1`–`B5`, 8 shaders)**: Portrait & Royal Court (`B1`, with physical black-fabric floor & HDR relight), Map Fast-PBR (`B2`), Water/River Optics & Analytic Shallow Caustics (`B3`), Chromatic Bloom (`B4`), and 3D-Only Global Color Grading with **AgX Filmic Highlight Rolloff** (`B5`, zero 2D UI impact).
-  - **Victoria 3 (`B1`, `B3`, `B4`, `B5`, 6 shaders)**: Portrait (`B1`), Water/River Optics & Shallow Caustics (`B3`), Chromatic Bloom (`B4`), and 3D-Only AgX Color Grading (`B5`).
-  - **Europa Universalis V (`B1`, `B3`, `B4`, `B5`, 6 shaders)**: Portrait incl. CoA (`B1` → `loading_screen/gfx/FX/`), GBuffer Water/River Optics & Shallow Caustics pre-ice/snow/flatmap (`B3` → `main_menu/gfx/FX/`), Chromatic Bloom (`B4`), and 3D-Only AgX Color Grading (`B5` → `loading_screen/gfx/FX/`).
-  - **Chroma-Gated Portrait Bloom (`B4`)**: Extracts saturated emissive VFX (`max(RGB) - min(RGB)`) while automatically gating out achromatic whites — vivid colored glow without turning white collars, beards, or skin into flashbangs.
-  - **Map Fast-PBR (`B2`, CK3 only, `ML_CFG_VANILLA_MAP_FAST_PBR = 1`)**: Cuts `pdxmesh.shader` `snap_to_terrain` pixel shader cost in half while keeping winter snow and PBR shading.
+### 4. Dual-Track Zero-Conflict Architecture, Modular Shaders & Tri-Game Platform Parity
+- **Track A (`gfx/FX/`, Zero Vanilla Overrides)**: `maliang.shader` (**229 Effects**) + cross-engine **8-Effect** `maliang_map.shader` (incl. `maliang_map_skinned` + Shadow) + native **EU5 Bindless `cw/mesh2` PBR shader** (`docs/maliang_eu5_mesh2.shader`, 6 Effects) + **4 fast-compile modular shaders** (`presets/modules/maliang_{pbr,vfx_volumetric,vfx_particles,vfx_procedural}.shader` via `install --modules`).
+- **Single-Source Platform Generator (`tools/build_platforms.py`)**: generates & parity-checks CK3 / Vic3 / EU5 platform headers with unified LUT slots (`NoiseLUT = Index 14`, `OpticsLUT = Index 15`) and namespaced state blocks for multi-mod isolation.
+- **Track B (`tools/maliang_patcher.py`, Zero-Copy Live Patcher)**: patches local Steam vanilla shaders on the fly with strict anchor verification across CK3 (`B1`–`B5`, incl. `-49.6%` Map Fast-PBR & 3D-only AgX grading), Victoria 3 (`B1`/`B3`/`B4`/`B5`), and EU5 (`B1`/`B3`/`B4`/`B5`).
 
-### 5. Cross-Engine Isolation, Per-Effect Overrides &amp; Zero-Dependency CLI
-- All Clausewitz/Jomini bindings (time uniform, CB5 layout, `LightDirT`, `VS_OUTPUT_PDXMESHPORTRAIT`, LUT slots, VS/PS `DiffuseMap`) live solely inside `maliang_platform.fxh`.
-- **Two-Layer Configuration (`ML_CFG_*` + `ML_OV_*`)**: Every numeric knob in `maliang_user_config.fxh` is wrapped in `#ifdef ML_OV_*`, allowing per-Effect compile-time overrides inside standalone `.shader` files with **zero runtime cost** and zero modification to global defaults.
-- **Spatial Motion & Relief Primitives**: Built-in `VS_maliang_getcolor` (sampling `DiffuseMap` at LOD0 for 3D image-driven particle relief), 3D cubic-Bezier spline paths + staggered easing, and multi-slice burst + axial `Twist` deformation.
-- Verified with **FXC (`/O3` SM 5.0)** & **Microsoft DXC (`vs_6_0` / `ps_6_0`)**: `100%` Track A (200 Effects + 10 cross-engine Map permutations + Shadow/DQS/VAT/Scroll/Shatter/Barr/PageCurl/PGA VS) + `49 / 49` CK3/Vic3/EU5 live-patched Track B permutations passing (`0` errors, `0` warnings, `0` comments, `150 / 150` live knobs); zero inverted `smoothstep`, zero `pow(neg, 2)`, zero unguarded `atan2(0,0)`, zero `rsqrt`, and uniform-flow derivatives for strict Vulkan SPIR-V & `PDX_GLSL` compliance.
-- **Complete Zero-Dependency Toolchain (`tools/` + `presets/` + `examples/`)**: 10 ready-to-drop `ML_OV_*` `.shader` recipes, unified CLI (`tools/maliang.py` incl. `compose` **17 × 28 × 31** declarative atomic recipe compiler, `bench` FXC/DXC instruction profiler, & `check-mod` `.asset`/binary `.mesh` validator), cross-engine Track B live patcher (`tools/maliang_patcher.py`), native **Blender 3.6/4.x** (`tools/maliang_blender_addon.py`) & **Autodesk Maya 2020–2025** (`tools/maliang_maya_packer.py`) packers, universal **`.mesh` / `.glb` / `.obj`** CLI packer (`tools/maliang_mesh_packer.py`), offline VAT & 8+8-bit packer (`tools/maliang_vat_packer.py`), reproducible DDS LUT baker (`tools/bake_luts.py`), and starter templates (`examples/`).
+### 5. Bidirectional DCC / Texture Pipeline & DXC/SPIR-V CI Truth Gate
+- **158 Live Knobs** across split `maliang_cfg_{pbr,vfx,trackb}.fxh` configs, supporting `#RRGGBB` (auto sRGB→linear) and `r,g,b` linear `float3` color overrides via CLI.
+- **Zero-Dependency Bidirectional Mesh & Texture CLI (`tools/maliang_mesh_packer.py`)**:
+  - `export-glb` / `import-glb`: lossless round-trip Paradox binary `@@b@` `.mesh` ↔ glTF 2.0 `.glb` preserving `UV1`, `TANGENT`, full bone `skeleton`, 4-weight `skin`, and `locator`s.
+  - `pack-tex`: pure-Python PNG/TGA/DDS loader packing mipmapped Paradox `properties.dds` (`R=AO, G=Spec, B=Metal, A=Rough`) and `RRxG`-swizzled `normal.dds` (with optional `texconv` BC7).
+  - Upgraded **Blender 3.6/4.x addon** and **Autodesk Maya 2020–2025 panel** with 3D Volume Proxy Shell generator and 1-click timeline VAT baking.
+- **Compiler & CI Truth Gate**: **1,434 / 1,434** real CK3 (FXC) + Vic3 (FXC) + EU5 (DXC SM60) shader stages passing (`0` errors, `0` FXC spills), plus zero-proprietary `tests/mock_fx/` (`506 / 506` DXIL SM60 locally + Vulkan 1.1 SPIR-V + `spirv-val` in GitHub Actions CI) and a 16-test Python `unittest` suite.
 
 ---
 
-## Measured DX11 Hardware Profile (`fxc.exe /O3`)
+## Measured DX11 Hardware Profile (`fxc.exe /O3`, 0/229 Spills)
 
-| Shader / Effect | PS Slots | Temps | Tex Samples | Notes |
-| --- | ---: | ---: | ---: | --- |
-| `maliang_silk` (Track A) | **1,207** | 37 | **11** (-1 tex!) | EON diffuse + LTC sheen + SGGX yarn + Aniso GGX + terminator softening |
-| `maliang_jade` (Track A) | **1,022** | 36 | 14 | Beer-Lambert jade + Snell parallax + polish coat slab + terminator softening |
-| `maliang_bronze_lacquer` (Track A) | **1,137** | 38 | 12 | Complex-IOR metallic Fresnel + Aniso GGX + Airy patina + lacquer slab |
-| `maliang_court_pbr` (Track A) | **1,010** | 30 | 12 | Multi-light Royal Court + MRP area lights + black-fabric floor |
-| `maliang_porcelain_ge` (Track A) | **1,227** | 30 | 10 | Voronoi iron+gold crackle + diffusion SSS + Weingarten AA + dual-lobe glaze |
-| `maliang_cel_toon` (Track A) | **344** | 12 | 8 | Cel terminator + SSS shadow band + rim (dead-code strips PBR!) |
-| `maliang_vfx_liquid_vessel` | **269** | 10 | 1 | Single-pass sloshing liquid + meniscus + Jacobian caustics + Phasor swirl |
-| `maliang_vfx_interior_room` | **212** | 13 | 3 | Single-pass parallax 3D room interior + Triplanar RNM |
-| `maliang_vfx_gem_fire` | **314** | 11 | 5 | Convex dodecahedron 2-bounce TIR ray-trace + Cauchy spectral dispersion |
-| `maliang_vfx_pocket_universe` | **141** | 8 | 3 | 8-slice IGN fractal pocket universe + curl domain-warp nebula |
-| `maliang_vfx_optical_flare` | **142** | 7 | 0 | Anamorphic lens streak + starburst + chromatic ghosting flare |
-| `maliang_vfx_hyperbolic_mirror` | **126** | 6 | 0 | Poincaré `{7,3}` non-Euclidean hyperbolic tessellation mirror |
-| `maliang_vfx_goursat_crystal` | **136** | 8 | 1 | Algebraic quartic Goursat crystal ray-trace + Beer-Lambert refraction |
-| `maliang_vfx_ray_banner` | **221** | 10 | 1 | 4-step Newton-Raphson 3D waving banner + ray-plane diff on 1 quad |
-| `maliang_vfx_saber_blade` | **92** | 4 | 2 | `MaliangAtomCoronaGlow` SDF plasma blade + dual-octave turbulent corona |
-| `pdxmesh::snap_to_terrain` (Vanilla → **Fast-PBR**) | 1,759 → **887** | 23 → **13** | 53 → **38** | **-49.6% PS slots, -43% temps, -68% `sincos`** |
-| `maliang_map_pbr` (CK3 / Vic3 / EU5) | **328** / **585** | 11 / 15 | 15 | Cross-engine custom map models (DXC SM60 PASS on EU5) |
+| Shader / Effect | PS Slots | Temps | Spills | Tex Samples | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `maliang_silk` (Track A) | **951** | **32** | **0** | 11 | EON diffuse + LTC sheen + SGGX yarn + Aniso GGX |
+| `maliang_skin` (Track A) | 1,203 | **22** | **0** | 49 | Pre-integrated 6-Gaussian Penner SSS + penumbra scatter + dual-lobe spec |
+| `maliang_hair` (Track A) | **523** | **23** | **0** | 10 | 3-lobe cylindrical Marschner/Chiang azimuthal LUT BSDF |
+| `maliang_eye` (Track A) | **669** | 33 | **0** | 14 | Dual-surface Snell cornea refraction + concave iris caustics + tear meniscus |
+| `maliang_velvet` (New) | **485** | **24** | **0** | 7 | Dual-lobe Charlie/LTC velvet sheen + micro-weave |
+| `maliang_feather_irid` (New) | **564** | **31** | **0** | 9 | 32-band Airy dielectric iridescence + anisotropic barb specular |
+| `maliang_teeth` (New) | **505** | **23** | **0** | 11 | Oral-cavity occlusion + enamel clearcoat + dentin SSS |
+| `maliang_jade` (Track A) | **754** | 35 | **0** | 15 | Beer-Lambert jade + hoisted Snell parallax + all-light clearcoat |
+| `maliang_bronze_lacquer` (Track A) | **907** | 36 | **0** | 13 | Complex-IOR metallic Fresnel + Airy patina + all-light lacquer coat |
+| `maliang_court_pbr` (Track A) | **754** | **30** | **0** | 19 | 12-light Royal Court area lights + all-light clearcoat + black-fabric floor |
+| `maliang_porcelain_ge` (Track A) | **913** | **30** | **0** | 11 | Voronoi iron+gold crackle + diffusion SSS + all-light dual-lobe glaze |
+| `maliang_vfx_volumetric_cloud` | **767** | **26** | **0** | 14 | Blue-noise 3D cloud march + empty-space skip + 3-step sun shadow + live bone SDF |
+| `maliang_vfx_blackhole_core` | **289** | **9** | **0** | 3 | 3D camera-ray Schwarzschild lensing + tilted dual-image disk + Doppler |
+| `maliang_vfx_ray_banner` | **249** | **10** | **0** | 1 | 3D camera-ray 4-step Newton-Raphson waving banner |
+| `maliang_vfx_saber_blade` | **90** | **4** | **0** | 2 | Analytic SDF plasma blade + customizable RGB corona |
+| `pdxmesh::snap_to_terrain` (Vanilla → **Fast-PBR**) | 1,759 → **887** | 23 → **13** | **0** | 53 → **38** | **-49.6% PS slots, -43% temps, -68% `sincos`** |
 
 ---
 
 ## Quick Start
 
-1. Install Track A (`gfx/FX/maliang*`, zero vanilla overrides) for **CK3**, **Victoria 3**, or **EU5** in one command (for `--engine eu5`, this automatically targets `<mod>/loading_screen/gfx/FX/` and adjusts `DepthBias = 500`):
+1. Install Track A (`gfx/FX/maliang*`, zero vanilla overrides) for **CK3**, **Victoria 3**, or **EU5** in one command (pass `--modules pbr,volumetric` for fast-compile modular subsets; `--engine eu5 --with-map` also installs native `maliang_eu5_mesh2.shader`):
    ```bash
-   python tools/maliang.py install --mod "path/to/your_mod" --engine ck3
+   python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --with-map
+   # Or install only needed modules for faster startup & barbershop shader compile:
+   python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --modules pbr,volumetric
    ```
-2. *(Optional, CK3 / Victoria 3 / EU5)* Core `gfx/FX/` contains **zero vanilla overrides**. If you also want vanilla portrait/court (`B1`), CK3 map Fast-PBR (`B2`), water optics (`B3`), chromatic bloom (`B4`), or 3D-only global color grading (`B5`, zero 2D UI impact), live-patch them directly from your installed game files:
+2. *(Optional, CK3 / Victoria 3 / EU5)* Live-patch vanilla portrait/court (`B1`), CK3 map Fast-PBR (`B2`), water optics (`B3`), chromatic bloom (`B4`), or 3D-only global color grading (`B5`, zero 2D UI impact):
    ```bash
    python tools/maliang.py patches install --engine ck3  --modules B1,B2,B3,B4,B5 --mod "path/to/your_ck3_mod"
    python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4,B5    --mod "path/to/your_vic3_mod"
    python tools/maliang.py patches install --engine eu5  --modules B1,B3,B4,B5    --mod "path/to/your_eu5_mod"
    python tools/maliang.py grade ancient_scroll --fx-dir "path/to/your_ck3_mod/gfx/FX"
    ```
-3. Assign any built-in Effect (`shader = "maliang_silk"`, `shader = "maliang_vfx_plexus_astral_nodes"`) or drop in any preset from [presets/](presets/README.md).
-4. Generate custom per-effect local overrides (`ML_OV_*`) or tune global knobs with `tools/maliang.py`, then run `reloadfx all` in the game console for instant real-engine hot-reload:
+3. Compose shaders, tune RGB/scalar knobs, convert skinned `.mesh ↔ .glb`, pack PBR textures, and audit (`reloadfx all` in game console for instant hot-reload):
    ```bash
    python tools/maliang.py compose my_wet_jade_armor --domain dqs,pom --base jade,bronze --layer wet_coat,ink_outline -o gfx/FX/my_wet_jade_armor.shader
-   python tools/maliang.py new my_azure_flame --from flame --set FLAME_SPEED=1.4 --set GLOBAL_GLOW=1.3 -o gfx/FX/my_azure_flame.shader
+   python tools/maliang.py config --set FLAME_COLOR_A=#11AAFF --set SILK_SHEEN=1.20
+   python tools/maliang_mesh_packer.py export-glb my_unit.mesh -o my_unit.glb
+   python tools/maliang_mesh_packer.py import-glb my_unit.glb -o my_unit_rebuilt.mesh --shader maliang_silk_dyn
+   python tools/maliang_mesh_packer.py pack-tex --rough rough.png --metal metal.png --normal norm.png --out-properties out_properties.dds --out-normal out_normal.dds
    python tools/maliang.py audit
-   python tools/maliang.py bench --engine ck3
    python tools/maliang.py check-mod "path/to/your_mod" --engine ck3
    ```
 
-For **Victoria 3** and **Europa Universalis V (DX12 / Vulkan)** details — including EU5's `loading_screen/` + `main_menu/` lifecycle VFS roots and manual setup notes — see [docs/MANUAL_EN.md](docs/MANUAL_EN.md).
+For complete tri-game porting notes, vertex packing specs, and the 24-module catalog, see [docs/MANUAL_EN.md](docs/MANUAL_EN.md).
 
 ---
 

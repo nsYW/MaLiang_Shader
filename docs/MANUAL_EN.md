@@ -2,7 +2,7 @@
 
 This manual covers two workflows:
 1. **Players & Artists**: Installation, per-effect recipes (`presets/`), zero-dependency CLI (`tools/maliang.py`), Track B toggling, and in-game `reloadfx all` hot-reload.
-2. **Mod & Tech-Art Developers**: Composing custom shaders from the 21 `.fxh` core & 5-domain atom modules (32 single-pass atoms), mesh vertex attribute packing contracts, and porting across **CK3**, **Victoria 3**, and **Europa Universalis V (DX12 & Vulkan)**.
+2. **Mod & Tech-Art Developers**: Composing custom shaders from the 24 orthogonal `.fxh` modules (split configs + 5-domain atom library with 32 single-pass atoms), bidirectional `.mesh ↔ .glb` + PBR texture packing, and porting across **CK3**, **Victoria 3**, and **Europa Universalis V (DX12, Vulkan & `cw/mesh2`)**.
 
 ---
 
@@ -10,25 +10,26 @@ This manual covers two workflows:
 
 ```text
 gfx/FX/                                          # Core Track A (100% ZERO vanilla overrides)
-├── maliang.shader                               # 200 PBR / 5-Domain Atom / Porcelain / Ink / Cel / Procedural & Geometry VFX Effects
-├── maliang_map.shader                           # 6 Cross-Engine Map Fast-PBR Effects (CK3 default; Vic3/EU5 in docs/maliang_map_*.shader)
-├── maliang_noise_lut.dds                        # Prebaked 256×256 RGBA8 Curl+FBM LUT (9 mips)
-├── maliang_optics_lut.dds                       # Prebaked 256×256 RGBA16F 8-Band Atlas (9 mips)
-└── maliang/                                     # 21 orthogonal zero-comment core & 5-domain atom modules (Section 4)
+├── maliang.shader                               # 229 PBR / Volumetric / Hero Character / Atom / Procedural & Geometry VFX Effects
+├── maliang_map.shader                           # 8 Cross-Engine Map Fast-PBR Effects (incl. maliang_map_skinned; Vic3/EU5 in docs/)
+├── maliang_noise_lut.dds                        # Prebaked 256×256 A8R8G8B8 Perlin+Worley Cellular Cloud+Curl LUT (9 mips)
+├── maliang_optics_lut.dds                       # Prebaked 256×256 RGBA16F 6-Band Optics + Dual 64×64 Blue Noise Atlas (1 mip / 524 KB)
+└── maliang/                                     # 24 orthogonal zero-comment modules (split configs + 5-domain atoms + core)
+
+presets/                                         # 10 ready-to-drop ML_OV_* recipes + 4 fast-compile modular shaders (presets/modules/)
 
 tools/                                           # Zero-dependency Python 3 toolchain
 ├── maliang.py                                   # Unified CLI: list / new / compose / config / install / patches / grade / audit / bench / check-mod
+├── build_platforms.py                           # Single-source CK3 / Vic3 / EU5 platform header generator & parity checker (--check)
 ├── maliang_patcher.py                           # Cross-engine Track B live vanilla patcher (CK3 / Vic3 / EU5)
-├── maliang_mesh_packer.py                       # Universal .mesh (@@b@) / .glb (glTF 2.0) / .obj vertex packer
-├── maliang_vat_packer.py                        # Offline Cloth / Shatter VAT (.dds) & 8+8-bit UV1 packer
-├── maliang_blender_addon.py                     # Installable Blender 3.6/4.x N-panel one-click vertex packer
-├── maliang_maya_packer.py                       # Native Autodesk Maya 2020-2025 UI window (PdxExporter ready)
-└── bake_luts.py                                 # Reproducible DDS LUT baker & verifier (optics + curl/FBM noise)
+├── maliang_mesh_packer.py                       # Bidirectional .mesh <-> .glb (skin/skeleton/locators), volume proxy, pack-tex, cloth, inspect
+├── maliang_vat_packer.py                        # Offline Cloth / Shatter HDR16F dual-row VAT (.dds) & 8+8-bit UV1 packer
+├── maliang_blender_addon.py                     # Blender 3.6/4.x N-panel addon (Cloth, Billboard, Plexus, Volume Proxy, Timeline VAT Baker)
+├── maliang_maya_packer.py                       # Autodesk Maya 2020-2025 UI window (incl. Volume Proxy & Timeline VAT Baker)
+└── bake_luts.py                                 # Reproducible 4096-spp optics + Void-and-Cluster blue noise + Perlin-Worley LUT baker
 
-examples/                                        # Ready-to-drop starter assets & mod descriptors
-├── ck3_portrait_vfx.asset                       # Example .asset shader assignments (silk / jade / plexus / presets)
-├── eu5_mesh2_pbr_snippet.fxh                    # Example EU5 bindless cw/mesh2 optical helper snippet
-└── descriptors/                                 # Starter ck3_descriptor.mod & vic3/eu5_metadata.json templates
+tests/                                           # 16 unit tests + zero-proprietary mock_fx DXC SM60 / Vulkan SPIR-V compile matrix
+examples/                                        # Ready-to-drop starter assets, EU5 mesh2 snippet & tri-game mod descriptors
 ```
 
 - **Track A (`gfx/FX/`, Zero Vanilla Overrides)**: Adds only `maliang*` files; safe across Paradox major DLC patches and total conversions.
@@ -54,20 +55,21 @@ python tools/maliang.py patches remove --engine eu5 --modules B1,B3 --mod "path/
 
 ## 2. Preset Library, CLI (`tools/maliang.py`) & In-Game Hot-Reload
 
-MaLiang uses a **pure-code preset library + zero-dependency Python 3 CLI + native in-game hot-reload** workflow. The CLI reads Effects directly from `gfx/FX/maliang.shader` and all **150** live knobs from `maliang_user_config.fxh` (single source of truth, zero parameter drift), letting you iterate directly under real engine lighting and noise.
+MaLiang uses a **pure-code preset library + zero-dependency Python 3 CLI + native in-game hot-reload** workflow. The CLI reads Effects directly from `gfx/FX/maliang.shader` and all **158** live knobs from split `maliang_cfg_{pbr,vfx,trackb}.fxh` configs (including `#RRGGBB` / `r,g,b` linear `float3` color overrides).
 
 ```bash
-# 1) Inspect built-in Effects, short aliases, 150 live knobs, and ready-to-drop presets
+# 1) Inspect built-in Effects, short aliases, 158 live knobs, and ready-to-drop presets
 python tools/maliang.py list aliases
-python tools/maliang.py list knobs --group GRADE
+python tools/maliang.py list knobs --group FLAME
 python tools/maliang.py list presets
 
-# 2) One-command Track A + engine bridge install (ck3 / vic3 / eu5) with optional effect recipes
+# 2) One-command Track A + engine bridge install (ck3 / vic3 / eu5); use --modules for fast-compile subsets
 python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --effects fx_sacred_fire_azure,fx_plexus_constellation_tight
+python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --modules pbr,volumetric
 
-# 3) Inspect/tweak global knobs or apply a 3D-only color grading preset (requires B5, zero 2D UI impact)
+# 3) Inspect/tweak global knobs (incl. #RRGGBB hex RGB) or apply a 3D-only color grading preset (requires B5)
 python tools/maliang.py config --show --group BLOOM
-python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.22
+python tools/maliang.py config --set FLAME_COLOR_A=#11AAFF --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.22
 python tools/maliang.py grade --list
 python tools/maliang.py grade ancient_scroll
 
@@ -102,7 +104,8 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 | Cloth & Silk | `maliang_silk` / `maliang_silk_dyn` | Silk brocade PBR (`_dyn` adds analytic wind-wave cloth TBN + shadow sync) |
 | Variations / CoA | `maliang_silk_varied` / `maliang_silk_coa` / `maliang_silk_coa_varied` | Full pattern variation & Coat-of-Arms support (preserves `UV2`) |
 | Jade / Bronze / Scales | `maliang_jade` / `maliang_bronze_lacquer` / `maliang_mythic_scale` | Each ships with `_dyn` and `Shadow` variants |
-| Character Core | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_feather_fur` | Subsurface skin SSS, corneal optics, Marschner hair & feathers |
+| Character Core | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_velvet` / `maliang_feather_irid` / `maliang_teeth` | Penner pre-integrated skin SSS, dual-surface Snell eye, Marschner azimuthal hair, velvet, iridescent feathers & teeth |
+| 3D Volumetric Clouds | `maliang_vfx_volumetric_cloud` / `maliang_vfx_volumetric_cloud_gold` / `maliang_vfx_volumetric_cloud_jade` / `maliang_vfx_volumetric_cloud_ink` | Blue-noise empty-space-skipping 3D cloud march + 3-step sun shadow + live bone SDF (with `volume` proxy shell) |
 | Royal Court & Adv. PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | Court PBR, Hex-Tiling, 5-step Relief POM, DQS skinning, dry-brush ink outline |
 | Procedural VFX | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | Analytic SDF plasma blades, torus-knot tube, faceted fractal terrain, radial rays, scroll unroll & shatter |
 | 3D Plexus Web | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 3D ray-traced node primitives, distance-gated filaments, Fresnel triangles |
@@ -110,17 +113,17 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 | Fractal Fields & Black Hole | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | Fractal sand silk, 3D Kaleidospace mandala, Doppler-lensed Black Hole |
 | Premultiplied Fire | `maliang_vfx_flame_tongue_{torch,hand,body}` + `maliang_vfx_torch_flame` / `maliang_vfx_spirit3d_hand_flame` / `maliang_vfx_phoenix_flame_body` | Single-pass premultiplied 3D turbulent tongues + fire/smoke/ember plumes |
 | Vortices / Arcs / Ink | `maliang_vfx_vortex_{taiji,cyclone}_batch` / `maliang_vfx_lightning_{body,hand}` / `maliang_vfx_ink_wash` | Log-spiral vortices, strike-and-prune lightning, sumi-e ink clouds |
-| Map (CK3 / Vic3 / EU5) | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` | Cross-engine lightweight custom map asset PBR |
+| Map (CK3 / Vic3 / EU5) | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` / `maliang_map_skinned` (plus native EU5 `maliang_eu5_mesh2_{pbr,bronze,jade}`) | Cross-engine lightweight map/skinned-unit PBR & EU5 `cw/mesh2` pipeline |
 
 ---
 
-## 4. 21-Module Core & 5-Domain Atom Catalog
+## 4. 24-Module Core, Split Config & 5-Domain Atom Catalog
 
 ### Module Map
 
 | File | Stage | Public Primitives / Entrypoints |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | Shared | 150 `ML_CFG_*` knobs (149 `ML_OV_*` overridable + 1 global `#define`), `MaliangEvalSizeCurve`, `MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` + `maliang_cfg_{pbr,vfx,trackb}.fxh` | Shared | 158 live `ML_CFG_*` knobs (incl. 4 linear `float3` RGB knobs, 157 `ML_OV_*` overridable + `MALIANG_API_VERSION 100`), split into PBR / VFX / Track B headers |
 | `maliang_platform.fxh` | Shared | `MaliangTime`, `MaliangGetPortraitLightDir/Type`, `MaliangPackOutput`, `MaliangApplyOpacity`, `MaliangColorMaskBlend`, samplers, `ConstantBuffer(5)` |
 | `maliang_states.fxh` | State | `maliang_no_cull`, `maliang_back_cull`, `maliang_shadow_rs`, `maliang_rt_opaque/alpha/additive/premul`, `maliang_alpha_to_coverage`, `maliang_depth_rw/ro` |
 | `maliang_math.fxh` | Shared | `MaliangSafeNormalize`, `MaliangSafeAtan2`, `MaliangRotX/Y/Z`, `MaliangHash3`, `MaliangBeltramiCurl3D`, `MaliangCapsuleSDF`, `MaliangPortraitBodySDF`, `MaliangSoftBodyFade`, `MaliangHeadAvoidFade`, `MaliangDecodeQuad`, `MaliangBillboardBasis`, `MaliangHandFrame`, `MaliangToneGuard`, `MaliangPrismRimFast`, `MaliangBoxSDF`, `MaliangSegSDF`, `MaliangColorOverLife`, `MaliangEaseOutBack`, `MaliangSpringOsc`, `MaliangSampleCurlCloud`, `MaliangSampleVolume3D`, `MaliangSharpenA2C` |
@@ -214,9 +217,11 @@ Effect my_custom_getcolor_emblem
    - **DCC-Agnostic Packing Tools (Blender / Maya / 3ds Max / C4D / Direct `.mesh`)**:
      - **Blender 3.6 / 4.x**: Install `tools/maliang_blender_addon.py` (`View3D > Sidebar > MaLiang`).
      - **Autodesk Maya 2020–2025 (`PdxExporter`)**: Run `tools/maliang_maya_packer.py` in Maya Script Editor (packs `uvSet1` + locks custom normals while keeping `skinCluster` weights).
-     - **Direct Paradox `.mesh` / `.glb` / `.obj` CLI (Zero DCC Required)**: Run `python tools/maliang_mesh_packer.py`:
-       - Export standard `.glb` (with `POSITION`, `NORMAL`, `TANGENT`, `TEXCOORD_0`, `TEXCOORD_1`) or ready-to-drop Paradox binary `.mesh`: `python tools/maliang_mesh_packer.py plexus -o my_web.mesh --style astral`
-       - Patch any existing skinned CK3/Vic3/EU5 `.mesh` in-place with `UV1_EMBED` (preserves `[skin]` & `[skeleton]`): `python tools/maliang_mesh_packer.py cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
+     - **Direct Paradox `.mesh` ↔ `.glb` & PBR Texture CLI (Zero DCC Required)**: Run `python tools/maliang_mesh_packer.py`:
+       - Generate closed 3D volumetric cloud proxy shell: `python tools/maliang_mesh_packer.py volume -o my_cloud.mesh --shader maliang_vfx_volumetric_cloud`
+       - Lossless bidirectional `.mesh ↔ .glb` preserving `UV1`, `TANGENT`, full bone `skeleton`, 4-weight `skin`, and `locator`s: `export-glb my_unit.mesh -o my_unit.glb` / `import-glb my_unit.glb -o my_unit_out.mesh --shader maliang_silk_dyn`
+       - Pack PBR maps into mipmapped Paradox `properties.dds` & `RRxG` `normal.dds`: `pack-tex --ao ao.png --metal metal.png --rough rough.png --normal norm.png --out-properties out_properties.dds --out-normal out_normal.dds`
+       - Generate 3-pass Plexus `.mesh`/`.glb` or patch existing skinned `.mesh` in-place: `plexus -o my_web.mesh --style astral` / `cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
        - Inspect any `.mesh`: `python tools/maliang_mesh_packer.py inspect my_robe.mesh`
 
 ---
@@ -225,12 +230,12 @@ Effect my_custom_getcolor_emblem
 
 ### Backend Compatibility Matrix
 
-| Title | Graphics Backend | Track A (`maliang.shader` + 21 modules) | Track B (Live Vanilla Patcher) | Verification |
+| Title | Graphics Backend | Track A (`maliang.shader` + 24 modules) | Track B (Live Vanilla Patcher) | Verification |
 | --- | --- | --- | --- | --- |
-| **Crusader Kings III** | DX11 | Native (default, incl. `maliang_map.shader`) | `B1`–`B5` (8 shaders) | FXC `/O3` 248/248 Track A + 24/24 Track B PASS |
-| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | Native (0 inverted `smoothstep`, 0 `rsqrt`, 0 `atan2(0,0)`) | `B1`–`B5` (8 shaders) | Full GLSL 4.50 static gate clean |
-| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]` (`maliang_platform_vic3.fxh` + `maliang_map_vic3.shader`) | `B1`, `B3`, `B4`, `B5` (6 shaders) | FXC `/O3` Track A + 4/4 Map + 13/13 Track B PASS |
-| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]` (`loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `DepthBias = 500`) | `B1`, `B3`, `B4`, `B5` (6 shaders across `loading_screen/` & `main_menu/`) | DXC `vs_6_0`/`ps_6_0` 42/42 Track A + 3/3 Map + 12/12 Track B PASS |
+| **Crusader Kings III** | DX11 | Native (incl. 8-Effect `maliang_map.shader` + 4 modular `.shader` files) | `B1`–`B5` (8 shaders) | FXC `/O3` **458/458** Track A (**0 spills**) + 16/16 Map + Track B PASS |
+| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | Native (0 inverted `smoothstep`, 0 raw `pow`, 0 `atan2(0,0)`) | `B1`–`B5` (8 shaders) | DXC `-spirv` + `spirv-val` CI gate PASS |
+| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]` (generated `maliang_platform_vic3.fxh` + 8-Effect Map) | `B1`, `B3`, `B4`, `B5` (6 shaders) | FXC `/O3` **458/458** Track A (**0 spills**) + 16/16 Map + Track B PASS |
+| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]` (`loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `maliang_eu5_mesh2.shader`) | `B1`, `B3`, `B4`, `B5` (6 shaders across `loading_screen/` & `main_menu/`) | DXC `vs_6_0`/`ps_6_0` **458/458** Track A + 16/16 Map + 12/12 `mesh2` PASS |
 
 ### Europa Universalis V (DX12 & Vulkan) — 1-Command Setup
 
@@ -246,7 +251,7 @@ What `install --engine eu5` handles automatically (if installing manually, repli
 2. Replaces `maliang/maliang_platform.fxh` with `docs/maliang_platform_eu5.fxh`, aligning all 5 verified EU5 engine differences:
    - Includes `"standardfuncsgfx.fxh"` and reads `_GCGlobalTime` in `MaliangTime()` (removes CK3-only `portrait_coa.fxh` & `shader_utility.fxh`).
    - Matches EU5 `ConstantBuffer(5)` (`LightDirT`, `PatternColorOverrides[16]`, `vCoaOffsetAndScale`) and `VS_OUTPUT_PDXMESHPORTRAIT` (`InstanceIndex : TEXCOORD7`, no `ShadowProj`).
-   - Binds `MaliangNoiseLUT` / `MaliangOpticsLUT` at `Index = 13 / 14` (right after `CoatOfArms` at `Index = 12`, strictly inside Vulkan's guaranteed 16-sampler per-stage baseline).
+   - Binds `MaliangNoiseLUT` / `MaliangOpticsLUT` uniformly at `Index = 14 / 15` across CK3 / Vic3 / EU5 via single-source `tools/build_platforms.py` (strictly inside Vulkan's 16-sampler per-stage baseline).
    - `maliang_materials.fxh` automatically switches to EU5's 4-argument `ApplyVariationPatterns` and `Overlay(Diffuse.rgb, CoaCol.rgb)` when `MALIANG_ENGINE_EU5` is active.
 3. Patches `maliang_shadow_rs` `DepthBias` from `40000` to `500` in the copied `maliang_states.fxh` (EU5 warns values above `10000` cause shadows to fall through meshes).
 
@@ -260,7 +265,7 @@ python tools/maliang.py install --mod "path/to/vic3_mod" --engine vic3
 python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4 --mod "path/to/vic3_mod"
 ```
 
-Manual equivalent: copy Track A to `<mod>/gfx/FX/` and replace `maliang/maliang_platform.fxh` with `docs/maliang_platform_vic3.fxh` (`"sharedconstants.fxh"`, `GlobalTime`, `LightDirT`, `PatternColorOverrides[16]`, `Index = 13 / 14`); for custom map models, also copy `docs/maliang_map_vic3.shader` to `<mod>/gfx/FX/maliang_map.shader` (or pass `--with-map`).
+Manual equivalent: copy Track A to `<mod>/gfx/FX/` and replace `maliang/maliang_platform.fxh` with `docs/maliang_platform_vic3.fxh` (generated by `tools/build_platforms.py` with `"sharedconstants.fxh"`, `GlobalTime`, `LightDirT`, `PatternColorOverrides[16]`, and unified `Index = 14 / 15`); for custom map models, also copy `docs/maliang_map_vic3.shader` to `<mod>/gfx/FX/maliang_map.shader` (or pass `--with-map`).
 
 ---
 

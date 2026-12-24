@@ -1,14 +1,14 @@
-# MaLiang Effect Preset Library · 马良特效配方库
+# MaLiang Effect Preset Library & Fast-Compile Modules · 马良特效配方库与模块化着色器
 
-Ready-to-drop, zero-comment per-effect `ML_OV_*` local-override `.shader` recipes. Every file is verified by `tools/maliang.py audit`, DX11 FXC (`/O3`), and DXC SM 6.0.
+Ready-to-drop, zero-comment per-effect `ML_OV_*` local-override `.shader` recipes plus 4 optional fast-compile modular shaders (`presets/modules/`). Every file uses exact minimal `Includes` and is verified by `tools/maliang.py audit`, DX11 FXC (`/O3`), DXC SM 6.0, and Vulkan 1.1 SPIR-V (`spirv-val`).
 
-Drop any `.shader` straight into your mod's `gfx/FX/` folder (`loading_screen/gfx/FX/` for EU5) and assign its `Effect` name in `.asset` / `.mesh` — **zero changes to global `maliang_user_config.fxh` and zero runtime overhead** (resolved at compile time via `ML_OV_*`).
+Drop any preset `.shader` straight into your mod's `gfx/FX/` folder (`loading_screen/gfx/FX/` for EU5) and assign its `Effect` name in `.asset` / `.mesh` — **zero changes to global config and zero runtime overhead** (resolved at compile time via `ML_OV_*`).
 
 ## Per-Effect Recipes (`presets/`)
 
 | File | Effect Name(s) | Base Module | Key Local Overrides |
 | --- | --- | --- | --- |
-| `fx_sacred_fire_azure.shader` | `fx_sacred_fire_azure` | Premultiplied 3D flame | Faster turbulent flame + boosted intensity & glow |
+| `fx_sacred_fire_azure.shader` | `fx_sacred_fire_azure` | Premultiplied 3D flame | Linear azure RGB (`ML_OV_FLAME_COLOR_A/B`, `FLAME_TINT_MIX=0.85`), faster turbulent flame |
 | `fx_plexus_constellation_tight.shader` | `fx_plexus_tight_{nodes,edges,facets}` | 3D Plexus 3-pass web | Shortened `22 cm` edge / `20 cm` facet threshold, crisp `0.40` line width |
 | `fx_vortex_taiji_storm.shader` | `fx_vortex_taiji_storm` | Log-spiral vortex batch | High swirl twist (`4.6`), deeper funnel (`24 cm`), fast spin |
 | `fx_form_mandala_12fold.shader` | `fx_form_mandala_12fold` | Kaleidospace fractal field | 12-fold polar symmetry, deeper displacement (`18.5`) |
@@ -19,13 +19,28 @@ Drop any `.shader` straight into your mod's `gfx/FX/` folder (`loading_screen/gf
 | `fx_silk_gold_brocade.shader` | `fx_silk_gold_brocade` (+`Shadow`) | Dynamic Silk PBR | Amplified LTC sheen (`1.35`), gold glint (`1.55`), wind wave (`1.25`) |
 | `fx_jade_celadon_glow.shader` | `fx_jade_celadon_glow` (+`Shadow`) | Jade Beer-Lambert PBR | Deep mineral SSS (`1.45`) & interior Snell parallax (`1.38`) |
 
+## Fast-Compile Modular Shaders (`presets/modules/`)
+
+When a mod only needs a subset of MaLiang's 229 Effects, install modular shaders instead of monolithic `maliang.shader` to dramatically cut cold-start and barbershop shader compilation time (never place both `maliang.shader` and `presets/modules/*.shader` in the same `gfx/FX/` folder):
+
+| Module | File | Includes | Contents |
+| --- | --- | ---: | --- |
+| `pbr` | `maliang_pbr.shader` | 10 `.fxh` | All PBR portrait/armor/cloth/jade/bronze/court/velvet/feather/teeth Effects + Shadows |
+| `volumetric` | `maliang_vfx_volumetric.shader` | 13 `.fxh` | 3D volumetric clouds, 3D raytracing, black hole, liquid, gem, banner, orbit VFX |
+| `particles` | `maliang_vfx_particles.shader` | 14 `.fxh` | GPU billboards, 3D Plexus webs, Aux bounce sparks, trails, vortices, fire/smoke |
+| `procedural` | `maliang_vfx_procedural.shader` | 14 `.fxh` | Fractal sand/mandala fields, SDF blades, torus knots, Mir surfaces, scroll/shatter/VAT |
+
+```bash
+python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --modules pbr,volumetric
+```
+
 ## Compose Your Own via CLI
 
 ```bash
 python tools/maliang.py new my_mod_jade_flame --from flame \
-  --set FLAME_SPEED=1.4 --set FLAME_INTENSITY=1.3 --set GLOBAL_GLOW=1.3 \
+  --set FLAME_COLOR_A=#11AAFF --set FLAME_TINT_MIX=0.85 --set FLAME_SPEED=1.4 \
   -o gfx/FX/my_mod_jade_flame.shader
 
 python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.20
-python tools/maliang.py config --show --group BLOOM
+python tools/maliang.py config --show --group FLAME
 ```

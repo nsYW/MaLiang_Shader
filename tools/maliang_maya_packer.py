@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import math
 import random
+import struct
+from pathlib import Path
 
 try:
     import maya.cmds as cmds
@@ -279,6 +281,150 @@ def generate_plexus_web(max_dist: float = 48.0, max_neighbors: int = 4, node_siz
     return nodes_name, edges_name
 
 
+def _float_to_half_py(val: float) -> int:
+    bits = struct.unpack("<I", struct.pack("<f", val))[0]
+    sign = (bits >> 16) & 0x8000
+    exp = ((bits >> 23) & 0xFF) - 127 + 15
+    mant = bits & 0x007FFFFF
+    if exp <= 0:
+        if exp < -10:
+            return sign
+        mant = (mant | 0x00800000) >> (1 - exp)
+        return sign | ((mant + 0x00001000) >> 13)
+    if exp >= 31:
+        return sign | 0x7C00
+    return sign | (exp << 10) | ((mant + 0x00001000) >> 13)
+
+
+def generate_volume_proxy(rx: float = 88.0, ry: float = 96.0, rz: float = 30.0, pad: float = 1.05, lon: int = 20, lat: int = 12) -> str:
+    """Create a closed 3D volumetric cloud proxy shell for maliang_vfx_volumetric_cloud*."""
+    _require_maya()
+    sx, sy, sz = rx * pad, ry * pad, rz * pad
+    verts, uv0s, uv1s, norms, p_cnts, p_conn = [], [], [], [], [], []
+    for j in range(lat + 1):
+        vf = j / lat
+        phi = vf * math.pi
+        sp, cp = math.sin(phi), math.cos(phi)
+        for i in range(lon + 1):
+            uf = i / lon
+            th = uf * 2.0 * math.pi
+            qx, qy, qz = sp * math.cos(th), cp, sp * math.sin(th)
+            verts.append((sx * qx, sy * qy, sz * qz))
+            nx, ny, nz = qx / max(sx, 1e-4), qy / max(sy, 1e-4), qz / max(sz, 1e-4)
+            nl = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            norms.append((nx / nl, ny / nl, nz / nl))
+            uv0s.append((uf, vf))
+            uv1s.append((0.0, 1.0))
+    stride = lon + 1
+    for j in range(lat):
+        for i in range(lon):
+            a, b = j * stride + i, (j + 1) * stride + i
+            c, d = b + 1, a + 1
+            if j < lat - 1:
+                p_cnts.append(3); p_conn.extend((a, c, b))
+            if j > 0:
+                p_cnts.append(3); p_conn.extend((a, d, c))
+    out = _create_packed_maya_mesh("MaLiang_Volume_Proxy", verts, p_cnts, p_conn, uv0s, uv1s, norms)
+    cmds.select(out, replace=True)
+    cmds.inViewMessage(amg=f"MaLiang: Created 3D Volume Proxy <hl>{out}</hl> ({len(verts)} verts)", pos="topCenter", fade=True)
+    return out
+
+
+def bake_vat_selected(out_dds_path: str, frame_start: int | None = None, frame_end: int | None = None, hdr16f: bool = True, dual_row: bool = True) -> str:
+    """Bake timeline vertex animation of the selected Maya mesh into HDR16F/RGBA8 VAT DDS + UV1 lookup."""
+    _require_maya()
+    sel = cmds.ls(selection=True, long=True) or []
+    if not sel:
+        cmds.warning("MaLiang: Select an animated polygon mesh first.")
+        return ""
+    f0 = int(frame_start if frame_start is not None else cmds.playbackOptions(q=True, minTime=True))
+    f1 = int(frame_end if frame_end is not None else cmds.playbackOptions(q=True, maxTime=True))
+    if f1 <= f0:
+        cmds.warning("MaLiang: Need at least 2 timeline frames to bake VAT.")
+        return ""
+    orig_t = cmds.currentTime(q=True)
+    fn, dag = _get_mesh_fn(sel[0])
+    frames_pos, frames_nrm = [], []
+    for fr in range(f0, f1 + 1):
+        cmds.currentTime(fr, edit=True)
+        pts = fn.getPoints(om2.MSpace.kObject)
+        nrms = fn.getVertexNormals(False, om2.MSpace.kObject)
+        frames_pos.append([(p.x, p.y, p.z) for p in pts])
+        frames_nrm.append([(n.x, n.y, n.z) for n in nrms])
+    cmds.currentTime(orig_t, edit=True)
+
+    rest = frames_pos[0]
+    nv, nf = len(rest), len(frames_pos)
+    disp = [[(fr[i][0] - rest[i][0], fr[i][1] - rest[i][1], fr[i][2] - rest[i][2]) for i in range(nv)] for fr in frames_pos]
+    max_abs = max((max(abs(d[0]), abs(d[1]), abs(d[2])) for fr in disp for d in fr), default=1e-5)
+    max_abs = max(max_abs, 1e-5)
+    inv_amp = 1.0 / max_abs
+    tex_h = nf * 2 if dual_row else nf
+    flags = 0x1 | 0x2 | 0x4 | 0x8 | 0x1000 | 0x20000
+    if hdr16f:
+        hdr = struct.pack("<4s7I44s8I5I", b"DDS ", 124, flags, tex_h, nv, nv * 8, 0, 1, b"\x00" * 44, 32, 0x4, 113, 0, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0)
+        pix = bytearray(tex_h * nv * 8)
+        off = 0
+        for fi in range(nf):
+            for dx, dy, dz in disp[fi]:
+                struct.pack_into("<4H", pix, off, _float_to_half_py(dx * inv_amp), _float_to_half_py(dy * inv_amp), _float_to_half_py(dz * inv_amp), _float_to_half_py(1.0))
+                off += 8
+            if dual_row:
+                for nx, ny, nz in frames_nrm[fi]:
+                    struct.pack_into("<4H", pix, off, _float_to_half_py(nx), _float_to_half_py(ny), _float_to_half_py(nz), _float_to_half_py(1.0))
+                    off += 8
+    else:
+        hdr = struct.pack("<4s7I44s8I5I", b"DDS ", 124, flags, tex_h, nv, nv * 4, 0, 1, b"\x00" * 44, 32, 0x41, 0, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000, 0x1000, 0, 0, 0, 0)
+        pix = bytearray(tex_h * nv * 4)
+        off = 0
+        for fi in range(nf):
+            for dx, dy, dz in disp[fi]:
+                pix[off] = max(0, min(255, int(round((dz * inv_amp * 0.5 + 0.5) * 255.0))))
+                pix[off + 1] = max(0, min(255, int(round((dy * inv_amp * 0.5 + 0.5) * 255.0))))
+                pix[off + 2] = max(0, min(255, int(round((dx * inv_amp * 0.5 + 0.5) * 255.0))))
+                pix[off + 3] = 255
+                off += 4
+            if dual_row:
+                for nx, ny, nz in frames_nrm[fi]:
+                    pix[off] = max(0, min(255, int(round((nz * 0.5 + 0.5) * 255.0))))
+                    pix[off + 1] = max(0, min(255, int(round((ny * 0.5 + 0.5) * 255.0))))
+                    pix[off + 2] = max(0, min(255, int(round((nx * 0.5 + 0.5) * 255.0))))
+                    pix[off + 3] = 255
+                    off += 4
+    out_p = Path(out_dds_path)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_bytes(hdr + bytes(pix))
+
+    # Pack UV1 lookup onto selected mesh
+    uv0_name, uv1_name = _ensure_uv1_set(fn)
+    u0_arr, v0_arr = fn.getUVs(uv0_name)
+    _, uv0_ids = fn.getAssignedUVs(uv0_name)
+    poly_counts, poly_verts = fn.getVertices()
+    ys = [p[1] for p in rest]
+    y_min, y_span = min(ys), max(max(ys) - min(ys), 1e-4)
+    u1_vals, v1_vals, uv1_ids = [], [], []
+    fv_idx = 0
+    for cnt in poly_counts:
+        for _ in range(cnt):
+            vi = poly_verts[fv_idx]
+            uid0 = uv0_ids[fv_idx] if fv_idx < len(uv0_ids) else -1
+            u0 = u0_arr[uid0] if 0 <= uid0 < len(u0_arr) else 0.5
+            v0 = v0_arr[uid0] if 0 <= uid0 < len(v0_arr) else 0.5
+            vat_u = (vi + 0.5) / nv
+            tint_w = (rest[vi][1] - y_min) / y_span
+            q = (max(0, min(255, int(round(tint_w * 255.0)))) * 256 + 128) / 65535.0
+            u1_vals.append(vat_u + (u0 - 0.5) * 0.02)
+            v1_vals.append(q + (v0 - 0.5) * 0.02)
+            uv1_ids.append(fv_idx)
+            fv_idx += 1
+    fn.clearUVs(uv1_name)
+    fn.setUVs(u1_vals, v1_vals, uv1_name)
+    fn.assignUVs(poly_counts, uv1_ids, uv1_name)
+    fn.updateSurface()
+    cmds.inViewMessage(amg=f"MaLiang: Baked VAT {nv}x{tex_h} (max_amp={max_abs:.2f}cm) -> <hl>{out_p.name}</hl>", pos="topCenter", fade=True)
+    return str(out_p)
+
+
 def show_ui() -> None:
     _require_maya()
     if cmds.window(WIN_NAME, exists=True):
@@ -325,7 +471,7 @@ def show_ui() -> None:
     cmds.setParent("..")
     cmds.setParent("..")
 
-    cmds.frameLayout(label="3D Plexus Web (Nodes + Edges)", collapsable=False, marginHeight=6, marginWidth=6)
+    cmds.frameLayout(label="3D Plexus Web (Nodes + Edges + Facets)", collapsable=False, marginHeight=6, marginWidth=6)
     cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
     px_dist = cmds.floatFieldGrp(label="Max Dist (cm)", value1=48.0, columnWidth2=(90, 80))
     px_nbr = cmds.intFieldGrp(label="Max Neighbors", value1=4, columnWidth2=(90, 80))
@@ -338,6 +484,27 @@ def show_ui() -> None:
             cmds.intFieldGrp(px_nbr, q=True, value1=True),
             cmds.floatFieldGrp(px_sz, q=True, value1=True),
         ),
+    )
+    cmds.setParent("..")
+    cmds.setParent("..")
+
+    cmds.frameLayout(label="3D Volume Proxy & Offline VAT Baker", collapsable=False, marginHeight=6, marginWidth=6)
+    cmds.columnLayout(adjustableColumn=True, rowSpacing=4)
+    vol_rad = cmds.floatFieldGrp(label="Radii X/Y/Z", numberOfFields=3, value1=88.0, value2=96.0, value3=30.0, columnWidth4=(80, 65, 65, 65))
+    cmds.button(
+        label="Generate 3D Volume Proxy Shell",
+        height=26,
+        command=lambda *_: generate_volume_proxy(
+            cmds.floatFieldGrp(vol_rad, q=True, value1=True),
+            cmds.floatFieldGrp(vol_rad, q=True, value2=True),
+            cmds.floatFieldGrp(vol_rad, q=True, value3=True),
+        ),
+    )
+    vat_out = cmds.textFieldGrp(label="VAT DDS Path", text="maliang_vat.dds", columnWidth2=(85, 200))
+    cmds.button(
+        label="Bake Timeline VAT (.dds + UV1)",
+        height=26,
+        command=lambda *_: bake_vat_selected(cmds.textFieldGrp(vat_out, q=True, text=True)),
     )
     cmds.setParent("..")
     cmds.setParent("..")

@@ -1228,7 +1228,7 @@ def _flatten_pdxfx_stage(engine: str, fx_dir: Path, game_dir: Path, stage: str, 
                 if nm not in seen_res:
                     seen_res.add(nm)
                     ttl = tt.lower()
-                    if engine == "eu5":
+                    if engine == "eu5" or (game_dir / "cw").exists():
                         wrap = "PdxTextureSamplerCube" if ttl == "cube" else ("PdxTextureSampler3D" if ttl == "3d" else ("PdxTextureSampler2DArray" if ttl == "2darray" else ("PdxTextureSampler2DCmp" if st.lower() == "compare" else "PdxTextureSampler2D")))
                         res_chunks.append(f"{wrap} {nm};")
                     elif ttl == "cube":

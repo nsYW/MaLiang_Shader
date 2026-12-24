@@ -1,4 +1,4 @@
-name: MaLiang Shader Audit
+name: MaLiang Shader Audit & Compile Matrix
 
 on:
   push:
@@ -18,16 +18,41 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Audit shaders, presets, live knobs, and SPIR-V UB rules
+      - name: Install Python test dependencies
+        run: python -m pip install --upgrade pip numpy
+
+      - name: Audit shaders, presets, modules, live knobs, and SPIR-V UB rules
         run: python tools/maliang.py audit
 
-      - name: Verify prebaked DDS LUTs (headers, 9 mips, 8 optics bands, curl noise)
+      - name: Verify tri-game platform header parity (CK3 / Vic3 / EU5)
+        run: python tools/build_platforms.py --check
+
+      - name: Verify prebaked DDS LUTs (headers, physical energy, blue noise, Penner SSS, Marschner hair)
         run: python tools/bake_luts.py --verify
 
-      - name: Run vertex packer & offline VAT packer self-tests
-        run: |
-          python tools/maliang_mesh_packer.py --self-test
-          python tools/maliang_vat_packer.py self-test
+      - name: Run full unit test suite (CLI, Packers, LUTs, Patcher)
+        run: python -m unittest discover -s tests -v
 
-      - name: Bytecode-compile all Python tools
-        run: python -m py_compile tools/maliang.py tools/maliang_patcher.py tools/bake_luts.py tools/maliang_mesh_packer.py tools/maliang_vat_packer.py tools/maliang_blender_addon.py tools/maliang_maya_packer.py
+      - name: Bytecode-compile all Python tools & tests
+        run: python -m py_compile tools/*.py tests/*.py
+
+      - name: Install DXC (DXIL + SPIR-V) & spirv-tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq spirv-tools
+          URL=$(python -c 'import json, urllib.request, os, re
+req = urllib.request.Request("https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest", headers={"Authorization": "Bearer " + os.environ.get("GH_TOKEN", ""), "User-Agent": "maliang-ci"})
+data = json.loads(urllib.request.urlopen(req).read())
+urls = [a["browser_download_url"] for a in data.get("assets", []) if re.search(r"linux_dxc.*\.tar\.gz$", a["name"])]
+print(urls[0])')
+          echo "Downloading DXC from $URL"
+          curl -fsSL "$URL" -o /tmp/dxc.tar.gz
+          mkdir -p /tmp/dxc
+          tar -xzf /tmp/dxc.tar.gz -C /tmp/dxc
+          echo "/tmp/dxc/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=/tmp/dxc/lib:${LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+
+      - name: Compile MaLiang shaders to DXIL SM60 + Vulkan 1.1 SPIR-V & validate with spirv-val
+        run: python tests/compile_mock_matrix.py --spirv

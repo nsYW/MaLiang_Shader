@@ -10,11 +10,14 @@ DCC-agnostic mesh toolchain supporting ALL three output formats by file extensio
   - .obj  : Wavefront OBJ + .mlmeta.json sidecar.
 
 Subcommands:
-  billboard : Generate GPU micro-quad particle clouds (.mesh / .glb / .obj)
-  plexus    : Generate 3D Plexus 3-pass web: Nodes + Edges + Facets (.mesh / .glb / .obj)
-  volume    : Generate closed 3D volumetric cloud proxy shell (.mesh / .glb / .obj)
-  cloth     : Pack MALIANG_CLOTH_DYN + MALIANG_UV1_EMBED onto existing .mesh or .obj (preserves skinning!)
-  inspect   : Inspect submeshes, UV channels, bone counts, and shaders of any Paradox .mesh
+  billboard  : Generate GPU micro-quad particle clouds (.mesh / .glb / .obj)
+  plexus     : Generate 3D Plexus 3-pass web: Nodes + Edges + Facets (.mesh / .glb / .obj)
+  volume     : Generate closed 3D volumetric cloud proxy shell (.mesh / .glb / .obj)
+  cloth      : Pack MALIANG_CLOTH_DYN + MALIANG_UV1_EMBED onto existing .mesh or .obj (preserves skinning!)
+  export-glb : Convert Paradox .mesh -> glTF 2.0 .glb (preserves UV1, Tangents, Skeleton, Skin Weights & Locators)
+  import-glb : Convert glTF 2.0 .glb -> Paradox .mesh (preserves UV1, Tangents, Skeleton, Skin Weights & Locators)
+  pack-tex   : Pack PBR textures into Paradox properties.dds (R=AO,G=Spec,B=Metal,A=Rough) & RRxG normal.dds
+  inspect    : Inspect submeshes, UV channels, bone counts, and shaders of any Paradox .mesh
 """
 
 from __future__ import annotations
@@ -23,9 +26,12 @@ import argparse
 import json
 import math
 import random
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 INV_SQRT2 = 1.0 / math.sqrt(2.0)
@@ -216,6 +222,9 @@ def build_pdxmesh_submesh(
     shader: str,
     tangents4: list[tuple[float, float, float, float]] | None = None,
     bounds_pad: float = 0.0,
+    skin_joints: list[tuple[int, int, int, int]] | None = None,
+    skin_weights: list[tuple[float, float, float, float]] | None = None,
+    material_props: list[list] | None = None,
 ) -> list:
     ta4 = tangents4 if tangents4 is not None else compute_uv_tangents(verts, uv0s, normals, faces_1based)
     p_flat = [c for v in verts for c in v]
@@ -225,29 +234,73 @@ def build_pdxmesh_submesh(
     u1_flat = [c for v in uv1s for c in v]
     tri_flat = [idx - 1 for tri in faces_1based for idx in tri]
     mn, mx, bs = compute_bounds(verts, pad=bounds_pad)
-    return [
-        "obj",
-        "mesh",
-        [
-            ["prop", "p", "f", p_flat],
-            ["prop", "n", "f", n_flat],
-            ["prop", "ta", "f", ta_flat],
-            ["prop", "u0", "f", u0_flat],
-            ["prop", "u1", "f", u1_flat],
-            ["prop", "tri", "i", tri_flat],
-            ["prop", "boundingsphere", "f", list(bs)],
-            ["obj", "aabb", [["prop", "min", "f", list(mn)], ["prop", "max", "f", list(mx)]]],
-            ["obj", "material", [["prop", "shader", "s", [shader.encode("utf-8") + b"\x00"]]]],
-        ],
+    mat_children = list(material_props) if material_props else [["prop", "shader", "s", [shader.encode("utf-8") + b"\x00"]]]
+    children: list = [
+        ["prop", "p", "f", p_flat],
+        ["prop", "n", "f", n_flat],
+        ["prop", "ta", "f", ta_flat],
+        ["prop", "u0", "f", u0_flat],
+        ["prop", "u1", "f", u1_flat],
+        ["prop", "tri", "i", tri_flat],
+        ["prop", "boundingsphere", "f", list(bs)],
+        ["obj", "aabb", [["prop", "min", "f", list(mn)], ["prop", "max", "f", list(mx)]]],
+        ["obj", "material", mat_children],
     ]
+    if skin_joints is not None and skin_weights is not None and len(skin_joints) == len(verts):
+        ix_flat: list[int] = []
+        w_flat: list[float] = []
+        for j4, w4 in zip(skin_joints, skin_weights):
+            for ji, wi in zip(j4, w4):
+                if wi > 1e-6:
+                    ix_flat.append(int(ji))
+                    w_flat.append(float(wi))
+                else:
+                    ix_flat.append(-1)
+                    w_flat.append(0.0)
+        children.append([
+            "obj",
+            "skin",
+            [
+                ["prop", "bones", "i", [4]],
+                ["prop", "ix", "i", ix_flat],
+                ["prop", "w", "f", w_flat],
+            ],
+        ])
+    return ["obj", "mesh", children]
 
 
-def write_pdxmesh(out_path: Path, shape_name: str, submeshes: list[list]) -> None:
+def write_pdxmesh(
+    out_path: Path,
+    shape_name: str,
+    submeshes: list[list],
+    skeleton_bones: list[dict] | None = None,
+    locators: list[dict] | None = None,
+) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    shape_children = list(submeshes)
+    if skeleton_bones:
+        skel_nodes = []
+        for b in skeleton_bones:
+            b_props = [["prop", "ix", "i", [int(b["ix"])]]]
+            if b.get("pa") is not None and int(b["pa"]) >= 0:
+                b_props.append(["prop", "pa", "i", [int(b["pa"])]])
+            b_props.append(["prop", "tx", "f", [float(x) for x in b["tx"][:12]]])
+            skel_nodes.append(["obj", str(b["name"]), b_props])
+        shape_children.append(["obj", "skeleton", skel_nodes])
+    loc_nodes = []
+    if locators:
+        for loc in locators:
+            l_props: list = [
+                ["prop", "p", "f", [float(x) for x in loc.get("p", (0.0, 0.0, 0.0))]],
+                ["prop", "q", "f", [float(x) for x in loc.get("q", (0.0, 0.0, 0.0, 1.0))]],
+            ]
+            if loc.get("pa"):
+                l_props.append(["prop", "pa", "s", [str(loc["pa"]).encode("utf-8") + b"\x00"]])
+            loc_nodes.append(["obj", str(loc["name"]), l_props])
     tree = [
         ["prop", "pdxasset", "i", [1, 0]],
-        ["obj", "object", [["obj", shape_name, submeshes]]],
-        ["obj", "locator", []],
+        ["obj", "object", [["obj", shape_name, shape_children]]],
+        ["obj", "locator", loc_nodes],
     ]
     out_path.write_bytes(serialize_pdxmesh(tree))
 
@@ -336,26 +389,99 @@ def inspect_pdxmesh(mesh_path: Path) -> int:
     return 0
 
 
-# ---------------- Standard glTF 2.0 (.glb) Writer ----------------
+# ---------------- Matrix Helpers & Bidirectional glTF 2.0 (.glb <-> .mesh) ----------------
 
-def write_glb(out_path: Path, parts: list[tuple[str, list, list, list, list, list, list | None]]) -> None:
-    """Write a self-contained glTF 2.0 binary (.glb) preserving POSITION, NORMAL, TANGENT, TEXCOORD_0, TEXCOORD_1."""
+def _mat4_identity() -> list[float]:
+    return [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+
+
+def _mat4_mul(a: list[float], b: list[float]) -> list[float]:
+    """Multiply two column-major 4x4 matrices (glTF / OpenGL convention)."""
+    out = [0.0] * 16
+    for c in range(4):
+        for r in range(4):
+            out[c * 4 + r] = sum(a[k * 4 + r] * b[c * 4 + k] for k in range(4))
+    return out
+
+
+def _mat4_inv(m: list[float]) -> list[float]:
+    """Invert a column-major 4x4 matrix via Gauss-Jordan elimination."""
+    rows = [[m[c * 4 + r] for c in range(4)] + [1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
+    for col in range(4):
+        piv = max(range(col, 4), key=lambda r: abs(rows[r][col]))
+        if abs(rows[piv][col]) < 1e-12:
+            return _mat4_identity()
+        rows[col], rows[piv] = rows[piv], rows[col]
+        div = rows[col][col]
+        rows[col] = [v / div for v in rows[col]]
+        for r in range(4):
+            if r != col and abs(rows[r][col]) > 1e-12:
+                f = rows[r][col]
+                rows[r] = [rows[r][k] - f * rows[col][k] for k in range(8)]
+    return [rows[r][4 + c] for c in range(4) for r in range(4)]
+
+
+def _pdx_tx12_to_mat4(tx: list[float]) -> list[float]:
+    if len(tx) < 12:
+        return _mat4_identity()
+    return [
+        float(tx[0]), float(tx[1]), float(tx[2]), 0.0,
+        float(tx[3]), float(tx[4]), float(tx[5]), 0.0,
+        float(tx[6]), float(tx[7]), float(tx[8]), 0.0,
+        float(tx[9]), float(tx[10]), float(tx[11]), 1.0,
+    ]
+
+
+def _mat4_to_pdx_tx12(m: list[float]) -> list[float]:
+    return [
+        m[0], m[1], m[2],
+        m[4], m[5], m[6],
+        m[8], m[9], m[10],
+        m[12], m[13], m[14],
+    ]
+
+
+def _trs_to_mat4(t: list[float], q: list[float], s: list[float]) -> list[float]:
+    qx, qy, qz, qw = q
+    sx, sy, sz = s
+    xx, yy, zz = qx * qx, qy * qy, qz * qz
+    xy, xz, yz = qx * qy, qx * qz, qy * qz
+    wx, wy, wz = qw * qx, qw * qy, qw * qz
+    return [
+        (1.0 - 2.0 * (yy + zz)) * sx, (2.0 * (xy + wz)) * sx, (2.0 * (xz - wy)) * sx, 0.0,
+        (2.0 * (xy - wz)) * sy, (1.0 - 2.0 * (xx + zz)) * sy, (2.0 * (yz + wx)) * sy, 0.0,
+        (2.0 * (xz + wy)) * sz, (2.0 * (yz - wx)) * sz, (1.0 - 2.0 * (xx + yy)) * sz, 0.0,
+        t[0], t[1], t[2], 1.0,
+    ]
+
+
+def write_glb(
+    out_path: Path,
+    parts: list[tuple],
+    skeleton_bones: list[dict] | None = None,
+    locators: list[dict] | None = None,
+) -> None:
+    """Write a self-contained glTF 2.0 binary (.glb) preserving POSITION, NORMAL, TANGENT, UV0, UV1, optional Skinning/Skeleton, and Locators."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     bin_buf = bytearray()
     buffer_views = []
     accessors = []
     primitives = []
+    has_skin_weights = False
 
-    def push_view(raw: bytes, target: int) -> int:
+    def push_view(raw: bytes, target: int | None) -> int:
         while len(bin_buf) % 4 != 0:
             bin_buf.append(0)
         off = len(bin_buf)
         bin_buf.extend(raw)
         idx = len(buffer_views)
-        buffer_views.append({"buffer": 0, "byteOffset": off, "byteLength": len(raw), "target": target})
+        bv: dict = {"buffer": 0, "byteOffset": off, "byteLength": len(raw)}
+        if target is not None:
+            bv["target"] = target
+        buffer_views.append(bv)
         return idx
 
-    def push_acc(raw: bytes, target: int, comp_type: int, count: int, acc_type: str, mn=None, mx=None) -> int:
+    def push_acc(raw: bytes, target: int | None, comp_type: int, count: int, acc_type: str, mn=None, mx=None) -> int:
         bv = push_view(raw, target)
         acc: dict = {"bufferView": bv, "componentType": comp_type, "count": count, "type": acc_type}
         if mn is not None and mx is not None:
@@ -365,7 +491,11 @@ def write_glb(out_path: Path, parts: list[tuple[str, list, list, list, list, lis
         accessors.append(acc)
         return idx
 
-    for _, verts, uv0s, uv1s, normals, faces_1based, tangents4 in parts:
+    for part in parts:
+        part_name, verts, uv0s, uv1s, normals, faces_1based, tangents4 = part[:7]
+        skin_joints = part[7] if len(part) > 7 else None
+        skin_weights = part[8] if len(part) > 8 else None
+        shader_name = part[9] if len(part) > 9 else None
         if not verts or not faces_1based:
             continue
         ta4 = tangents4 if tangents4 is not None else default_tangents(normals)
@@ -377,30 +507,102 @@ def write_glb(out_path: Path, parts: list[tuple[str, list, list, list, list, lis
         u1_raw = struct.pack(f"<{len(uv1s) * 2}f", *(c for v in uv1s for c in v))
         idx_flat = [i - 1 for tri in faces_1based for i in tri]
         i_raw = struct.pack(f"<{len(idx_flat)}I", *idx_flat)
-        primitives.append({
-            "attributes": {
-                "POSITION": push_acc(p_raw, 34962, 5126, len(verts), "VEC3", mn, mx),
-                "NORMAL": push_acc(n_raw, 34962, 5126, len(normals), "VEC3"),
-                "TANGENT": push_acc(t_raw, 34962, 5126, len(ta4), "VEC4"),
-                "TEXCOORD_0": push_acc(u0_raw, 34962, 5126, len(uv0s), "VEC2"),
-                "TEXCOORD_1": push_acc(u1_raw, 34962, 5126, len(uv1s), "VEC2"),
-            },
+        attrs: dict = {
+            "POSITION": push_acc(p_raw, 34962, 5126, len(verts), "VEC3", mn, mx),
+            "NORMAL": push_acc(n_raw, 34962, 5126, len(normals), "VEC3"),
+            "TANGENT": push_acc(t_raw, 34962, 5126, len(ta4), "VEC4"),
+            "TEXCOORD_0": push_acc(u0_raw, 34962, 5126, len(uv0s), "VEC2"),
+            "TEXCOORD_1": push_acc(u1_raw, 34962, 5126, len(uv1s), "VEC2"),
+        }
+        if skin_joints is not None and skin_weights is not None and len(skin_joints) == len(verts):
+            has_skin_weights = True
+            j_flat = [max(0, int(j)) for j4 in skin_joints for j in j4]
+            w_flat = []
+            for w4 in skin_weights:
+                s = sum(max(0.0, float(x)) for x in w4)
+                if s > 1e-6:
+                    w_flat.extend(max(0.0, float(x)) / s for x in w4)
+                else:
+                    w_flat.extend((1.0, 0.0, 0.0, 0.0))
+            j_raw = struct.pack(f"<{len(j_flat)}H", *j_flat)
+            w_raw = struct.pack(f"<{len(w_flat)}f", *w_flat)
+            attrs["JOINTS_0"] = push_acc(j_raw, 34962, 5123, len(verts), "VEC4")
+            attrs["WEIGHTS_0"] = push_acc(w_raw, 34962, 5126, len(verts), "VEC4")
+        prim: dict = {
+            "attributes": attrs,
             "indices": push_acc(i_raw, 34963, 5125, len(idx_flat), "SCALAR"),
             "mode": 4,
-        })
+        }
+        if shader_name:
+            prim["extras"] = {"maliang_shader": shader_name, "name": part_name}
+        primitives.append(prim)
+
+    mesh_node: dict = {"mesh": 0, "name": out_path.stem}
+    nodes: list[dict] = [mesh_node]
+    scene_roots: list[int] = [0]
+    skins_arr: list[dict] = []
+    bone_name_to_node: dict[str, int] = {}
+
+    if skeleton_bones:
+        sorted_bones = sorted(skeleton_bones, key=lambda b: int(b["ix"]))
+        ibms: list[list[float]] = [_pdx_tx12_to_mat4(b["tx"]) for b in sorted_bones]
+        worlds: list[list[float]] = [_mat4_inv(m) for m in ibms]
+        ix_to_pos = {int(b["ix"]): i for i, b in enumerate(sorted_bones)}
+        base_idx = len(nodes)
+        joint_node_indices: list[int] = []
+        children_map: dict[int, list[int]] = {}
+        for i, b in enumerate(sorted_bones):
+            node_idx = base_idx + i
+            joint_node_indices.append(node_idx)
+            bone_name_to_node[str(b["name"])] = node_idx
+            pa = b.get("pa")
+            if pa is not None and int(pa) in ix_to_pos:
+                p_pos = ix_to_pos[int(pa)]
+                local_m = _mat4_mul(ibms[p_pos], worlds[i])
+                children_map.setdefault(base_idx + p_pos, []).append(node_idx)
+            else:
+                local_m = worlds[i]
+                scene_roots.append(node_idx)
+            nodes.append({"name": str(b["name"]), "matrix": [round(x, 7) for x in local_m]})
+        for p_node, ch_list in children_map.items():
+            nodes[p_node]["children"] = ch_list
+        ibm_raw = struct.pack(f"<{len(ibms) * 16}f", *(v for m in ibms for v in m))
+        ibm_acc = push_acc(ibm_raw, None, 5126, len(ibms), "MAT4")
+        if has_skin_weights:
+            mesh_node["skin"] = 0
+        skins_arr.append({"name": f"{out_path.stem}_Skeleton", "joints": joint_node_indices, "inverseBindMatrices": ibm_acc})
+
+    if locators:
+        for loc in locators:
+            lnode: dict = {
+                "name": str(loc["name"]),
+                "translation": [float(x) for x in loc.get("p", (0.0, 0.0, 0.0))],
+                "rotation": [float(x) for x in loc.get("q", (0.0, 0.0, 0.0, 1.0))],
+                "extras": {"maliang_locator": True},
+            }
+            l_idx = len(nodes)
+            nodes.append(lnode)
+            pa_name = loc.get("pa")
+            if pa_name and pa_name in bone_name_to_node:
+                p_idx = bone_name_to_node[pa_name]
+                nodes[p_idx].setdefault("children", []).append(l_idx)
+            else:
+                scene_roots.append(l_idx)
 
     while len(bin_buf) % 4 != 0:
         bin_buf.append(0)
-    gltf = {
+    gltf: dict = {
         "asset": {"version": "2.0", "generator": "MaLiang Shader v1.0 Vertex Packer"},
         "scene": 0,
-        "scenes": [{"nodes": [0]}],
-        "nodes": [{"mesh": 0, "name": out_path.stem}],
+        "scenes": [{"nodes": scene_roots}],
+        "nodes": nodes,
         "meshes": [{"name": out_path.stem, "primitives": primitives}],
         "buffers": [{"byteLength": len(bin_buf)}],
         "bufferViews": buffer_views,
         "accessors": accessors,
     }
+    if skins_arr:
+        gltf["skins"] = skins_arr
     json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
     while len(json_bytes) % 4 != 0:
         json_bytes += b" "
@@ -409,6 +611,460 @@ def write_glb(out_path: Path, parts: list[tuple[str, list, list, list, list, lis
     c_json = struct.pack("<I4s", len(json_bytes), b"JSON") + json_bytes
     c_bin = struct.pack("<I4s", len(bin_buf), b"BIN\x00") + bytes(bin_buf)
     out_path.write_bytes(header + c_json + c_bin)
+
+
+def _decode_gltf_accessor(doc: dict, bin_data: bytes, acc_idx: int) -> list:
+    acc = doc["accessors"][acc_idx]
+    bv = doc["bufferViews"][acc["bufferView"]]
+    base = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    comp_map = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
+    type_n = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[acc["type"]]
+    fmt_c, comp_sz = comp_map[acc["componentType"]]
+    stride = bv.get("byteStride") or (type_n * comp_sz)
+    norm = bool(acc.get("normalized", False))
+    norm_div = {5121: 255.0, 5123: 65535.0, 5120: 127.0, 5122: 32767.0}.get(acc["componentType"], 1.0)
+    out = []
+    for i in range(acc["count"]):
+        off = base + i * stride
+        vals = struct.unpack_from(f"<{type_n}{fmt_c}", bin_data, off)
+        if norm and acc["componentType"] != 5126:
+            vals = tuple(v / norm_div for v in vals)
+        out.append(vals[0] if type_n == 1 else vals)
+    return out
+
+
+def read_glb(in_glb: Path) -> dict:
+    """Parse a glTF 2.0 binary (.glb) into MaLiang submeshes, optional skeleton bones, and locators."""
+    raw = in_glb.read_bytes()
+    if len(raw) < 20 or raw[:4] != b"glTF":
+        raise ValueError(f"Not a valid glTF 2.0 .glb file: {in_glb}")
+    pos = 12
+    doc: dict | None = None
+    bin_data = b""
+    while pos + 8 <= len(raw):
+        clen, ctype = struct.unpack_from("<I4s", raw, pos)
+        pos += 8
+        chunk = raw[pos : pos + clen]
+        pos += clen
+        if ctype == b"JSON":
+            doc = json.loads(chunk.decode("utf-8"))
+        elif ctype == b"BIN\x00":
+            bin_data = chunk
+    if doc is None:
+        raise ValueError(f"Missing JSON chunk in {in_glb}")
+
+    nodes = doc.get("nodes", [])
+    parent_of: dict[int, int] = {}
+    for ni, nd in enumerate(nodes):
+        for ch in nd.get("children", []):
+            parent_of[ch] = ni
+
+    def node_local_mat(ni: int) -> list[float]:
+        nd = nodes[ni]
+        if "matrix" in nd:
+            return [float(x) for x in nd["matrix"]]
+        return _trs_to_mat4(nd.get("translation", [0.0, 0.0, 0.0]), nd.get("rotation", [0.0, 0.0, 0.0, 1.0]), nd.get("scale", [1.0, 1.0, 1.0]))
+
+    def node_world_mat(ni: int) -> list[float]:
+        chain = []
+        cur: int | None = ni
+        while cur is not None:
+            chain.append(cur)
+            cur = parent_of.get(cur)
+        m = _mat4_identity()
+        for idx in reversed(chain):
+            m = _mat4_mul(m, node_local_mat(idx))
+        return m
+
+    skeleton_bones: list[dict] = []
+    joint_node_set: set[int] = set()
+    node_to_bone_name: dict[int, str] = {}
+    if doc.get("skins"):
+        skin = doc["skins"][0]
+        joints = skin.get("joints", [])
+        joint_node_set = set(joints)
+        node_to_jix = {ni: ji for ji, ni in enumerate(joints)}
+        ibms_acc = skin.get("inverseBindMatrices")
+        ibms = _decode_gltf_accessor(doc, bin_data, ibms_acc) if ibms_acc is not None else None
+        for ji, ni in enumerate(joints):
+            bname = nodes[ni].get("name") or f"bone_{ji}"
+            node_to_bone_name[ni] = bname
+            pa_node = parent_of.get(ni)
+            pa_ix = node_to_jix[pa_node] if pa_node in node_to_jix else None
+            ibm = list(ibms[ji]) if ibms is not None else _mat4_inv(node_world_mat(ni))
+            skeleton_bones.append({"name": bname, "ix": ji, "pa": pa_ix, "tx": _mat4_to_pdx_tx12(ibm)})
+
+    parts = []
+    for mi, mesh in enumerate(doc.get("meshes", [])):
+        for pi, prim in enumerate(mesh.get("primitives", [])):
+            attrs = prim.get("attributes", {})
+            if "POSITION" not in attrs:
+                continue
+            verts = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["POSITION"])]
+            nv = len(verts)
+            normals = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["NORMAL"])] if "NORMAL" in attrs else [(0.0, 1.0, 0.0)] * nv
+            uv0s = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["TEXCOORD_0"])] if "TEXCOORD_0" in attrs else [(0.0, 0.0)] * nv
+            uv1s = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["TEXCOORD_1"])] if "TEXCOORD_1" in attrs else list(uv0s)
+            if "indices" in prim:
+                idx = [int(i) for i in _decode_gltf_accessor(doc, bin_data, prim["indices"])]
+            else:
+                idx = list(range(nv))
+            faces = [(idx[k] + 1, idx[k + 1] + 1, idx[k + 2] + 1) for k in range(0, len(idx) - 2, 3)]
+            tangents4 = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["TANGENT"])] if "TANGENT" in attrs else compute_uv_tangents(verts, uv0s, normals, faces)
+            sj = [tuple(int(x) for x in j4) for j4 in _decode_gltf_accessor(doc, bin_data, attrs["JOINTS_0"])] if "JOINTS_0" in attrs else None
+            sw = [tuple(float(x) for x in w4) for w4 in _decode_gltf_accessor(doc, bin_data, attrs["WEIGHTS_0"])] if "WEIGHTS_0" in attrs else None
+            ex = prim.get("extras") or {}
+            sh = ex.get("maliang_shader")
+            parts.append((ex.get("name") or f"prim_{mi}_{pi}", verts, uv0s, uv1s, normals, faces, tangents4, sj, sw, sh))
+
+    locators: list[dict] = []
+    for ni, nd in enumerate(nodes):
+        if "mesh" in nd or ni in joint_node_set:
+            continue
+        ex = nd.get("extras") or {}
+        if ex.get("maliang_locator") or ("translation" in nd or "rotation" in nd):
+            loc: dict = {
+                "name": nd.get("name") or f"locator_{ni}",
+                "p": tuple(float(x) for x in nd.get("translation", [0.0, 0.0, 0.0])[:3]),
+                "q": tuple(float(x) for x in nd.get("rotation", [0.0, 0.0, 0.0, 1.0])[:4]),
+            }
+            pa_node = parent_of.get(ni)
+            if pa_node in node_to_bone_name:
+                loc["pa"] = node_to_bone_name[pa_node]
+            locators.append(loc)
+
+    return {"parts": parts, "skeleton": skeleton_bones, "locators": locators}
+
+
+def pdxmesh_to_glb(in_mesh: Path, out_glb: Path) -> dict:
+    """Export Paradox @@b@ .mesh -> glTF 2.0 .glb preserving UV1, Tangents, Skeleton, Skin Weights & Locators."""
+    tree = parse_pdxmesh(in_mesh.read_bytes())
+    parts: list[tuple] = []
+    skeleton_bones: list[dict] = []
+    locators: list[dict] = []
+
+    def walk(nodes: list) -> None:
+        for it in nodes:
+            if it[0] != "obj":
+                continue
+            if it[1] == "mesh":
+                props = {c[1]: c[3] for c in it[2] if c[0] == "prop"}
+                if "p" not in props or "tri" not in props:
+                    continue
+                p, tri = props["p"], props["tri"]
+                nv = len(p) // 3
+                verts = [(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) for i in range(nv)]
+                n_raw = props.get("n")
+                normals = [(n_raw[i * 3], n_raw[i * 3 + 1], n_raw[i * 3 + 2]) for i in range(nv)] if n_raw else [(0.0, 1.0, 0.0)] * nv
+                u0_raw = props.get("u0")
+                uv0s = [(u0_raw[i * 2], u0_raw[i * 2 + 1]) for i in range(nv)] if u0_raw else [(0.0, 0.0)] * nv
+                u1_raw = props.get("u1")
+                uv1s = [(u1_raw[i * 2], u1_raw[i * 2 + 1]) for i in range(nv)] if u1_raw else list(uv0s)
+                faces = [(tri[i] + 1, tri[i + 1] + 1, tri[i + 2] + 1) for i in range(0, len(tri) - 2, 3)]
+                ta_raw = props.get("ta")
+                ta4 = [(ta_raw[i * 4], ta_raw[i * 4 + 1], ta_raw[i * 4 + 2], ta_raw[i * 4 + 3]) for i in range(nv)] if ta_raw and len(ta_raw) == nv * 4 else compute_uv_tangents(verts, uv0s, normals, faces)
+                sj, sw, sh = None, None, None
+                for c in it[2]:
+                    if c[0] == "obj" and c[1] == "skin":
+                        sp = {x[1]: x[3] for x in c[2] if x[0] == "prop"}
+                        bpv = int(sp["bones"][0]) if "bones" in sp and sp["bones"] else 4
+                        ix_a, w_a = sp.get("ix", []), sp.get("w", [])
+                        if len(ix_a) >= nv * bpv and len(w_a) >= nv * bpv:
+                            sj, sw = [], []
+                            for vi in range(nv):
+                                j_l, w_l = [0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0]
+                                for k in range(min(4, bpv)):
+                                    ji = int(ix_a[vi * bpv + k])
+                                    wi = float(w_a[vi * bpv + k])
+                                    if ji >= 0 and wi > 0.0:
+                                        j_l[k] = ji
+                                        w_l[k] = wi
+                                sj.append(tuple(j_l))
+                                sw.append(tuple(w_l))
+                    elif c[0] == "obj" and c[1] == "material":
+                        for mp in c[2]:
+                            if mp[0] == "prop" and mp[1] == "shader" and mp[3]:
+                                rs = mp[3][0]
+                                sh = rs.decode("utf-8", errors="replace").rstrip("\x00") if isinstance(rs, (bytes, bytearray)) else str(rs)
+                parts.append((f"submesh_{len(parts)}", verts, uv0s, uv1s, normals, faces, ta4, sj, sw, sh))
+            elif it[1] == "skeleton" and not skeleton_bones:
+                for b_obj in it[2]:
+                    if b_obj[0] != "obj":
+                        continue
+                    bp = {c[1]: c[3] for c in b_obj[2] if c[0] == "prop"}
+                    skeleton_bones.append({
+                        "name": b_obj[1],
+                        "ix": int(bp["ix"][0]) if "ix" in bp else len(skeleton_bones),
+                        "pa": int(bp["pa"][0]) if "pa" in bp else None,
+                        "tx": list(bp.get("tx", [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0])),
+                    })
+            elif it[1] == "locator":
+                for l_obj in it[2]:
+                    if l_obj[0] != "obj":
+                        continue
+                    lp = {c[1]: c[3] for c in l_obj[2] if c[0] == "prop"}
+                    pa_v = None
+                    if "pa" in lp and lp["pa"]:
+                        rs = lp["pa"][0]
+                        pa_v = rs.decode("utf-8", errors="replace").rstrip("\x00") if isinstance(rs, (bytes, bytearray)) else str(rs)
+                    locators.append({
+                        "name": l_obj[1],
+                        "p": tuple(lp.get("p", (0.0, 0.0, 0.0))[:3]),
+                        "q": tuple(lp.get("q", (0.0, 0.0, 0.0, 1.0))[:4]),
+                        "pa": pa_v,
+                    })
+            else:
+                walk(it[2])
+
+    walk(tree)
+    write_glb(out_glb, parts, skeleton_bones=skeleton_bones or None, locators=locators or None)
+    return {"submeshes": len(parts), "bones": len(skeleton_bones), "locators": len(locators)}
+
+
+def glb_to_pdxmesh(in_glb: Path, out_mesh: Path, shader: str = "maliang_silk", shape_name: str | None = None, bounds_pad: float = 0.0) -> dict:
+    """Import glTF 2.0 .glb -> Paradox @@b@ .mesh preserving UV1, Tangents, Skeleton, Skin Weights & Locators."""
+    data = read_glb(in_glb)
+    submeshes = []
+    vert_total = 0
+    for part in data["parts"]:
+        _nm, verts, uv0s, uv1s, normals, faces, ta4, sj, sw, sh = part
+        submeshes.append(build_pdxmesh_submesh(verts, uv0s, uv1s, normals, faces, sh or shader, tangents4=ta4, bounds_pad=bounds_pad, skin_joints=sj, skin_weights=sw))
+        vert_total += len(verts)
+    write_pdxmesh(out_mesh, shape_name or f"{out_mesh.stem}Shape", submeshes, skeleton_bones=data["skeleton"] or None, locators=data["locators"] or None)
+    return {"submeshes": len(submeshes), "vertices": vert_total, "bones": len(data["skeleton"]), "locators": len(data["locators"])}
+
+
+# ---------------- Zero-Dependency PBR Texture Packer (properties.dds & RRxG normal.dds) ----------------
+
+def _paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    return a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+
+
+def _read_png_rgba(raw: bytes) -> tuple[int, int, bytearray]:
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("Invalid PNG header")
+    pos = 8
+    w = h = bd = ct = 0
+    idat = bytearray()
+    while pos + 8 <= len(raw):
+        clen = struct.unpack_from(">I", raw, pos)[0]
+        ctype = raw[pos + 4 : pos + 8]
+        chunk = raw[pos + 8 : pos + 8 + clen]
+        pos += 12 + clen
+        if ctype == b"IHDR":
+            w, h, bd, ct, _cm, _fm, il = struct.unpack(">IIBBBBB", chunk)
+            if bd != 8 or il != 0 or ct not in (0, 2, 4, 6):
+                raise ValueError(f"Unsupported PNG format (bitdepth={bd}, colortype={ct}, interlace={il})")
+        elif ctype == b"IDAT":
+            idat.extend(chunk)
+        elif ctype == b"IEND":
+            break
+    bpp = {0: 1, 2: 3, 4: 2, 6: 4}[ct]
+    stride = w * bpp
+    dec = zlib.decompress(bytes(idat))
+    out = bytearray(w * h * 4)
+    prev = bytearray(stride)
+    off = 0
+    for y in range(h):
+        ftype = dec[off]
+        off += 1
+        row = bytearray(dec[off : off + stride])
+        off += stride
+        if ftype == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif ftype == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + _paeth(a, b, c)) & 0xFF
+        prev = row
+        dst = y * w * 4
+        if ct == 6:
+            out[dst : dst + w * 4] = row
+        elif ct == 2:
+            for x in range(w):
+                out[dst + x * 4 : dst + x * 4 + 4] = bytes((row[x * 3], row[x * 3 + 1], row[x * 3 + 2], 255))
+        elif ct == 4:
+            for x in range(w):
+                v = row[x * 2]
+                out[dst + x * 4 : dst + x * 4 + 4] = bytes((v, v, v, row[x * 2 + 1]))
+        else:
+            for x in range(w):
+                v = row[x]
+                out[dst + x * 4 : dst + x * 4 + 4] = bytes((v, v, v, 255))
+    return w, h, out
+
+
+def load_image_rgba(path: Path) -> tuple[int, int, bytearray]:
+    """Load PNG / uncompressed TGA / uncompressed BGRA8 DDS (or any Pillow format if installed) as RGBA8."""
+    raw = path.read_bytes()
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return _read_png_rgba(raw)
+    if raw[:4] == b"DDS ":
+        h, w = struct.unpack_from("<II", raw, 12)
+        bpp = struct.unpack_from("<I", raw, 88)[0]
+        rmask = struct.unpack_from("<I", raw, 92)[0]
+        if bpp == 32:
+            pix = raw[128 : 128 + w * h * 4]
+            out = bytearray(w * h * 4)
+            if rmask == 0x00FF0000:  # BGRA -> RGBA
+                for i in range(0, w * h * 4, 4):
+                    out[i], out[i + 1], out[i + 2], out[i + 3] = pix[i + 2], pix[i + 1], pix[i], pix[i + 3]
+            else:
+                out[:] = pix
+            return w, h, out
+    if path.suffix.lower() == ".tga" and len(raw) >= 18 and raw[2] in (2, 3):
+        id_len, _cmap, itype = raw[0], raw[1], raw[2]
+        w, h, depth, desc = struct.unpack_from("<HHBB", raw, 12)
+        top_origin = bool(desc & 0x20)
+        ch = depth // 8
+        src = raw[18 + id_len :]
+        out = bytearray(w * h * 4)
+        for y in range(h):
+            sy = y if top_origin else (h - 1 - y)
+            for x in range(w):
+                si = (sy * w + x) * ch
+                di = (y * w + x) * 4
+                if itype == 3:
+                    v = src[si]
+                    out[di : di + 4] = bytes((v, v, v, 255))
+                elif ch == 3:
+                    out[di : di + 4] = bytes((src[si + 2], src[si + 1], src[si], 255))
+                else:
+                    out[di : di + 4] = bytes((src[si + 2], src[si + 1], src[si], src[si + 3]))
+        return w, h, out
+    try:
+        from PIL import Image  # type: ignore
+
+        im = Image.open(path).convert("RGBA")
+        return im.width, im.height, bytearray(im.tobytes())
+    except ImportError as exc:
+        raise ValueError(f"Unsupported image format {path.name} (built-in reader supports PNG, uncompressed TGA, BGRA8 DDS; install Pillow for others)") from exc
+
+
+def _resize_rgba_nn(w: int, h: int, buf: bytearray, tw: int, th: int) -> bytearray:
+    if w == tw and h == th:
+        return buf
+    out = bytearray(tw * th * 4)
+    for y in range(th):
+        sy = min(h - 1, (y * h) // th)
+        for x in range(tw):
+            sx = min(w - 1, (x * w) // tw)
+            si = (sy * w + sx) * 4
+            di = (y * tw + x) * 4
+            out[di : di + 4] = buf[si : si + 4]
+    return out
+
+
+def _downsample_rgba_2x(w: int, h: int, buf: bytearray) -> tuple[int, int, bytearray]:
+    nw, nh = max(1, w // 2), max(1, h // 2)
+    out = bytearray(nw * nh * 4)
+    for y in range(nh):
+        y0, y1 = min(h - 1, y * 2), min(h - 1, y * 2 + 1)
+        for x in range(nw):
+            x0, x1 = min(w - 1, x * 2), min(w - 1, x * 2 + 1)
+            i00, i10, i01, i11 = (y0 * w + x0) * 4, (y0 * w + x1) * 4, (y1 * w + x0) * 4, (y1 * w + x1) * 4
+            di = (y * nw + x) * 4
+            for c in range(4):
+                out[di + c] = (buf[i00 + c] + buf[i10 + c] + buf[i01 + c] + buf[i11 + c] + 2) >> 2
+    return nw, nh, out
+
+
+def write_bgra8_dds(out_path: Path, w: int, h: int, rgba: bytearray, mipmaps: bool = True, bc7: bool = False) -> tuple[int, int, int]:
+    """Write an uncompressed A8R8G8B8 DDS (with optional full mipmap chain, and optional texconv BC7 pass)."""
+    mips: list[tuple[int, int, bytearray]] = [(w, h, rgba)]
+    if mipmaps:
+        cw, ch, cb = w, h, rgba
+        while cw > 1 or ch > 1:
+            cw, ch, cb = _downsample_rgba_2x(cw, ch, cb)
+            mips.append((cw, ch, cb))
+    flags = 0x1 | 0x2 | 0x4 | 0x8 | 0x1000 | 0x20000
+    caps = 0x1000 | (0x400008 if len(mips) > 1 else 0)
+    header = struct.pack(
+        "<4s7I44s8I5I",
+        b"DDS ", 124, flags, h, w, w * 4, 0, len(mips), b"\x00" * 44,
+        32, 0x41, 0, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000,
+        caps, 0, 0, 0, 0,
+    )
+    payload = bytearray()
+    for mw, mh, mb in mips:
+        bgra = bytearray(mw * mh * 4)
+        for i in range(0, mw * mh * 4, 4):
+            bgra[i], bgra[i + 1], bgra[i + 2], bgra[i + 3] = mb[i + 2], mb[i + 1], mb[i], mb[i + 3]
+        payload.extend(bgra)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(header + bytes(payload))
+    if bc7:
+        tc = shutil.which("texconv")
+        if tc:
+            subprocess.run([tc, "-y", "-f", "BC7_UNORM", "-m", "0" if mipmaps else "1", "-o", str(out_path.parent), str(out_path)], check=False, capture_output=True)
+    return w, h, len(mips)
+
+
+def pack_pbr_textures(
+    out_properties: Path | None = None,
+    out_normal: Path | None = None,
+    ao_path: Path | None = None,
+    spec_path: Path | None = None,
+    metal_path: Path | None = None,
+    rough_path: Path | None = None,
+    normal_path: Path | None = None,
+    directx_normal: bool = False,
+    mipmaps: bool = True,
+    bc7: bool = False,
+) -> dict:
+    """Pack PBR maps into Paradox properties.dds (R=AO, G=Spec, B=Metal, A=Rough) and/or RRxG normal.dds."""
+    res: dict = {}
+    if out_properties is not None:
+        loaded = {}
+        w = h = 0
+        for key, p in (("ao", ao_path), ("spec", spec_path), ("metal", metal_path), ("rough", rough_path)):
+            if p is not None:
+                iw, ih, buf = load_image_rgba(p)
+                loaded[key] = (iw, ih, buf)
+                if w == 0:
+                    w, h = iw, ih
+        if w == 0:
+            w = h = 4
+        defaults = {"ao": 255, "spec": 128, "metal": 0, "rough": 153}
+        ch_bufs = {k: _resize_rgba_nn(*loaded[k], w, h) if k in loaded else None for k in defaults}
+        rgba = bytearray(w * h * 4)
+        for i in range(w * h):
+            o = i * 4
+            rgba[o] = ch_bufs["ao"][o] if ch_bufs["ao"] is not None else defaults["ao"]
+            rgba[o + 1] = ch_bufs["spec"][o] if ch_bufs["spec"] is not None else defaults["spec"]
+            rgba[o + 2] = ch_bufs["metal"][o] if ch_bufs["metal"] is not None else defaults["metal"]
+            rgba[o + 3] = ch_bufs["rough"][o] if ch_bufs["rough"] is not None else defaults["rough"]
+        pw, ph, pm = write_bgra8_dds(out_properties, w, h, rgba, mipmaps=mipmaps, bc7=bc7)
+        res["properties"] = (pw, ph, pm)
+
+    if out_normal is not None:
+        if normal_path is None:
+            raise ValueError("--normal is required when --out-normal is specified")
+        nw, nh, nbuf = load_image_rgba(normal_path)
+        rrxg = bytearray(nw * nh * 4)
+        for i in range(0, nw * nh * 4, 4):
+            nx, ny, nz = nbuf[i], nbuf[i + 1], nbuf[i + 2]
+            if directx_normal:
+                ny = 255 - ny
+            rrxg[i] = nx      # R = Nx
+            rrxg[i + 1] = nx  # G = Nx (UnpackRRxGNormal reads .g for X)
+            rrxg[i + 2] = nz  # B = Nz
+            rrxg[i + 3] = ny  # A = Ny_gl (UnpackRRxGNormal reads .a and negates Y)
+        ow, oh, om = write_bgra8_dds(out_normal, nw, nh, rrxg, mipmaps=mipmaps, bc7=bc7)
+        res["normal"] = (ow, oh, om)
+    return res
 
 
 # ---------------- OBJ + Sidecar Writer ----------------
@@ -766,7 +1422,55 @@ def run_self_test() -> int:
         cinfo = pack_cloth_from_obj(neg_obj, tp / "quad.mesh")
         assert cinfo["vertices"] == 4 and cinfo["faces"] == 2, f"Expected welded 4 verts, got {cinfo}"
 
-    print(f"MESH PACKER SELF-TEST PASS: billboard={len(v)}v, plexus_edges={len(ev)//4}, plexus_facets={len(fv)//3}, volume={len(vv)}v, pdxmesh=OK, glb=OK")
+        # 5) Bidirectional skinned .mesh -> .glb -> .mesh round-trip (preserving UV1, skin weights, skeleton & locators)
+        sk_bones = [
+            {"name": "root", "ix": 0, "pa": None, "tx": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]},
+            {"name": "spine", "ix": 1, "pa": 0, "tx": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -10.0, 0]},
+        ]
+        sk_locs = [{"name": "crown_anchor", "p": (0.0, 165.0, 2.0), "q": (0.0, 0.0, 0.0, 1.0), "pa": "spine"}]
+        sv = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
+        su0 = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]
+        su1 = [(2.15, 0.42), (2.45, 0.42), (2.85, 0.42)]
+        sn = [(0.0, 0.0, 1.0)] * 3
+        sf = [(1, 2, 3)]
+        sj = [(0, 1, 0, 0), (1, 0, 0, 0), (1, 0, 0, 0)]
+        sw = [(0.6, 0.4, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0)]
+        sk_mesh = tp / "skinned_in.mesh"
+        write_pdxmesh(sk_mesh, "SkinnedShape", [build_pdxmesh_submesh(sv, su0, su1, sn, sf, "maliang_silk_dyn", skin_joints=sj, skin_weights=sw)], skeleton_bones=sk_bones, locators=sk_locs)
+        sk_glb = tp / "skinned_rt.glb"
+        ex_info = pdxmesh_to_glb(sk_mesh, sk_glb)
+        assert ex_info == {"submeshes": 1, "bones": 2, "locators": 1}, f"Bad export info {ex_info}"
+        sk_mesh2 = tp / "skinned_out.mesh"
+        im_info = glb_to_pdxmesh(sk_glb, sk_mesh2)
+        assert im_info["bones"] == 2 and im_info["locators"] == 1 and im_info["vertices"] == 3, f"Bad import info {im_info}"
+        rt_data = read_glb(sk_glb)
+        assert abs(rt_data["parts"][0][3][1][0] - 2.45) < 1e-5, "UV1 drifted across .mesh -> .glb"
+        assert abs(rt_data["skeleton"][1]["tx"][10] - (-10.0)) < 1e-4, "Bone IBM drifted across .mesh -> .glb"
+
+        # 6) PBR pack-tex round-trip (PNG -> properties.dds + RRxG normal.dds)
+        def _write_min_png(path: Path, rgba_px: bytes, w: int = 4, h: int = 4) -> None:
+            def _chk(ct: bytes, payload: bytes) -> bytes:
+                return struct.pack(">I", len(payload)) + ct + payload + struct.pack(">I", zlib.crc32(ct + payload) & 0xFFFFFFFF)
+            rows = b"".join(b"\x00" + rgba_px[y * w * 4 : (y + 1) * w * 4] for y in range(h))
+            ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+            path.write_bytes(b"\x89PNG\r\n\x1a\n" + _chk(b"IHDR", ihdr) + _chk(b"IDAT", zlib.compress(rows)) + _chk(b"IEND", b""))
+
+        r_png = tp / "rough.png"
+        m_png = tp / "metal.png"
+        n_png = tp / "norm.png"
+        _write_min_png(r_png, bytes((200, 200, 200, 255)) * 16)
+        _write_min_png(m_png, bytes((240, 240, 240, 255)) * 16)
+        _write_min_png(n_png, bytes((180, 90, 245, 255)) * 16)
+        p_dds = tp / "test_properties.dds"
+        n_dds = tp / "test_normal.dds"
+        tinfo = pack_pbr_textures(p_dds, n_dds, metal_path=m_png, rough_path=r_png, normal_path=n_png)
+        assert tinfo["properties"] == (4, 4, 3) and tinfo["normal"] == (4, 4, 3)
+        pw, ph, pbuf = load_image_rgba(p_dds)
+        assert (pw, ph) == (4, 4) and (pbuf[0], pbuf[1], pbuf[2], pbuf[3]) == (255, 128, 240, 200)
+        nw, nh, nbuf = load_image_rgba(n_dds)
+        assert (nw, nh) == (4, 4) and (nbuf[0], nbuf[1], nbuf[2], nbuf[3]) == (180, 180, 245, 90)
+
+    print(f"MESH PACKER SELF-TEST PASS: billboard={len(v)}v, plexus_edges={len(ev)//4}, plexus_facets={len(fv)//3}, volume={len(vv)}v, pdxmesh<->glb+skin=OK, pack-tex=OK")
     return 0
 
 
@@ -813,6 +1517,29 @@ def main() -> int:
     p_vl.add_argument("--shader", default="maliang_vfx_volumetric_cloud", help="Shader name for .mesh output")
     p_vl.add_argument("--shape", help="Optional Paradox shape node name (default <stem>Shape)")
 
+    p_ex = sub.add_parser("export-glb", help="Export Paradox .mesh -> glTF 2.0 .glb (preserves UV1, Tangents, Skinning & Locators)")
+    p_ex.add_argument("input_mesh")
+    p_ex.add_argument("-o", "--out", required=True, help="Output .glb path")
+
+    p_im = sub.add_parser("import-glb", help="Import glTF 2.0 .glb -> Paradox .mesh (preserves UV1, Tangents, Skinning & Locators)")
+    p_im.add_argument("input_glb")
+    p_im.add_argument("-o", "--out", required=True, help="Output .mesh path")
+    p_im.add_argument("--shader", default="maliang_silk", help="Fallback MaLiang Effect name if not embedded in glTF extras")
+    p_im.add_argument("--shape", help="Optional Paradox shape node name")
+    p_im.add_argument("--bounds-pad", type=float, default=0.0, help="Extra AABB/sphere padding in cm for displaced meshes")
+
+    p_tx = sub.add_parser("pack-tex", help="Pack PBR maps into Paradox properties.dds & RRxG normal.dds (zero external deps)")
+    p_tx.add_argument("--ao", help="AO / cavity mask image (PNG/TGA/DDS) -> properties R")
+    p_tx.add_argument("--spec", help="Specular reflectance image -> properties G")
+    p_tx.add_argument("--metal", help="Metalness image -> properties B")
+    p_tx.add_argument("--rough", help="Roughness image -> properties A")
+    p_tx.add_argument("--normal", help="Tangent-space normal map (OpenGL +Y by default) -> RRxG normal.dds")
+    p_tx.add_argument("--out-properties", help="Output Paradox properties.dds path")
+    p_tx.add_argument("--out-normal", help="Output Paradox RRxG normal.dds path")
+    p_tx.add_argument("--directx-normal", action="store_true", help="Flip green channel for DirectX (-Y) normal inputs")
+    p_tx.add_argument("--no-mipmaps", action="store_true", help="Write only top mip level")
+    p_tx.add_argument("--bc7", action="store_true", help="Invoke texconv (if in PATH) for BC7 compression after writing DDS")
+
     p_in = sub.add_parser("inspect", help="Inspect submeshes, UV sets, skinning, and shaders of a Paradox .mesh")
     p_in.add_argument("mesh_file")
 
@@ -821,6 +1548,31 @@ def main() -> int:
         return run_self_test()
     if args.cmd == "inspect":
         return inspect_pdxmesh(Path(args.mesh_file))
+    if args.cmd == "export-glb":
+        info = pdxmesh_to_glb(Path(args.input_mesh), Path(args.out))
+        print(f"Exported Paradox .mesh -> glTF 2.0 .glb ({info['submeshes']} submeshes, {info['bones']} bones, {info['locators']} locators) -> {args.out}")
+        return 0
+    if args.cmd == "import-glb":
+        info = glb_to_pdxmesh(Path(args.input_glb), Path(args.out), shader=args.shader, shape_name=args.shape, bounds_pad=args.bounds_pad)
+        print(f"Imported glTF 2.0 .glb -> Paradox .mesh ({info['submeshes']} submeshes, {info['vertices']} verts, {info['bones']} bones, {info['locators']} locators) -> {args.out}")
+        return 0
+    if args.cmd == "pack-tex":
+        if not args.out_properties and not args.out_normal:
+            raise SystemExit("Error: specify --out-properties and/or --out-normal.")
+        info = pack_pbr_textures(
+            out_properties=Path(args.out_properties) if args.out_properties else None,
+            out_normal=Path(args.out_normal) if args.out_normal else None,
+            ao_path=Path(args.ao) if args.ao else None,
+            spec_path=Path(args.spec) if args.spec else None,
+            metal_path=Path(args.metal) if args.metal else None,
+            rough_path=Path(args.rough) if args.rough else None,
+            normal_path=Path(args.normal) if args.normal else None,
+            directx_normal=args.directx_normal,
+            mipmaps=not args.no_mipmaps,
+            bc7=args.bc7,
+        )
+        print(f"Packed Paradox PBR DDS textures: {info}")
+        return 0
     if args.cmd == "billboard":
         out = Path(args.out)
         v, u0, u1, n, f = generate_billboard_cloud(args.count, args.radius, args.y_min, args.y_max, args.size, args.layers, args.seed)

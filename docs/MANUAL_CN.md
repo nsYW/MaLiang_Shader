@@ -2,7 +2,7 @@
 
 本文档面向两类读者：
 1. **玩家与美术调参者**：通过特效配方库（`presets/`）与零依赖 CLI（`tools/maliang.py`）安装、微调参数、启停 Track B 原版覆写，并在游戏内实时热重载。
-2. **Mod 与技术美术开发者**：调用 21 个核心与五域原子 `.fxh` 基元模块（32 组单 Pass 原子）组合新特效/新材质、按顶点属性协议构建自定义网格、跨 CK3 / Vic3 / EU5（含 DX12 与 Vulkan）移植。
+2. **Mod 与技术美术开发者**：调用 24 个正交 `.fxh` 模块（含三分配置与五域原子基元库 32 组单 Pass 原子）组合新特效/新材质、按顶点属性协议构建或双向转换 `.mesh ↔ .glb`、打包 PBR 贴图并跨 CK3 / Vic3 / EU5（含 DX12 / Vulkan / EU5 `mesh2`）移植。
 
 ---
 
@@ -10,25 +10,26 @@
 
 ```text
 gfx/FX/                                          # 核心 Track A（100% 零原版覆写，抗游戏更新）
-├── maliang.shader                               # 200 套 PBR / 五域原子基元 / 哥窑天目 / 水墨赛璐璐 / 程序化与几何特效 Effect
-├── maliang_map.shader                           # 6 套跨引擎大地图 Fast-PBR Effect（CK3 默认，Vic3/EU5 见 docs/maliang_map_*.shader）
-├── maliang_noise_lut.dds                        # 256×256 RGBA8 预烘焙 Curl+FBM 噪波图（9 Mips）
-├── maliang_optics_lut.dds                       # 256×256 RGBA16F 八波段光学 LUT（9 Mips）
-└── maliang/                                     # 21 个正交零注释核心与五域原子模块（含 maliang_atom_*.fxh，见第 4 节）
+├── maliang.shader                               # 229 套 PBR / 体积云 / 英雄角色 / 原子基元 / 程序化与几何特效 Effect
+├── maliang_map.shader                           # 8 套跨引擎大地图 Fast-PBR Effect（含 maliang_map_skinned；Vic3/EU5 见 docs/）
+├── maliang_noise_lut.dds                        # 256×256 A8R8G8B8 Perlin+Worley 细胞云气+无散旋度噪波图（9 Mips）
+├── maliang_optics_lut.dds                       # 256×256 RGBA16F 6 波段光学 + 双 64×64 Void-and-Cluster 蓝噪波图（1 Mip / 524 KB）
+└── maliang/                                     # 24 个正交零注释模块（三分配置 + 五域原子 + 核心，见第 4 节）
+
+presets/                                         # 10 套开箱即用 ML_OV_* 配方 + 4 套极速模块化 .shader（presets/modules/）
 
 tools/                                           # 零依赖 Python 3 工具链
 ├── maliang.py                                   # 统一 CLI：list / new / compose / config / install / patches / grade / audit / bench / check-mod
+├── build_platforms.py                           # 单源三游平台头生成器与一致性门禁（--check）
 ├── maliang_patcher.py                           # 跨引擎 Track B 实时原版补丁器（CK3 / Vic3 / EU5）
-├── maliang_mesh_packer.py                       # 通用 .mesh (@@b@) / .glb (glTF 2.0) / .obj 顶点打包与检验器
-├── maliang_vat_packer.py                        # 离线物理序列 VAT (.dds) 烘焙与 8+8 位打包器
-├── maliang_blender_addon.py                     # 可直接安装的 Blender 3.6/4.x 侧边栏一键打包插件
-├── maliang_maya_packer.py                       # 原生 Autodesk Maya 2020-2025 打包窗口（适配 PdxExporter）
-└── bake_luts.py                                 # 可复现 DDS LUT 离线烘焙与完整性校验工具
+├── maliang_mesh_packer.py                       # 通用 .mesh ↔ .glb（保留骨骼/权重/定位点）/ volume / pack-tex / cloth / inspect
+├── maliang_vat_packer.py                        # 离线物理序列 HDR16F 双行法线 VAT (.dds) 与 8+8 位打包器
+├── maliang_blender_addon.py                     # Blender 3.6/4.x 侧边栏插件（含布料/粒子/星网/体积云代理壳/时间轴 VAT 烘焙）
+├── maliang_maya_packer.py                       # Autodesk Maya 2020-2025 面板（含体积云代理壳与时间轴 VAT 烘焙）
+└── bake_luts.py                                 # 可复现 4096-spp 物理光学 + 蓝噪波 + Perlin-Worley DDS LUT 离线烘焙与校验器
 
-examples/                                        # 开箱即用资产样例与三游 Mod 描述符模板
-├── ck3_portrait_vfx.asset                       # .asset 材质挂接样例（丝绸 / 玉石 / Plexus / 预设）
-├── eu5_mesh2_pbr_snippet.fxh                    # EU5 新一代 Bindless cw/mesh2 光学复用代码片段
-└── descriptors/                                 # ck3_descriptor.mod 与 vic3/eu5_metadata.json 模板
+tests/                                           # 自动化单测 + 零版权 mock_fx DXC SM60 / Vulkan SPIR-V 编译矩阵
+examples/                                        # 开箱即用资产样例、EU5 mesh2 参考与三游 Mod 描述符模板
 ```
 
 - **Track A（`gfx/FX/`，零原版覆写）**：只新增 `maliang*` 文件，不覆写任何原版着色器，CK3/Vic3/EU5 大版本更新安全无忧，可与任意架空/大改 Mod 叠加。
@@ -57,17 +58,18 @@ python tools/maliang.py patches remove --engine eu5 --modules B1,B3 --mod "你�
 马良采用 **「纯代码预设库 + 零依赖 Python 3 CLI + 引擎内真实热重载」** 工作流：直接以 `gfx/FX/maliang.shader` 与 `maliang_user_config.fxh` 为单一真相源（零参数漂移），在真实引擎光照与噪波下所见即所得调参。
 
 ```bash
-# 1) 浏览所有内置 Effect、简称别名、150 项活跃参数与现成预设
+# 1) 浏览所有内置 Effect、简称别名、158 项活跃参数（含 RGB 旋钮）与现成预设
 python tools/maliang.py list aliases
-python tools/maliang.py list knobs --group GRADE
+python tools/maliang.py list knobs --group FLAME
 python tools/maliang.py list presets
 
-# 2) 一键安装 Track A + 引擎桥接（ck3 / vic3 / eu5）+ 可选特效配方到目标 Mod
+# 2) 一键安装 Track A + 引擎桥接（ck3 / vic3 / eu5）；可用 --modules 仅装需要的模块加速编译
 python tools/maliang.py install --mod "你的Mod路径" --engine ck3 --effects fx_sacred_fire_azure,fx_plexus_constellation_tight
+python tools/maliang.py install --mod "你的Mod路径" --engine ck3 --modules pbr,volumetric
 
-# 3) 查看/微调全局参数，或一键套用 3D 专属整体调色预设（需安装 B5，不影响 2D 菜单 UI）
+# 3) 查看/微调全局参数（支持 #RRGGBB 或 r,g,b 线性 RGB），或一键套用 3D 专属整体调色预设（需 B5）
 python tools/maliang.py config --show --group BLOOM
-python tools/maliang.py config --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.22
+python tools/maliang.py config --set FLAME_COLOR_A=#11AAFF --set BLOOM_CHROMA_GATE=0.88 --set SILK_SHEEN=1.22
 python tools/maliang.py grade --list
 python tools/maliang.py grade ancient_scroll
 
@@ -102,7 +104,8 @@ reloadfx all
 | 服饰与材质 | `maliang_silk` / `maliang_silk_dyn` | 丝绸锦绣 PBR（`_dyn` 启用解析宽袖/袍摆微风波纹与阴影同步） |
 | 服装变体 / 纹章 | `maliang_silk_varied` / `maliang_silk_coa` / `maliang_silk_coa_varied` | 完整兼容原版图案变体与纹章投影（保留 `UV2`） |
 | 玉石 / 青铜 / 鳞甲 | `maliang_jade` / `maliang_bronze_lacquer` / `maliang_mythic_scale` | 各自提供 `_dyn` 与 `Shadow` 变体 |
-| 人物本体 | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_feather_fur` | 皮肤血色 SSS、角膜清漆焦散、Marschner 发丝与羽绒 |
+| 人物本体与材质 | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_velvet` / `maliang_feather_irid` / `maliang_teeth` | Penner 预积分皮肤 SSS、双表面 Snell 角膜折射眼、Marschner 方位角发丝、丝绒、结构色虹彩羽翼与釉质牙齿 |
+| 3D 体积云雾 | `maliang_vfx_volumetric_cloud` / `maliang_vfx_volumetric_cloud_gold` / `maliang_vfx_volumetric_cloud_jade` / `maliang_vfx_volumetric_cloud_ink` | 蓝噪波空域跳过 3D 体积步进 + 3 步太阳自阴影 + 骨骼跟随（配合 `volume` 代理壳） |
 | 皇家朝堂 & 高级 PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | 朝堂器物 PBR、六边形去重复、5 步浮雕 POM、双四元数 DQS 蒙皮、枯笔水墨描边 |
 | 风格化 & 几何特效 | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | SDF 光剑/雷刃、环面纽结光带、低模分形地形、径向丁达尔光、卷轴展开与弹道破碎重聚 |
 | 3D 粒子星网 | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 节点（3D 球/立方/晶石/星核）、距离连线、菲涅尔三角面 |
@@ -110,17 +113,17 @@ reloadfx all
 | 分形场 & 黑洞 | `maliang_vfx_form_silk` / `maliang_vfx_form_mandala` / `maliang_vfx_blackhole_core` / `maliang_vfx_blackhole_stream` | 分形粒沙丝绸、万花筒曼陀罗、多普勒透镜黑洞与潮汐流 |
 | 单 Pass 预乘火焰 | `maliang_vfx_flame_tongue_{torch,hand,body}` + `maliang_vfx_torch_flame` / `maliang_vfx_spirit3d_hand_flame` / `maliang_vfx_phoenix_flame_body` | 单 Pass 预乘湍流 3D 火舌 + 旋度焦烟/火星（推荐叠用） |
 | 漩涡 / 闪电 / 水墨 | `maliang_vfx_vortex_{taiji,cyclone}_batch` / `maliang_vfx_lightning_{body,hand}` / `maliang_vfx_ink_wash` | 对数螺线漩涡、分段生长修剪雷电、飞白青绿水墨云 |
-| 大地图（三游通用） | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` | 跨 CK3 / Vic3 / EU5 轻量大地图建筑/单位 PBR |
+| 大地图（三游通用） | `maliang_map_pbr` / `maliang_map_usercolor` / `maliang_map_terrain_snap` / `maliang_map_skinned`（及 EU5 原生 `maliang_eu5_mesh2_{pbr,bronze,jade}`） | 跨 CK3 / Vic3 / EU5 轻量大地图建筑/蒙皮单位 PBR 与 EU5 `cw/mesh2` 管线 |
 
 ---
 
-## 4. 21 个核心与五域原子模块速查与开发者组合配方
+## 4. 24 个正交核心、配置与五域原子模块速查与开发者组合配方
 
 ### 模块清单一览
 
 | 文件 | 阶段 | 核心公开函数 / 入口 |
 | --- | --- | --- |
-| `maliang_user_config.fxh` | 共用 | 150 项 `ML_CFG_*` 参数（149 项支持 `ML_OV_*` 局部覆写 + 1 项全局 `#define`）、`MaliangEvalSizeCurve`、`MaliangEvalAlphaCurve` |
+| `maliang_user_config.fxh` + `maliang_cfg_{pbr,vfx,trackb}.fxh` | 共用 | 158 项活跃 `ML_CFG_*` 参数（含 4 项线性 `float3` RGB 旋钮、157 项支持 `ML_OV_*` + `MALIANG_API_VERSION 100`）、按 PBR / VFX / Track B 三分隔离 |
 | `maliang_platform.fxh` | 共用 | `MaliangTime`、`MaliangGetPortraitLightDir/Type`、`MaliangPackOutput`、`MaliangApplyOpacity`、`MaliangColorMaskBlend`、全部 `TextureSampler` 与 `ConstantBuffer(5)` |
 | `maliang_states.fxh` | 状态 | `maliang_no_cull`、`maliang_back_cull`、`maliang_shadow_rs`、`maliang_rt_opaque/alpha/additive/premul`、`maliang_alpha_to_coverage`、`maliang_depth_rw/ro` |
 | `maliang_math.fxh` | 共用 | `MaliangSafeNormalize`、`MaliangSafeAtan2`、`MaliangRotX/Y/Z`、`MaliangHash3`、`MaliangBeltramiCurl3D`、`MaliangCapsuleSDF`、`MaliangPortraitBodySDF`、`MaliangSoftBodyFade`、`MaliangHeadAvoidFade`、`MaliangDecodeQuad`、`MaliangBillboardBasis`、`MaliangHandFrame`、`MaliangToneGuard`、`MaliangPrismRimFast`、`MaliangBoxSDF`、`MaliangSegSDF`、`MaliangColorOverLife`、`MaliangEaseOutBack`、`MaliangSpringOsc`、`MaliangSampleCurlCloud`、`MaliangSampleVolume3D`、`MaliangSharpenA2C` |
@@ -217,10 +220,12 @@ Effect my_custom_getcolor_emblem
    - **全 DCC 通吃一键打包工具（Blender / Maya / 3ds Max / C4D / 免 DCC 直改 `.mesh`）**：
      - **Blender 3.6 / 4.x**：安装 `tools/maliang_blender_addon.py`（右侧 `MaLiang` 面板）。
      - **Autodesk Maya 2020–2025（适配 P 社官方 `PdxExporter`）**：在 Script Editor 运行 `tools/maliang_maya_packer.py`（自动写 `uvSet1` 并锁定自定义法线，保留 `skinCluster` 蒙皮权重）。
-     - **直接原地改 P 社 `.mesh` 或导出标准 `.glb`/`.obj`（无需装任何 3D 软件）**：运行 `python tools/maliang_mesh_packer.py`：
-       - 直接生成进游戏即可挂接的 3 通道 Plexus `.mesh`（或含完整 `UV1`+`TANGENT` 的 `.glb`）：`python tools/maliang_mesh_packer.py plexus -o my_web.mesh --style astral`
-       - 直接给现有已蒙皮 CK3/Vic3/EU5 `.mesh` 原地注入 `UV1_EMBED` 布料波纹（完整保留骨骼与蒙皮）：`python tools/maliang_mesh_packer.py cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
-       - 一键查看任意 `.mesh` 的子网格、UV 通道、骨骼数与着色器：`python tools/maliang_mesh_packer.py inspect my_robe.mesh`
+       - **直接原地改 P 社 `.mesh`、双向 `.mesh ↔ .glb` 或打包 PBR 贴图（无需装任何 3D 软件）**：运行 `python tools/maliang_mesh_packer.py`：
+         - 生成 3D 体积云封闭椭球代理壳：`python tools/maliang_mesh_packer.py volume -o my_cloud.mesh --shader maliang_vfx_volumetric_cloud`
+         - 无损双向转换 Paradox `.mesh` ↔ glTF 2.0 `.glb`（完整保留 `UV1`、`TANGENT`、骨骼、4 权重蒙皮与定位点）：`export-glb my_unit.mesh -o my_unit.glb` / `import-glb my_unit.glb -o my_unit_out.mesh --shader maliang_silk_dyn`
+         - 零依赖打包 Paradox `properties.dds` 与 `RRxG` `normal.dds`：`pack-tex --ao ao.png --metal metal.png --rough rough.png --normal norm.png --out-properties out_properties.dds --out-normal out_normal.dds`
+         - 生成 3 通道 Plexus `.mesh` 或原地注入蒙皮布料 `UV1_EMBED`：`plexus -o my_web.mesh --style astral` / `cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
+         - 一键查看任意 `.mesh` 结构：`python tools/maliang_mesh_packer.py inspect my_robe.mesh`
 
 ---
 
@@ -228,12 +233,12 @@ Effect my_custom_getcolor_emblem
 
 ### 后端兼容性矩阵（实测）
 
-| 游戏 | 渲染后端 | Track A (`maliang.shader` + 21 模块) | Track B 实时原版补丁 | 验证状态 |
+| 游戏 | 渲染后端 | Track A (`maliang.shader` + 24 模块) | Track B 实时原版补丁 | 验证状态 |
 | --- | --- | --- | --- | --- |
-| **Crusader Kings III** | DX11 | 原生支持（默认配置，含 `maliang_map.shader`） | `B1`–`B5`（8 个文件） | FXC `/O3` 248/248 Track A + 24/24 Track B 全过 |
-| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | 原生支持（0 反向 smoothstep / 0 `rsqrt` / 0 `atan2(0,0)`） | `B1`–`B5`（8 个文件） | 静态全量 GLSL 4.50 门禁清零 |
-| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]`（`maliang_platform_vic3.fxh` + `maliang_map_vic3.shader`） | `B1` / `B3` / `B4` / `B5`（6 个文件） | FXC `/O3` Track A + 4/4 Map + 13/13 Track B 全过 |
-| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]`（自动装入 `loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `DepthBias = 500`） | `B1` / `B3` / `B4` / `B5`（6 个文件，自动分放 `loading_screen/` 与 `main_menu/`） | 微软 DXC `vs_6_0`/`ps_6_0` 42/42 Track A + 3/3 Map + 12/12 Track B 全过 |
+| **Crusader Kings III** | DX11 | 原生支持（含 8 套 `maliang_map.shader` 与 4 套模块化 `.shader`） | `B1`–`B5`（8 个文件） | FXC `/O3` **458/458** Track A（**0 溢出**）+ 16/16 Map + Track B 全过 |
+| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | 原生支持（0 反向 smoothstep / 0 裸 `pow` / 0 `atan2(0,0)`） | `B1`–`B5`（8 个文件） | DXC `-spirv` + `spirv-val` CI 门禁全过 |
+| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]`（单源生成 `maliang_platform_vic3.fxh` + 8 套 Map） | `B1` / `B3` / `B4` / `B5`（6 个文件） | FXC `/O3` **458/458** Track A（**0 溢出**）+ 16/16 Map + Track B 全过 |
+| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]`（自动装入 `loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `maliang_eu5_mesh2.shader`） | `B1` / `B3` / `B4` / `B5`（6 个文件，自动分放 `loading_screen/` 与 `main_menu/`） | DXC `vs_6_0`/`ps_6_0` **458/458** Track A + 16/16 Map + 12/12 `mesh2` 全过 |
 
 ### EU5（DX12 与 Vulkan）一行命令接入
 
@@ -249,7 +254,7 @@ python tools/maliang.py patches install --engine eu5 --modules B1,B3,B4 --mod "�
    - 引入 `"standardfuncsgfx.fxh"` 并用 `_GCGlobalTime` 驱动 `MaliangTime()`（不再包含 CK3 独有的 `portrait_coa.fxh` / `shader_utility.fxh`）。
    - `ConstantBuffer(5)` 使用 EU5 的 `LightDirT` 结构体、`PatternColorOverrides[16]` 与 `vCoaOffsetAndScale`。
    - `VS_OUTPUT_PDXMESHPORTRAIT` 移除 CK3 独有的 `ShadowProj`，`InstanceIndex` 位于 `TEXCOORD7`。
-   - `MaliangNoiseLUT` / `MaliangOpticsLUT` 绑定至 `Index = 13 / 14`（紧跟 `CoatOfArms` `Index = 12`，严格控制在 Vulkan 16 槽基础描述符保障内）。
+   - `MaliangNoiseLUT` / `MaliangOpticsLUT` 在三款游戏中由 `tools/build_platforms.py` 统一锁定至 `Index = 14 / 15`（严格控制在 Vulkan 16 槽基础描述符保障内）。
    - `maliang_materials.fxh` 在 `MALIANG_ENGINE_EU5` 下自动切换 4 参数 `ApplyVariationPatterns` 与 EU5 `CoatOfArms` `Overlay` 纹章混合。
 3. 自动将目标 `maliang_states.fxh` 中 `maliang_shadow_rs` 的 `DepthBias` 从 `40000` 调整为 `500`（EU5 引擎明确警告 `DepthBias > 10000` 会导致阴影穿透模型）。
 
@@ -266,7 +271,7 @@ python tools/maliang.py install --mod "你的Vic3 Mod" --engine vic3
 python tools/maliang.py patches install --engine vic3 --modules B1,B3,B4 --mod "你的Vic3 Mod"
 ```
 
-手动等效步骤：复制 Track A 文件到 `<mod>/gfx/FX/`，用 `docs/maliang_platform_vic3.fxh` 覆盖 `maliang/maliang_platform.fxh`（引入 `"sharedconstants.fxh"`、`GlobalTime`、`LightDirT`、`PatternColorOverrides[16]` 与 Vulkan 16 槽安全的 `Index = 13 / 14`）；如需大地图着色器，将 `docs/maliang_map_vic3.shader` 复制为 `<mod>/gfx/FX/maliang_map.shader`（或直接加 `--with-map`）。
+手动等效步骤：复制 Track A 文件到 `<mod>/gfx/FX/`，用 `docs/maliang_platform_vic3.fxh` 覆盖 `maliang/maliang_platform.fxh`（由 `tools/build_platforms.py` 单源生成，含 `"sharedconstants.fxh"`、`GlobalTime`、`LightDirT`、`PatternColorOverrides[16]` 与统一的 `Index = 14 / 15`）；如需大地图着色器，将 `docs/maliang_map_vic3.shader` 复制为 `<mod>/gfx/FX/maliang_map.shader`（或直接加 `--with-map`）。
 
 ---
 
