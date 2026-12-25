@@ -277,6 +277,15 @@ PixelShader =
 			float3 InnerCol = lerp( BaseRGB, BaseRGB * float3( 0.92f, 1.12f, 1.04f ) + vec3( 0.05f ), Floc ) * BeerTrans;
 			return InnerCol * ( ( 0.18f + 0.24f * Floc + 0.14f * WaterHead ) * Mask );
 		}
+
+		float MaliangMaterialCoverage( float Alpha, float2 UV )
+		{
+			#if defined( MALIANG_A2C_SHARPEN ) || defined( MALIANG_HAIR )
+				return MaliangSharpenA2C( Alpha, UV, DiffuseMap, 0.48f );
+			#else
+				return MaliangSharpenA2C( Alpha, UV, DiffuseMap, 0.46f );
+			#endif
+		}
 	]]
 
 	MainCode PS_maliang_pbr
@@ -553,13 +562,7 @@ PixelShader =
 				#endif
 
 				#if defined( MALIANG_A2C_SHARPEN ) || ( defined( MALIANG_HAIR ) && !defined( MALIANG_HAIR_OPAQUE ) ) || defined( MALIANG_FEATHER_FUR ) || defined( MALIANG_FEATHER )
-					#ifdef MALIANG_A2C_SHARPEN
-						OpacAlpha = MaliangSharpenA2C( OpacAlpha, UV0, DiffuseMap, 0.48f );
-					#elif defined( MALIANG_HAIR )
-						OpacAlpha = MaliangSharpenA2C( OpacAlpha, UV0, DiffuseMap, 0.48f );
-					#else
-						OpacAlpha = MaliangSharpenA2C( OpacAlpha, UV0, DiffuseMap, 0.46f );
-					#endif
+					OpacAlpha = MaliangMaterialCoverage( OpacAlpha, UV0 );
 				#endif
 
 				#ifdef MALIANG_SKIN
@@ -1030,6 +1033,11 @@ PixelShader =
 		[[
 			PDX_MAIN
 			{
+				#ifdef MALIANG_SHADOW_ALPHA
+					float Alpha = PdxTex2D( DiffuseMap, Input.UV0 ).a;
+					float Coverage = MaliangMaterialCoverage( Alpha, Input.UV0 );
+					clip( MaliangApplyOpacity( Coverage, Input.Position.xy, Input.InstanceIndex ) - 0.5f );
+				#endif
 				#ifdef MALIANG_IGN_GAUZE
 					float gA = PdxTex2DLod0( DiffuseMap, Input.UV0 ).a;
 					clip( saturate( gA * ML_CFG_GLOBAL_OPACITY ) - MaliangIGN( Input.Position.xy ) );

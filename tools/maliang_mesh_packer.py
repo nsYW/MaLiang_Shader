@@ -14,8 +14,8 @@ Subcommands:
   plexus     : Generate 3D Plexus 3-pass web: Nodes + Edges + Facets (.mesh / .glb / .obj)
   volume     : Generate closed 3D volumetric cloud proxy shell (.mesh / .glb / .obj)
   cloth      : Pack MALIANG_CLOTH_DYN + MALIANG_UV1_EMBED onto existing .mesh or .obj (preserves skinning!)
-  export-glb : Convert Paradox .mesh -> glTF 2.0 .glb (preserves UV1, Tangents, Skeleton, Skin Weights & Locators)
-  import-glb : Convert glTF 2.0 .glb -> Paradox .mesh (preserves UV1, Tangents, Skeleton, Skin Weights & Locators)
+  export-glb : Convert Paradox .mesh -> glTF 2.0 .glb (UV0-2, materials, shapes, skins and locators)
+  import-glb : Convert glTF 2.0 .glb -> Paradox .mesh (keep MaLiang extras for PDX-only metadata)
   pack-tex   : Pack PBR textures into Paradox properties.dds (R=AO,G=Spec,B=Metal,A=Rough) & RRxG normal.dds
   inspect    : Inspect submeshes, UV channels, bone counts, and shaders of any Paradox .mesh
 """
@@ -225,6 +225,8 @@ def build_pdxmesh_submesh(
     skin_joints: list[tuple[int, int, int, int]] | None = None,
     skin_weights: list[tuple[float, float, float, float]] | None = None,
     material_props: list[list] | None = None,
+    uv2s: list[tuple[float, float]] | None = None,
+    sfs: list[float] | None = None,
 ) -> list:
     ta4 = tangents4 if tangents4 is not None else compute_uv_tangents(verts, uv0s, normals, faces_1based)
     p_flat = [c for v in verts for c in v]
@@ -241,17 +243,25 @@ def build_pdxmesh_submesh(
         ["prop", "ta", "f", ta_flat],
         ["prop", "u0", "f", u0_flat],
         ["prop", "u1", "f", u1_flat],
-        ["prop", "tri", "i", tri_flat],
+    ]
+    if uv2s is not None:
+        if len(uv2s) != len(verts) or any(len(v) != 2 for v in uv2s):
+            raise ValueError("UV2 must have one VEC2 per vertex")
+        children.append(["prop", "u2", "f", [c for v in uv2s for c in v]])
+    children.append(["prop", "tri", "i", tri_flat])
+    if sfs is not None:
+        children.append(["prop", "sfs", "f", sfs])
+    children.extend([
         ["prop", "boundingsphere", "f", list(bs)],
         ["obj", "aabb", [["prop", "min", "f", list(mn)], ["prop", "max", "f", list(mx)]]],
         ["obj", "material", mat_children],
-    ]
+    ])
     if skin_joints is not None and skin_weights is not None and len(skin_joints) == len(verts):
         ix_flat: list[int] = []
         w_flat: list[float] = []
         for j4, w4 in zip(skin_joints, skin_weights):
             for ji, wi in zip(j4, w4):
-                if wi > 1e-6:
+                if wi > 0.0:
                     ix_flat.append(int(ji))
                     w_flat.append(float(wi))
                 else:
@@ -269,15 +279,10 @@ def build_pdxmesh_submesh(
     return ["obj", "mesh", children]
 
 
-def write_pdxmesh(
-    out_path: Path,
-    shape_name: str,
-    submeshes: list[list],
-    skeleton_bones: list[dict] | None = None,
-    locators: list[dict] | None = None,
-) -> None:
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+def _pdx_shape(shape_name: str, submeshes: list[list], skeleton_bones: list[dict] | None, lod: int | None = None) -> list:
     shape_children = list(submeshes)
+    if lod is not None:
+        shape_children.insert(0, ["prop", "lod", "i", [lod]])
     if skeleton_bones:
         skel_nodes = []
         for b in skeleton_bones:
@@ -287,6 +292,13 @@ def write_pdxmesh(
             b_props.append(["prop", "tx", "f", [float(x) for x in b["tx"][:12]]])
             skel_nodes.append(["obj", str(b["name"]), b_props])
         shape_children.append(["obj", "skeleton", skel_nodes])
+    return ["obj", shape_name, shape_children]
+
+
+def _write_pdx_shapes(out_path: Path, shapes: list[list], locators: list[dict] | None, header: dict) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if "lodperc" in header:
+        shapes = [["prop", "lodperc", "f", header["lodperc"]], *shapes]
     loc_nodes = []
     if locators:
         for loc in locators:
@@ -294,15 +306,28 @@ def write_pdxmesh(
                 ["prop", "p", "f", [float(x) for x in loc.get("p", (0.0, 0.0, 0.0))]],
                 ["prop", "q", "f", [float(x) for x in loc.get("q", (0.0, 0.0, 0.0, 1.0))]],
             ]
+            if "tx" in loc:
+                l_props.append(["prop", "tx", "f", loc["tx"]])
             if loc.get("pa"):
                 l_props.append(["prop", "pa", "s", [str(loc["pa"]).encode("utf-8") + b"\x00"]])
             loc_nodes.append(["obj", str(loc["name"]), l_props])
     tree = [
-        ["prop", "pdxasset", "i", [1, 0]],
-        ["obj", "object", [["obj", shape_name, shape_children]]],
-        ["obj", "locator", loc_nodes],
+        ["prop", "pdxasset", "i", header.get("version", [1, 0])],
+        ["obj", "object", shapes],
     ]
+    if loc_nodes or header.get("locator", True):
+        tree.append(["obj", "locator", loc_nodes])
     out_path.write_bytes(serialize_pdxmesh(tree))
+
+
+def write_pdxmesh(
+    out_path: Path,
+    shape_name: str,
+    submeshes: list[list],
+    skeleton_bones: list[dict] | None = None,
+    locators: list[dict] | None = None,
+) -> None:
+    _write_pdx_shapes(out_path, [_pdx_shape(shape_name, submeshes, skeleton_bones)], locators, {})
 
 
 def pack_cloth_pdxmesh(in_mesh: Path, out_mesh: Path, mode_id: int = 2, phase_seed: float = 0.25, embed_anti_weld: bool = True, shader_override: str | None = None) -> dict:
@@ -460,14 +485,21 @@ def write_glb(
     parts: list[tuple],
     skeleton_bones: list[dict] | None = None,
     locators: list[dict] | None = None,
+    *,
+    part_metadata: list[dict] | None = None,
+    shapes: list[dict] | None = None,
+    pdx_header: dict | None = None,
 ) -> None:
-    """Write a self-contained glTF 2.0 binary (.glb) preserving POSITION, NORMAL, TANGENT, UV0, UV1, optional Skinning/Skeleton, and Locators."""
+    """Write GLB. Keep the original part tuple API for generators and DCC plug-ins.
+
+    For PDX round trips, part_metadata holds UV2 and PDX-only extras alongside
+    the tuples. Each shape references part indices and has its own skeleton.
+    """
     out_path.parent.mkdir(parents=True, exist_ok=True)
     bin_buf = bytearray()
     buffer_views = []
     accessors = []
-    primitives = []
-    has_skin_weights = False
+    primitives = {}
 
     def push_view(raw: bytes, target: int | None) -> int:
         while len(bin_buf) % 4 != 0:
@@ -491,11 +523,14 @@ def write_glb(
         accessors.append(acc)
         return idx
 
-    for part in parts:
+    for part_idx, part in enumerate(parts):
         part_name, verts, uv0s, uv1s, normals, faces_1based, tangents4 = part[:7]
         skin_joints = part[7] if len(part) > 7 else None
         skin_weights = part[8] if len(part) > 8 else None
         shader_name = part[9] if len(part) > 9 else None
+        metadata = part_metadata[part_idx] if part_metadata else {}
+        pdx = metadata.get("pdx", {})
+        absent = pdx.get("absent", [])
         if not verts or not faces_1based:
             continue
         ta4 = tangents4 if tangents4 is not None else default_tangents(normals)
@@ -504,28 +539,45 @@ def write_glb(
         n_raw = struct.pack(f"<{len(normals) * 3}f", *(c for v in normals for c in v))
         t_raw = struct.pack(f"<{len(ta4) * 4}f", *(c for v in ta4 for c in v))
         u0_raw = struct.pack(f"<{len(uv0s) * 2}f", *(c for v in uv0s for c in v))
-        u1_raw = struct.pack(f"<{len(uv1s) * 2}f", *(c for v in uv1s for c in v))
         idx_flat = [i - 1 for tri in faces_1based for i in tri]
         i_raw = struct.pack(f"<{len(idx_flat)}I", *idx_flat)
         attrs: dict = {
             "POSITION": push_acc(p_raw, 34962, 5126, len(verts), "VEC3", mn, mx),
-            "NORMAL": push_acc(n_raw, 34962, 5126, len(normals), "VEC3"),
-            "TANGENT": push_acc(t_raw, 34962, 5126, len(ta4), "VEC4"),
-            "TEXCOORD_0": push_acc(u0_raw, 34962, 5126, len(uv0s), "VEC2"),
-            "TEXCOORD_1": push_acc(u1_raw, 34962, 5126, len(uv1s), "VEC2"),
         }
+        if "n" not in absent:
+            attrs["NORMAL"] = push_acc(n_raw, 34962, 5126, len(normals), "VEC3")
+        if "ta" not in absent:
+            attrs["TANGENT"] = push_acc(t_raw, 34962, 5126, len(ta4), "VEC4")
+        # glTF requires consecutive UV sets. Fill gaps only for a higher set.
+        uv2s = metadata.get("uv2")
+        if "u0" not in absent or "u1" not in absent or uv2s is not None:
+            attrs["TEXCOORD_0"] = push_acc(u0_raw, 34962, 5126, len(uv0s), "VEC2")
+            if "u0" in absent:
+                pdx["filled_u0"] = True
+        if "u1" not in absent or uv2s is not None:
+            u1_raw = struct.pack(f"<{len(uv1s) * 2}f", *(c for v in uv1s for c in v))
+            attrs["TEXCOORD_1"] = push_acc(u1_raw, 34962, 5126, len(uv1s), "VEC2")
+            if "u1" in absent:
+                pdx["filled_u1"] = True
+        if uv2s is not None:
+            u2_raw = struct.pack(f"<{len(verts) * 2}f", *(c for v in uv2s for c in v))
+            attrs["TEXCOORD_2"] = push_acc(u2_raw, 34962, 5126, len(verts), "VEC2")
         if skin_joints is not None and skin_weights is not None and len(skin_joints) == len(verts):
-            has_skin_weights = True
             j_flat = [max(0, int(j)) for j4 in skin_joints for j in j4]
             w_flat = []
             for w4 in skin_weights:
                 s = sum(max(0.0, float(x)) for x in w4)
-                if s > 1e-6:
+                # Preserve float32 values already normalized to rounding precision.
+                if abs(s - 1.0) <= 2e-7 and min(w4) >= 0.0:
+                    w_flat.extend(w4)
+                elif s > 1e-6:
                     w_flat.extend(max(0.0, float(x)) / s for x in w4)
                 else:
                     w_flat.extend((1.0, 0.0, 0.0, 0.0))
             j_raw = struct.pack(f"<{len(j_flat)}H", *j_flat)
             w_raw = struct.pack(f"<{len(w_flat)}f", *w_flat)
+            if "skin_rows" in pdx:
+                pdx["skin_crc32"] = zlib.crc32(w_raw, zlib.crc32(j_raw))
             attrs["JOINTS_0"] = push_acc(j_raw, 34962, 5123, len(verts), "VEC4")
             attrs["WEIGHTS_0"] = push_acc(w_raw, 34962, 5126, len(verts), "VEC4")
         prim: dict = {
@@ -533,18 +585,34 @@ def write_glb(
             "indices": push_acc(i_raw, 34963, 5125, len(idx_flat), "SCALAR"),
             "mode": 4,
         }
-        if shader_name:
+        if shader_name is not None:
             prim["extras"] = {"maliang_shader": shader_name, "name": part_name}
-        primitives.append(prim)
+        if pdx:
+            prim.setdefault("extras", {})["maliang_pdx"] = {**pdx, "position_crc32": zlib.crc32(p_raw)}
+        primitives[part_idx] = prim
 
-    mesh_node: dict = {"mesh": 0, "name": out_path.stem}
-    nodes: list[dict] = [mesh_node]
-    scene_roots: list[int] = [0]
+    meshes: list[dict] = []
+    nodes: list[dict] = []
+    scene_roots: list[int] = []
     skins_arr: list[dict] = []
     bone_name_to_node: dict[str, int] = {}
 
-    if skeleton_bones:
-        sorted_bones = sorted(skeleton_bones, key=lambda b: int(b["ix"]))
+    for shape in shapes or [{"indices": list(primitives), "name": out_path.stem, "skeleton": skeleton_bones}]:
+        shape_prims = [primitives[i] for i in shape["indices"]]
+        if not shape_prims:
+            raise ValueError(f"Shape {shape['name']!r} contains no triangles")
+        mesh_node = {"mesh": len(meshes), "name": shape["name"]}
+        mesh = {"name": shape["name"], "primitives": shape_prims}
+        if shapes:
+            mesh["extras"] = {"maliang_shape": True, "lod": shape.get("lod")}
+        meshes.append(mesh)
+        scene_roots.append(len(nodes))
+        nodes.append(mesh_node)
+        if not shape.get("skeleton"):
+            continue
+        sorted_bones = sorted(shape["skeleton"], key=lambda b: int(b["ix"]))
+        if [int(b["ix"]) for b in sorted_bones] != list(range(len(sorted_bones))):
+            raise ValueError(f"Shape {shape['name']!r} requires contiguous bone indices starting at zero")
         ibms: list[list[float]] = [_pdx_tx12_to_mat4(b["tx"]) for b in sorted_bones]
         worlds: list[list[float]] = [_mat4_inv(m) for m in ibms]
         ix_to_pos = {int(b["ix"]): i for i, b in enumerate(sorted_bones)}
@@ -554,7 +622,7 @@ def write_glb(
         for i, b in enumerate(sorted_bones):
             node_idx = base_idx + i
             joint_node_indices.append(node_idx)
-            bone_name_to_node[str(b["name"])] = node_idx
+            bone_name_to_node.setdefault(str(b["name"]), node_idx)
             pa = b.get("pa")
             if pa is not None and int(pa) in ix_to_pos:
                 p_pos = ix_to_pos[int(pa)]
@@ -568,9 +636,11 @@ def write_glb(
             nodes[p_node]["children"] = ch_list
         ibm_raw = struct.pack(f"<{len(ibms) * 16}f", *(v for m in ibms for v in m))
         ibm_acc = push_acc(ibm_raw, None, 5126, len(ibms), "MAT4")
-        if has_skin_weights:
-            mesh_node["skin"] = 0
-        skins_arr.append({"name": f"{out_path.stem}_Skeleton", "joints": joint_node_indices, "inverseBindMatrices": ibm_acc})
+        if any("WEIGHTS_0" in prim["attributes"] for prim in shape_prims):
+            mesh_node["skin"] = len(skins_arr)
+        elif shapes:
+            mesh["extras"]["maliang_skeleton"] = len(skins_arr)
+        skins_arr.append({"name": f"{shape['name']}_Skeleton", "joints": joint_node_indices, "inverseBindMatrices": ibm_acc})
 
     if locators:
         for loc in locators:
@@ -583,6 +653,11 @@ def write_glb(
             l_idx = len(nodes)
             nodes.append(lnode)
             pa_name = loc.get("pa")
+            if "tx" in loc:
+                lnode["extras"]["maliang_tx"] = loc["tx"]
+                lnode["extras"]["original_pq"] = lnode["translation"] + lnode["rotation"]
+            if pa_name and pa_name not in bone_name_to_node:
+                lnode["extras"]["maliang_parent"] = pa_name
             if pa_name and pa_name in bone_name_to_node:
                 p_idx = bone_name_to_node[pa_name]
                 nodes[p_idx].setdefault("children", []).append(l_idx)
@@ -596,13 +671,15 @@ def write_glb(
         "scene": 0,
         "scenes": [{"nodes": scene_roots}],
         "nodes": nodes,
-        "meshes": [{"name": out_path.stem, "primitives": primitives}],
+        "meshes": meshes,
         "buffers": [{"byteLength": len(bin_buf)}],
         "bufferViews": buffer_views,
         "accessors": accessors,
     }
     if skins_arr:
         gltf["skins"] = skins_arr
+    if pdx_header:
+        gltf["extras"] = {"maliang_pdx": pdx_header}
     json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
     while len(json_bytes) % 4 != 0:
         json_bytes += b" "
@@ -676,13 +753,14 @@ def read_glb(in_glb: Path) -> dict:
             m = _mat4_mul(m, node_local_mat(idx))
         return m
 
-    skeleton_bones: list[dict] = []
+    skeletons: list[list[dict]] = []
     joint_node_set: set[int] = set()
     node_to_bone_name: dict[int, str] = {}
-    if doc.get("skins"):
-        skin = doc["skins"][0]
+    for skin in doc.get("skins", []):
+        skeleton_bones: list[dict] = []
+        skeletons.append(skeleton_bones)
         joints = skin.get("joints", [])
-        joint_node_set = set(joints)
+        joint_node_set.update(joints)
         node_to_jix = {ni: ji for ji, ni in enumerate(joints)}
         ibms_acc = skin.get("inverseBindMatrices")
         ibms = _decode_gltf_accessor(doc, bin_data, ibms_acc) if ibms_acc is not None else None
@@ -694,34 +772,78 @@ def read_glb(in_glb: Path) -> dict:
             ibm = list(ibms[ji]) if ibms is not None else _mat4_inv(node_world_mat(ni))
             skeleton_bones.append({"name": bname, "ix": ji, "pa": pa_ix, "tx": _mat4_to_pdx_tx12(ibm)})
 
-    parts = []
+    mesh_skin = {n["mesh"]: n["skin"] for n in nodes if "mesh" in n and "skin" in n}
+    parts, part_metadata, shapes = [], [], []
     for mi, mesh in enumerate(doc.get("meshes", [])):
+        start = len(parts)
         for pi, prim in enumerate(mesh.get("primitives", [])):
             attrs = prim.get("attributes", {})
             if "POSITION" not in attrs:
                 continue
+            if prim.get("mode", 4) != 4:
+                raise ValueError(f"Mesh {mi}, primitive {pi}: only TRIANGLES are supported")
+            if "JOINTS_1" in attrs or "WEIGHTS_1" in attrs:
+                raise ValueError("A Paradox mesh supports up to four influences per vertex")
+            if ("JOINTS_0" in attrs) != ("WEIGHTS_0" in attrs):
+                raise ValueError("A skin requires both JOINTS_0 and WEIGHTS_0")
             verts = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["POSITION"])]
             nv = len(verts)
+            for attr, acc in attrs.items():
+                if doc["accessors"][acc]["count"] != nv:
+                    raise ValueError(f"Mesh {mi}, primitive {pi}: {attr} count differs from POSITION")
             normals = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["NORMAL"])] if "NORMAL" in attrs else [(0.0, 1.0, 0.0)] * nv
             uv0s = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["TEXCOORD_0"])] if "TEXCOORD_0" in attrs else [(0.0, 0.0)] * nv
             uv1s = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["TEXCOORD_1"])] if "TEXCOORD_1" in attrs else list(uv0s)
+            uv2s = _decode_gltf_accessor(doc, bin_data, attrs["TEXCOORD_2"]) if "TEXCOORD_2" in attrs else None
             if "indices" in prim:
                 idx = [int(i) for i in _decode_gltf_accessor(doc, bin_data, prim["indices"])]
             else:
                 idx = list(range(nv))
+            if not idx or len(idx) % 3 or min(idx) < 0 or max(idx) >= nv:
+                raise ValueError(f"Mesh {mi}, primitive {pi}: invalid triangle indices")
             faces = [(idx[k] + 1, idx[k + 1] + 1, idx[k + 2] + 1) for k in range(0, len(idx) - 2, 3)]
             tangents4 = [tuple(float(c) for c in v) for v in _decode_gltf_accessor(doc, bin_data, attrs["TANGENT"])] if "TANGENT" in attrs else compute_uv_tangents(verts, uv0s, normals, faces)
             sj = [tuple(int(x) for x in j4) for j4 in _decode_gltf_accessor(doc, bin_data, attrs["JOINTS_0"])] if "JOINTS_0" in attrs else None
             sw = [tuple(float(x) for x in w4) for w4 in _decode_gltf_accessor(doc, bin_data, attrs["WEIGHTS_0"])] if "WEIGHTS_0" in attrs else None
-            ex = prim.get("extras") or {}
+            ex = prim.get("extras") if isinstance(prim.get("extras"), dict) else {}
             sh = ex.get("maliang_shader")
+            pdx = ex.get("maliang_pdx", {})
+            if pdx:
+                # Keep attributes added in a DCC. Omit only untouched UV gap
+                # fillers and the fallback channels generated by this reader.
+                absent = []
+                if "boundingsphere" in pdx.get("absent", []):
+                    absent.append("boundingsphere")
+                if "NORMAL" not in attrs:
+                    absent.append("n")
+                if "TANGENT" not in attrs:
+                    absent.append("ta")
+                if "TEXCOORD_0" not in attrs or (pdx.get("filled_u0") and not any(x or y for x, y in uv0s)):
+                    absent.append("u0")
+                if "TEXCOORD_1" not in attrs or (pdx.get("filled_u1") and uv1s == uv0s):
+                    absent.append("u1")
+                pdx["absent"] = absent
+            part_metadata.append({"uv2": uv2s, "pdx": pdx})
             parts.append((ex.get("name") or f"prim_{mi}_{pi}", verts, uv0s, uv1s, normals, faces, tangents4, sj, sw, sh))
+        ex = mesh.get("extras") if isinstance(mesh.get("extras"), dict) else {}
+        skin_index = mesh_skin.get(mi, ex.get("maliang_skeleton"))
+        if ex.get("maliang_shape") or len(skeletons) > 1:
+            shapes.append({
+                "name": mesh.get("name") or f"Shape{mi}",
+                "lod": ex.get("lod"),
+                "indices": list(range(start, len(parts))),
+                "skeleton": skeletons[skin_index] if skin_index is not None else [],
+            })
+    if not parts:
+        raise ValueError(f"No triangle primitives found in {in_glb}")
+    if shapes and sum(len(s["indices"]) for s in shapes) != len(parts):
+        raise ValueError("Mixed PDX and external mesh groups require separate imports")
 
     locators: list[dict] = []
     for ni, nd in enumerate(nodes):
         if "mesh" in nd or ni in joint_node_set:
             continue
-        ex = nd.get("extras") or {}
+        ex = nd.get("extras") if isinstance(nd.get("extras"), dict) else {}
         if ex.get("maliang_locator") or ("translation" in nd or "rotation" in nd):
             loc: dict = {
                 "name": nd.get("name") or f"locator_{ni}",
@@ -731,28 +853,81 @@ def read_glb(in_glb: Path) -> dict:
             pa_node = parent_of.get(ni)
             if pa_node in node_to_bone_name:
                 loc["pa"] = node_to_bone_name[pa_node]
+            elif "maliang_parent" in ex:
+                loc["pa"] = ex["maliang_parent"]
+            if "maliang_tx" in ex and list(loc["p"] + loc["q"]) == ex.get("original_pq"):
+                loc["tx"] = ex["maliang_tx"]
             locators.append(loc)
 
-    return {"parts": parts, "skeleton": skeleton_bones, "locators": locators}
+    ex = doc.get("extras") if isinstance(doc.get("extras"), dict) else {}
+    return {
+        "parts": parts, "part_metadata": part_metadata, "shapes": shapes,
+        "skeleton": skeletons[0] if skeletons else [], "locators": locators,
+        "pdx_header": ex.get("maliang_pdx", {}),
+    }
+
+
+def _export_material(children: list) -> list:
+    """Keep PDX types and order. Preserve non-UTF-8 and unterminated paths too."""
+    result = []
+    for item in children:
+        if item[0] != "prop":
+            raise ValueError(f"Unsupported nested material object {item[1]!r}")
+        _, name, kind, values = item
+        if kind == "s":
+            encoded = []
+            for raw in values:
+                try:
+                    encoded.append(raw[:-1].decode("utf-8") if raw.endswith(b"\0") else {"hex": raw.hex()})
+                except UnicodeDecodeError:
+                    encoded.append({"hex": raw.hex()})
+            values = encoded
+        result.append([name, kind, values])
+    return result
+
+
+def _import_material(properties: list, shader: str) -> list:
+    result = []
+    for name, kind, values in properties:
+        if kind not in ("s", "f", "i"):
+            raise ValueError(f"Unsupported material property type {kind!r}")
+        if kind == "s":
+            values = [v.encode("utf-8") + b"\0" if isinstance(v, str) else bytes.fromhex(v["hex"]) for v in values]
+        if name == "shader":
+            kind, values = "s", [shader.encode("utf-8") + b"\0"]
+        result.append(["prop", name, kind, values])
+    if not any(p[1] == "shader" for p in result):
+        result.insert(0, ["prop", "shader", "s", [shader.encode("utf-8") + b"\0"]])
+    return result
 
 
 def pdxmesh_to_glb(in_mesh: Path, out_glb: Path) -> dict:
-    """Export Paradox @@b@ .mesh -> glTF 2.0 .glb preserving UV1, Tangents, Skeleton, Skin Weights & Locators."""
+    """Export one glTF mesh per PDX shape and one primitive per submesh."""
     tree = parse_pdxmesh(in_mesh.read_bytes())
     parts: list[tuple] = []
-    skeleton_bones: list[dict] = []
+    part_metadata: list[dict] = []
+    shapes: list[dict] = []
     locators: list[dict] = []
 
-    def walk(nodes: list) -> None:
+    def walk(nodes: list, skeleton_bones: list[dict]) -> None:
         for it in nodes:
             if it[0] != "obj":
                 continue
             if it[1] == "mesh":
                 props = {c[1]: c[3] for c in it[2] if c[0] == "prop"}
                 if "p" not in props or "tri" not in props:
-                    continue
+                    raise ValueError("Mesh is missing vertex positions or triangles")
                 p, tri = props["p"], props["tri"]
                 nv = len(p) // 3
+                if not nv or not tri or len(tri) % 3 or min(tri) < 0 or max(tri) >= nv:
+                    raise ValueError("Mesh contains invalid triangle indices")
+                for name, width in (("p", 3), ("n", 3), ("ta", 4), ("u0", 2), ("u1", 2), ("u2", 2)):
+                    if name in props and len(props[name]) != nv * width:
+                        raise ValueError(f"Mesh {name} expects {width} components per vertex")
+                pdx = {"absent": [k for k in ("n", "ta", "u0", "u1", "boundingsphere") if k not in props]}
+                for name in ("sfs", "boundingsphere"):
+                    if name in props:
+                        pdx[name] = props[name]
                 verts = [(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) for i in range(nv)]
                 n_raw = props.get("n")
                 normals = [(n_raw[i * 3], n_raw[i * 3 + 1], n_raw[i * 3 + 2]) for i in range(nv)] if n_raw else [(0.0, 1.0, 0.0)] * nv
@@ -760,6 +935,7 @@ def pdxmesh_to_glb(in_mesh: Path, out_glb: Path) -> dict:
                 uv0s = [(u0_raw[i * 2], u0_raw[i * 2 + 1]) for i in range(nv)] if u0_raw else [(0.0, 0.0)] * nv
                 u1_raw = props.get("u1")
                 uv1s = [(u1_raw[i * 2], u1_raw[i * 2 + 1]) for i in range(nv)] if u1_raw else list(uv0s)
+                uv2s = list(zip(props["u2"][::2], props["u2"][1::2])) if "u2" in props else None
                 faces = [(tri[i] + 1, tri[i + 1] + 1, tri[i + 2] + 1) for i in range(0, len(tri) - 2, 3)]
                 ta_raw = props.get("ta")
                 ta4 = [(ta_raw[i * 4], ta_raw[i * 4 + 1], ta_raw[i * 4 + 2], ta_raw[i * 4 + 3]) for i in range(nv)] if ta_raw and len(ta_raw) == nv * 4 else compute_uv_tangents(verts, uv0s, normals, faces)
@@ -769,25 +945,45 @@ def pdxmesh_to_glb(in_mesh: Path, out_glb: Path) -> dict:
                         sp = {x[1]: x[3] for x in c[2] if x[0] == "prop"}
                         bpv = int(sp["bones"][0]) if "bones" in sp and sp["bones"] else 4
                         ix_a, w_a = sp.get("ix", []), sp.get("w", [])
-                        if len(ix_a) >= nv * bpv and len(w_a) >= nv * bpv:
-                            sj, sw = [], []
-                            for vi in range(nv):
-                                j_l, w_l = [0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0]
-                                for k in range(min(4, bpv)):
-                                    ji = int(ix_a[vi * bpv + k])
-                                    wi = float(w_a[vi * bpv + k])
-                                    if ji >= 0 and wi > 0.0:
-                                        j_l[k] = ji
-                                        w_l[k] = wi
-                                sj.append(tuple(j_l))
-                                sw.append(tuple(w_l))
+                        # "bones" counts active influences. Game files often
+                        # store four slots per vertex even when bones == 1.
+                        stride, remainder = divmod(len(ix_a), nv)
+                        if remainder or len(ix_a) != len(w_a) or not 1 <= bpv <= stride <= 4:
+                            raise ValueError("Unsupported skin layout: expected 1-4 slots per vertex")
+                        pdx.update(bones=bpv, stride=stride)
+                        sj, sw = [], []
+                        for vi in range(nv):
+                            j_l, w_l = [0, 0, 0, 0], [0.0, 0.0, 0.0, 0.0]
+                            exceptional = False
+                            for k in range(stride):
+                                ji = int(ix_a[vi * stride + k])
+                                wi = float(w_a[vi * stride + k])
+                                if ji >= 0 and wi > 0.0:
+                                    j_l[k] = ji
+                                    w_l[k] = wi
+                                elif ji != -1 or wi != 0.0:
+                                    exceptional = True
+                            # A few native assets have tiny negative weights or
+                            # unnormalized rows. glTF must use positive normalized
+                            # values. Keep only the exceptional source rows.
+                            if exceptional or abs(sum(w_l) - 1.0) > 2e-7:
+                                row = slice(vi * stride, (vi + 1) * stride)
+                                pdx.setdefault("skin_rows", []).append([vi, ix_a[row], w_a[row]])
+                            sj.append(tuple(j_l))
+                            sw.append(tuple(w_l))
+                    elif c[0] == "obj" and c[1] == "aabb":
+                        pdx["aabb"] = {p[1]: p[3] for p in c[2] if p[0] == "prop"}
                     elif c[0] == "obj" and c[1] == "material":
+                        pdx["material"] = _export_material(c[2])
                         for mp in c[2]:
                             if mp[0] == "prop" and mp[1] == "shader" and mp[3]:
                                 rs = mp[3][0]
                                 sh = rs.decode("utf-8", errors="replace").rstrip("\x00") if isinstance(rs, (bytes, bytearray)) else str(rs)
                 parts.append((f"submesh_{len(parts)}", verts, uv0s, uv1s, normals, faces, ta4, sj, sw, sh))
-            elif it[1] == "skeleton" and not skeleton_bones:
+                part_metadata.append({"uv2": uv2s, "pdx": pdx})
+            elif it[1] == "skeleton":
+                if skeleton_bones:
+                    raise ValueError("Multiple skeletons in one PDX shape")
                 for b_obj in it[2]:
                     if b_obj[0] != "obj":
                         continue
@@ -813,25 +1009,108 @@ def pdxmesh_to_glb(in_mesh: Path, out_glb: Path) -> dict:
                         "q": tuple(lp.get("q", (0.0, 0.0, 0.0, 1.0))[:4]),
                         "pa": pa_v,
                     })
-            else:
-                walk(it[2])
+                    if "tx" in lp:
+                        locators[-1]["tx"] = lp["tx"]
 
-    walk(tree)
-    write_glb(out_glb, parts, skeleton_bones=skeleton_bones or None, locators=locators or None)
-    return {"submeshes": len(parts), "bones": len(skeleton_bones), "locators": len(locators)}
+    header = {"locator": False}
+    for item in tree:
+        if item[:2] == ["prop", "pdxasset"]:
+            header["version"] = item[3]
+        elif item[:2] == ["obj", "locator"]:
+            header["locator"] = True
+            walk([item], [])
+        elif item[:2] == ["obj", "object"]:
+            for shape in item[2]:
+                if shape[:2] == ["prop", "lodperc"]:
+                    header["lodperc"] = shape[3]
+                    continue
+                if shape[0] != "obj":
+                    continue
+                start = len(parts)
+                bones = []
+                walk(shape[2], bones)
+                lod = next((n[3][0] for n in shape[2] if n[:2] == ["prop", "lod"]), None)
+                shapes.append({"name": shape[1], "lod": lod, "indices": list(range(start, len(parts))), "skeleton": bones})
+    if not parts:
+        raise ValueError(f"No submeshes found in {in_mesh}")
+    write_glb(out_glb, parts, locators=locators, part_metadata=part_metadata, shapes=shapes, pdx_header=header)
+    return {"submeshes": len(parts), "bones": sum(len(s["skeleton"]) for s in shapes), "locators": len(locators)}
 
 
-def glb_to_pdxmesh(in_glb: Path, out_mesh: Path, shader: str = "maliang_silk", shape_name: str | None = None, bounds_pad: float = 0.0) -> dict:
-    """Import glTF 2.0 .glb -> Paradox @@b@ .mesh preserving UV1, Tangents, Skeleton, Skin Weights & Locators."""
+def _restore_pdx_fields(submesh: list, pdx: dict, bounds_pad: float) -> None:
+    """Use the original bounds only when the vertex positions are untouched."""
+    fields = {f[1]: f for f in submesh[2]}
+    positions = fields["p"][3]
+    same_positions = pdx.get("position_crc32") == zlib.crc32(
+        struct.pack(f"<{len(positions)}f", *positions)
+    )
+    if same_positions and not bounds_pad:
+        if "boundingsphere" in pdx:
+            fields["boundingsphere"][3] = pdx["boundingsphere"]
+        for field in fields["aabb"][2]:
+            if field[1] in pdx.get("aabb", {}):
+                field[3] = pdx["aabb"][field[1]]
+    optional = {"n", "ta", "u0", "u1"}
+    if same_positions and not bounds_pad:
+        optional.add("boundingsphere")
+    absent = optional.intersection(pdx.get("absent", []))
+    submesh[2] = [f for f in submesh[2] if f[1] not in absent]
+    if "skin" in fields and "stride" in pdx:
+        skin = {f[1]: f for f in fields["skin"][2]}
+        stride = pdx["stride"]
+        if not 1 <= pdx["bones"] <= stride <= 4:
+            raise ValueError("Invalid PDX skin metadata")
+        # Never overwrite weight edits or re-ordered vertices with old rows.
+        if same_positions and "skin_rows" in pdx:
+            ix, weights = skin["ix"][3], skin["w"][3]
+            j_raw = struct.pack(f"<{len(ix)}H", *(max(0, j) for j in ix))
+            w_raw = struct.pack(f"<{len(weights)}f", *weights)
+            if zlib.crc32(w_raw, zlib.crc32(j_raw)) == pdx.get("skin_crc32"):
+                for vi, joints, row in pdx["skin_rows"]:
+                    if not 0 <= vi < len(ix) // 4 or len(joints) != stride or len(row) != stride:
+                        raise ValueError("Invalid PDX skin row")
+                    ix[vi * 4:vi * 4 + stride] = joints
+                    weights[vi * 4:vi * 4 + stride] = row
+        used = max((i % 4 + 1 for i, w in enumerate(skin["w"][3]) if w > 0.0), default=1)
+        skin["bones"][3] = [max(used, pdx["bones"])]
+        # If an editor added influences, retain them in the new four-slot skin.
+        if used <= stride < 4:
+            for k in ("ix", "w"):
+                skin[k][3] = [v for i, v in enumerate(skin[k][3]) if i % 4 < stride]
+
+
+def glb_to_pdxmesh(
+    in_glb: Path, out_mesh: Path, shader: str = "maliang_silk", shape_name: str | None = None,
+    bounds_pad: float = 0.0, *, override_shader: str | None = None,
+) -> dict:
+    """Use shader as fallback. override_shader replaces the effect in all submeshes."""
     data = read_glb(in_glb)
     submeshes = []
     vert_total = 0
-    for part in data["parts"]:
+    for part, metadata in zip(data["parts"], data["part_metadata"]):
         _nm, verts, uv0s, uv1s, normals, faces, ta4, sj, sw, sh = part
-        submeshes.append(build_pdxmesh_submesh(verts, uv0s, uv1s, normals, faces, sh or shader, tangents4=ta4, bounds_pad=bounds_pad, skin_joints=sj, skin_weights=sw))
+        pdx = metadata["pdx"]
+        effect = override_shader if override_shader is not None else (sh if sh is not None else shader)
+        submesh = build_pdxmesh_submesh(
+            verts, uv0s, uv1s, normals, faces, effect, tangents4=ta4, bounds_pad=bounds_pad,
+            skin_joints=sj, skin_weights=sw, material_props=_import_material(pdx.get("material", []), effect),
+            uv2s=metadata["uv2"], sfs=pdx.get("sfs"),
+        )
+        if pdx:
+            _restore_pdx_fields(submesh, pdx, bounds_pad)
+        submeshes.append(submesh)
         vert_total += len(verts)
-    write_pdxmesh(out_mesh, shape_name or f"{out_mesh.stem}Shape", submeshes, skeleton_bones=data["skeleton"] or None, locators=data["locators"] or None)
-    return {"submeshes": len(submeshes), "vertices": vert_total, "bones": len(data["skeleton"]), "locators": len(data["locators"])}
+    groups = data["shapes"] or [{
+        "name": f"{out_mesh.stem}Shape", "indices": range(len(submeshes)), "skeleton": data["skeleton"],
+    }]
+    if shape_name and len(groups) > 1:
+        raise ValueError("--shape requires a single shape. Omit it to preserve the original LOD names.")
+    shapes = [
+        _pdx_shape(shape_name or group["name"], [submeshes[i] for i in group["indices"]], group["skeleton"], group.get("lod"))
+        for group in groups
+    ]
+    _write_pdx_shapes(out_mesh, shapes, data["locators"], data["pdx_header"])
+    return {"submeshes": len(submeshes), "vertices": vert_total, "bones": sum(len(g["skeleton"]) for g in groups), "locators": len(data["locators"])}
 
 
 # ---------------- Zero-Dependency PBR Texture Packer (properties.dds & RRxG normal.dds) ----------------
@@ -1524,8 +1803,10 @@ def main() -> int:
     p_im = sub.add_parser("import-glb", help="Import glTF 2.0 .glb -> Paradox .mesh (preserves UV1, Tangents, Skinning & Locators)")
     p_im.add_argument("input_glb")
     p_im.add_argument("-o", "--out", required=True, help="Output .mesh path")
-    p_im.add_argument("--shader", default="maliang_silk", help="Fallback MaLiang Effect name if not embedded in glTF extras")
-    p_im.add_argument("--shape", help="Optional Paradox shape node name")
+    shader_options = p_im.add_mutually_exclusive_group()
+    shader_options.add_argument("--shader", default="maliang_silk", help="Fallback Effect for primitives without an embedded shader")
+    shader_options.add_argument("--override-shader", help="Replace every submesh Effect, keeping all texture paths")
+    p_im.add_argument("--shape", help="Override the name of a single Paradox shape (default: preserve embedded name)")
     p_im.add_argument("--bounds-pad", type=float, default=0.0, help="Extra AABB/sphere padding in cm for displaced meshes")
 
     p_tx = sub.add_parser("pack-tex", help="Pack PBR maps into Paradox properties.dds & RRxG normal.dds (zero external deps)")
@@ -1553,7 +1834,7 @@ def main() -> int:
         print(f"Exported Paradox .mesh -> glTF 2.0 .glb ({info['submeshes']} submeshes, {info['bones']} bones, {info['locators']} locators) -> {args.out}")
         return 0
     if args.cmd == "import-glb":
-        info = glb_to_pdxmesh(Path(args.input_glb), Path(args.out), shader=args.shader, shape_name=args.shape, bounds_pad=args.bounds_pad)
+        info = glb_to_pdxmesh(Path(args.input_glb), Path(args.out), shader=args.shader, shape_name=args.shape, bounds_pad=args.bounds_pad, override_shader=args.override_shader)
         print(f"Imported glTF 2.0 .glb -> Paradox .mesh ({info['submeshes']} submeshes, {info['vertices']} verts, {info['bones']} bones, {info['locators']} locators) -> {args.out}")
         return 0
     if args.cmd == "pack-tex":

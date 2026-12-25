@@ -175,11 +175,7 @@ VertexShader =
 				float T = MaliangTime();
 				float3 A0 = Input.Position.xyz;
 				float3 B0 = A0 + MaliangSafeNormalize( Input.Normal.xyz, float3( 0.0f, 1.0f, 0.0f ) ) * UV1In.x;
-				#ifdef PDX_MESH_TANGENTS
-					float3 C0 = A0 + MaliangSafeNormalize( Input.Tangent.xyz, float3( 1.0f, 0.0f, 0.0f ) ) * UV1In.y;
-				#else
-					float3 C0 = A0 + float3( 1.0f, 0.0f, 0.0f ) * UV1In.y;
-				#endif
+				float3 C0 = A0 + MaliangSafeNormalize( Input.Tangent.xyz, float3( 1.0f, 0.0f, 0.0f ) ) * UV1In.y;
 
 				#ifdef MALIANG_PLEXUS_BOUNCE
 					float ModeId = 1.0f;

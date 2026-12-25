@@ -73,7 +73,7 @@ python tools/maliang.py config --set FLAME_COLOR_A=#11AAFF --set BLOOM_CHROMA_GA
 python tools/maliang.py grade --list
 python tools/maliang.py grade ancient_scroll
 
-# 4) 用声明式基元组合器把 17×28×31 个原子自由拼装成零注释专用 .shader（自动带同步 Shadow Pass）
+# 4) 用声明式基元组合器把 17×32×31 个原子自由拼装成零注释专用 .shader（自动带同步 Shadow Pass）
 python tools/maliang.py compose --list-atoms
 python tools/maliang.py compose my_wet_jade_armor --domain dqs,pom --base jade,bronze --layer wet_coat,ink_outline -o gfx/FX/my_wet_jade_armor.shader
 #    或基于已有 Effect 生成局部覆写 .shader（ML_OV_* 编译期覆写，零运行时开销）
@@ -105,7 +105,7 @@ reloadfx all
 | 服装变体 / 纹章 | `maliang_silk_varied` / `maliang_silk_coa` / `maliang_silk_coa_varied` | 完整兼容原版图案变体与纹章投影（保留 `UV2`） |
 | 玉石 / 青铜 / 鳞甲 | `maliang_jade` / `maliang_bronze_lacquer` / `maliang_mythic_scale` | 各自提供 `_dyn` 与 `Shadow` 变体 |
 | 人物本体与材质 | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_velvet` / `maliang_feather_irid` / `maliang_teeth` | Penner 预积分皮肤 SSS、双表面 Snell 角膜折射眼、Marschner 方位角发丝、丝绒、结构色虹彩羽翼与釉质牙齿 |
-| 3D 体积云雾 | `maliang_vfx_volumetric_cloud` / `maliang_vfx_volumetric_cloud_gold` / `maliang_vfx_volumetric_cloud_jade` / `maliang_vfx_volumetric_cloud_ink` | 蓝噪波空域跳过 3D 体积步进 + 3 步太阳自阴影 + 骨骼跟随（配合 `volume` 代理壳） |
+| 3D 体积云雾 | `maliang_vfx_volumetric_cloud` / `maliang_vfx_volumetric_cloud_gold` / `maliang_vfx_volumetric_cloud_ziqi` / `maliang_vfx_volumetric_cloud_ink` | 蓝噪波空域跳过 3D 体积步进 + 3 步太阳自阴影 + 骨骼跟随（配合 `volume` 代理壳） |
 | 皇家朝堂 & 高级 PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | 朝堂器物 PBR、六边形去重复、5 步浮雕 POM、双四元数 DQS 蒙皮、枯笔水墨描边 |
 | 风格化 & 几何特效 | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | SDF 光剑/雷刃、环面纽结光带、低模分形地形、径向丁达尔光、卷轴展开与弹道破碎重聚 |
 | 3D 粒子星网 | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 节点（3D 球/立方/晶石/星核）、距离连线、菲涅尔三角面 |
@@ -222,10 +222,18 @@ Effect my_custom_getcolor_emblem
      - **Autodesk Maya 2020–2025（适配 P 社官方 `PdxExporter`）**：在 Script Editor 运行 `tools/maliang_maya_packer.py`（自动写 `uvSet1` 并锁定自定义法线，保留 `skinCluster` 蒙皮权重）。
        - **直接原地改 P 社 `.mesh`、双向 `.mesh ↔ .glb` 或打包 PBR 贴图（无需装任何 3D 软件）**：运行 `python tools/maliang_mesh_packer.py`：
          - 生成 3D 体积云封闭椭球代理壳：`python tools/maliang_mesh_packer.py volume -o my_cloud.mesh --shader maliang_vfx_volumetric_cloud`
-         - 无损双向转换 Paradox `.mesh` ↔ glTF 2.0 `.glb`（完整保留 `UV1`、`TANGENT`、骨骼、4 权重蒙皮与定位点）：`export-glb my_unit.mesh -o my_unit.glb` / `import-glb my_unit.glb -o my_unit_out.mesh --shader maliang_silk_dyn`
+         - 用 `export-glb my_unit.mesh -o my_unit.glb` 导出模型，用 `import-glb my_unit.glb -o my_unit_out.mesh` 读回。`--shader` 仅为缺失的材质着色器提供默认值，`--override-shader` 覆盖已有值。UV2 使用 `TEXCOORD_2`，PDX 材质路径、LOD 和定位点等信息依赖 glTF `extras`，经过其他编辑器后请核对。
          - 零依赖打包 Paradox `properties.dds` 与 `RRxG` `normal.dds`：`pack-tex --ao ao.png --metal metal.png --rough rough.png --normal norm.png --out-properties out_properties.dds --out-normal out_normal.dds`
          - 生成 3 通道 Plexus `.mesh` 或原地注入蒙皮布料 `UV1_EMBED`：`plexus -o my_web.mesh --style astral` / `cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
          - 一键查看任意 `.mesh` 结构：`python tools/maliang_mesh_packer.py inspect my_robe.mesh`
+
+### 烘焙 VAT 和配套阴影
+
+```bash
+python tools/maliang_vat_packer.py bake-seq "frames/flag_*.obj" -o flag.dds --out-mesh flag.mesh --out-shader fx_flag.shader --hdr16f --dual-row --fps 24
+```
+
+所有帧要保持顶点顺序和拓扑一致，首帧为静止姿态。把 `fx_flag.shader` 放入目标游戏的 FX 目录，并将 `flag.dds` 绑定到 `DiffuseMap`，按线性数据读取。生成的主效果和阴影会同步位移幅度、播放速度、UV1 解码及双行法线格式。RGBA8 使用有符号重映射，RGBA16F 直接存归一化的有符号位移。
 
 ---
 
@@ -235,10 +243,10 @@ Effect my_custom_getcolor_emblem
 
 | 游戏 | 渲染后端 | Track A (`maliang.shader` + 24 模块) | Track B 实时原版补丁 | 验证状态 |
 | --- | --- | --- | --- | --- |
-| **Crusader Kings III** | DX11 | 原生支持（含 8 套 `maliang_map.shader` 与 4 套模块化 `.shader`） | `B1`–`B5`（8 个文件） | FXC `/O3` **458/458** Track A（**0 溢出**）+ 16/16 Map + Track B 全过 |
-| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | 原生支持（0 反向 smoothstep / 0 裸 `pow` / 0 `atan2(0,0)`） | `B1`–`B5`（8 个文件） | DXC `-spirv` + `spirv-val` CI 门禁全过 |
-| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]`（单源生成 `maliang_platform_vic3.fxh` + 8 套 Map） | `B1` / `B3` / `B4` / `B5`（6 个文件） | FXC `/O3` **458/458** Track A（**0 溢出**）+ 16/16 Map + Track B 全过 |
-| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]`（自动装入 `loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `maliang_eu5_mesh2.shader`） | `B1` / `B3` / `B4` / `B5`（6 个文件，自动分放 `loading_screen/` 与 `main_menu/`） | DXC `vs_6_0`/`ps_6_0` **458/458** Track A + 16/16 Map + 12/12 `mesh2` 全过 |
+| **Crusader Kings III** | DX11 | 原生支持（含 8 套 `maliang_map.shader` 与 4 套模块化 `.shader`） | `B1`–`B5`（8 个文件） | FXC `/O3` 458/458 + 16/16 Map |
+| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | GLSL 兼容宏与 SPIR-V 离线校验 | `B1`–`B5`（8 个文件） | DXC `-spirv` + `spirv-val` |
+| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]`（单源生成 `maliang_platform_vic3.fxh` + 8 套 Map） | `B1` / `B3` / `B4` / `B5`（6 个文件） | FXC `/O3` 458/458 + 16/16 Map |
+| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]`（自动装入 `loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `maliang_eu5_mesh2.shader`） | `B1` / `B3` / `B4` / `B5`（6 个文件，自动分放 `loading_screen/` 与 `main_menu/`） | DXC SM 6.0 458/458 + 16/16 Map + 12/12 mesh2 |
 
 ### EU5（DX12 与 Vulkan）一行命令接入
 
@@ -258,8 +266,8 @@ python tools/maliang.py patches install --engine eu5 --modules B1,B3,B4 --mod "�
    - `maliang_materials.fxh` 在 `MALIANG_ENGINE_EU5` 下自动切换 4 参数 `ApplyVariationPatterns` 与 EU5 `CoatOfArms` `Overlay` 纹章混合。
 3. 自动将目标 `maliang_states.fxh` 中 `maliang_shadow_rs` 的 `DepthBias` 从 `40000` 调整为 `500`（EU5 引擎明确警告 `DepthBias > 10000` 会导致阴影穿透模型）。
 
-> **EU5 Vulkan 与 Track B 技术说明**：
-> EU5 在 Windows/Linux 上通过内置 **DXC (`dxcompiler.dll`, SM 6.x)** 直接把 HLSL 编译为 DXIL（DX12）或 **SPIR-V（Vulkan）**。马良 v1.0 已彻底清零 SPIR-V 与 GLSL 4.50 的所有未定义行为：全部 ~88 处反向 `smoothstep(hi, lo, x)` 改为 `1.0f - smoothstep(lo, hi, x)`，全部负数底 `pow(x, 2.0f)` 改为 `x * x`，全部 11 处 `atan2` 加零点保护，零 `rsqrt`，零 `PdxCalculateLod`，阴影 VS/PS 阶段接口严格对齐 `VS_OUTPUT_PDXMESHSHADOWSTANDARD`。
+> **离线验证范围**
+> 上表的数字统计 Track A 离线编译阶段。Track B 对比原版与补丁，CK3 GUI 需要引擎提供精灵数量，Vic3 和 EU5 的牙齿材质需要选择匹配的顶点入口。DXC 的 SPIR-V 校验无法覆盖游戏的原生预处理、驱动或实机画面。
 >
 > EU5 Track B 的 `B3`（`main_menu/gfx/FX/pdxwater.shader` 与 `river_surface.shader`）在 `CalcWater` / `CalcRiverAdvanced` 之后、`ApplyIce` / `ApplySnow` / `FlatMapBlend` **之前**注入 `MaliangCoreWaterEnhance`，只强化 3D 液态水体光学深度，不污染冰面、积雪与平面羊皮纸地图。EU5 大地图单位/建筑已迁移至 Bindless `cw/mesh2/pdx_mesh2.fxh`，故不提供 `B2` 补丁。
 

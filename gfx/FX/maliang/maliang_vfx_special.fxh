@@ -79,11 +79,7 @@ VertexShader =
 
 				float3 LP = ( IsCoreOrb > 0.5f ) ? Input.Position.xyz : ( Input.Position.xyz - Input.Normal.xyz * ( Side * 0.05f ) );
 				float3 LN = Input.Normal.xyz;
-				#ifdef PDX_MESH_TANGENTS
-					float3 LT = Input.Tangent.xyz;
-				#else
-					float3 LT = ( abs( LN.y ) < 0.99f ) ? MaliangSafeNormalize( cross( float3( 0.0f, 1.0f, 0.0f ), LN ), float3( 1.0f, 0.0f, 0.0f ) ) : float3( 1.0f, 0.0f, 0.0f );
-				#endif
+				float3 LT = MaliangVertexTangent( LN, Input.Tangent.xyz );
 
 				if ( IsCoreOrb < 0.5f )
 				{
@@ -174,11 +170,7 @@ VertexShader =
 				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
 				float3 LP = Input.Position.xyz;
 				float3 LN = Input.Normal.xyz;
-				#ifdef PDX_MESH_TANGENTS
-					float3 LT = Input.Tangent.xyz;
-				#else
-					float3 LT = float3( 1.0f, 0.0f, 0.0f );
-				#endif
+				float3 LT = MaliangVertexTangent( LN, Input.Tangent.xyz );
 
 				float Dir = 1.0f;
 
@@ -329,30 +321,24 @@ VertexShader =
 			{
 				VS_OUTPUT_MALIANG Out;
 				Out.UV0 = Input.UV0;
-				#ifdef PDX_MESH_UV1
-					Out.UV1 = Input.UV1;
-				#else
-					Out.UV1 = vec2( 0.0f );
-				#endif
-				Out.UV2 = vec2( 0.0f );
 				Out.InstanceIndex = Input.InstanceIndices.y;
 
 				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
 				float AvgScale = MaliangAvgScale( WorldMatrix );
 				float3 LP = Input.Position.xyz;
-				float3 WorldPos = mul( WorldMatrix, float4( LP, 1.0f ) ).xyz;
+				float3 BoneShift = MaliangSampleLiveBodyShift( Input.InstanceIndices.x ) * 0.35f;
+				float3 WorldPos = mul( WorldMatrix, float4( LP + BoneShift, 1.0f ) ).xyz;
 
-				float3 CamLocal = MaliangInverseWorldPos( WorldMatrix, CameraPosition );
+				float3 CamLocal = MaliangInverseWorldPos( WorldMatrix, CameraPosition ) - BoneShift;
 				float3 KeyWorld = normalize( float3( 0.36f, 0.82f, -0.44f ) );
 				float3 KeyLocal = MaliangSafeNormalize( MaliangInverseWorldDir( WorldMatrix, KeyWorld ), KeyWorld );
-				float3 BoneShift = MaliangSampleLiveBodyShift( Input.InstanceIndices.x );
 
 				Out.WorldSpacePos = WorldPos;
 				Out.Tangent = LP;
 				Out.Bitangent = CamLocal;
 				Out.Normal = KeyLocal;
-				Out.UV1 = BoneShift.xy;
-				Out.UV2 = float2( max( ZNear / max( AvgScale, 0.01f ), 0.05f ), BoneShift.z );
+				Out.UV1 = vec2( 0.0f );
+				Out.UV2 = float2( max( ZNear / max( AvgScale, 0.01f ), 0.05f ), 0.0f );
 				Out.Position = FixProjectionAndMul( ViewProjectionMatrix, float4( WorldPos, 1.0f ) );
 				return Out;
 			}
@@ -1814,12 +1800,11 @@ PixelShader =
 			{
 				float T = MaliangTime();
 				float bs = max( ML_CFG_BODY_SCALE, 0.25f );
-				float3 BoneShift = float3( Input.UV1.x, Input.UV1.y, Input.UV2.y );
 				#ifdef MALIANG_VOL_BODY_SPACE
-					float3 VolCenter = float3( 0.0f, 102.0f * bs, 48.0f * bs ) + BoneShift * 0.35f;
+					float3 VolCenter = float3( 0.0f, 102.0f * bs, 48.0f * bs );
 					float IsHeadSp = 0.0f;
 				#else
-					float3 VolCenter = float3( 0.0f, -54.0f * bs, 48.0f * bs ) + BoneShift * 0.35f;
+					float3 VolCenter = float3( 0.0f, -54.0f * bs, 48.0f * bs );
 					float IsHeadSp = 1.0f;
 				#endif
 				float3 VolRadii = float3( 88.0f * bs, 96.0f * bs, 30.0f * bs );
@@ -1887,55 +1872,56 @@ PixelShader =
 				RimCol *= lerp( vec3( 1.0f ), ML_CFG_VOL_CLOUD_TINT, 0.65f );
 
 				float Jitter = MaliangSampleBlueNoise( Input.Position.xy );
-				float FineStep = Span * 0.04166667f;
-				float OptUnit = ( Span / max( VolRadii.z * 2.0f, 1.0f ) ) * 0.04166667f;
+				const int StepCount = 24;
+				float FineStep = Span / float( StepCount );
+				float OptUnit = FineStep / max( VolRadii.z * 2.0f, 1.0f );
 				float DensGain = 3.25f * ML_CFG_MIST_OPACITY * ML_CFG_GLOBAL_OPACITY;
 				float powderGate = saturate( -cosTheta * 0.5f + 0.5f );
 
 				float3 ScatterRGB = vec3( 0.0f );
 				float Trans = 1.0f;
-				float tCur = tEnter + Jitter * FineStep;
+				float tCur = tEnter;
 				bool inEmpty = true;
 
-				for ( int si = 0; si < 18; ++si )
+				for ( int si = 0; si < StepCount; ++si )
 				{
-					if ( Trans > 0.025f && tCur < tFar )
+					if ( Trans <= 0.025f || tCur >= tFar ) { break; }
+					float stepLen = min( FineStep, tFar - tCur );
+					float3 pLoc = Ro + Rd * ( tCur + Jitter * stepLen );
+					float dens = MaliangVolCloudDensity( pLoc, VolCenter, InvRadii, T, IsHeadSp, inEmpty ? 0.0f : 1.0f );
+					if ( dens > 0.008f )
 					{
-						float3 pLoc = Ro + Rd * tCur;
-						float dens = MaliangVolCloudDensity( pLoc - BoneShift * 0.35f, VolCenter - BoneShift * 0.35f, InvRadii, T, IsHeadSp, inEmpty ? 0.0f : 1.0f );
+						if ( inEmpty )
+						{
+							tCur = max( tEnter, tCur - FineStep * 0.5f );
+							stepLen = min( FineStep, tFar - tCur );
+							pLoc = Ro + Rd * ( tCur + Jitter * stepLen );
+							dens = MaliangVolCloudDensity( pLoc, VolCenter, InvRadii, T, IsHeadSp, 1.0f );
+							inEmpty = false;
+						}
 						if ( dens > 0.008f )
 						{
-							if ( inEmpty )
-							{
-								tCur = max( tEnter, tCur - FineStep * 0.5f );
-								pLoc = Ro + Rd * tCur;
-								dens = MaliangVolCloudDensity( pLoc - BoneShift * 0.35f, VolCenter - BoneShift * 0.35f, InvRadii, T, IsHeadSp, 1.0f );
-								inEmpty = false;
-							}
-							if ( dens > 0.008f )
-							{
-								float ds1 = MaliangVolCloudDensity( pLoc - BoneShift * 0.35f + SunDirL * ( 7.0f * bs ), VolCenter - BoneShift * 0.35f, InvRadii, T, IsHeadSp, 0.0f );
-								float ds2 = MaliangVolCloudDensity( pLoc - BoneShift * 0.35f + SunDirL * ( 18.0f * bs ), VolCenter - BoneShift * 0.35f, InvRadii, T, IsHeadSp, 0.0f );
-								float ds3 = MaliangVolCloudDensity( pLoc - BoneShift * 0.35f + SunDirL * ( 34.0f * bs ), VolCenter - BoneShift * 0.35f, InvRadii, T, IsHeadSp, 0.0f );
-								float hGrad = saturate( ( pLoc.y - VolCenter.y ) * InvRadii.y * 0.5f + 0.5f );
-								float tauSun = ( dens * 0.40f + ds1 * 0.65f + ds2 * 0.90f + ds3 * 1.15f ) * ( 1.35f * ML_CFG_MIST_OPACITY + 0.42f );
-								float msBeer = 0.58f * exp( -tauSun ) + 0.30f * exp( -tauSun * 0.28f ) + 0.12f * exp( -tauSun * 0.07f );
-								float powder = lerp( 1.0f, 1.0f - 0.60f * exp( -tauSun * 2.1f ), powderGate * 0.65f );
-								float directL = msBeer * powder * phaseHG;
-								float silverRim = saturate( ( 1.0f - dens ) * exp( -tauSun * 0.85f ) * saturate( cosTheta * 0.5f + 0.5f ) );
-								float3 ambCol = lerp( ShadowCol, AmbTopCol, hGrad );
-								float3 stepCol = LitCol * ( directL * ( 0.62f + 0.38f * hGrad ) ) + ambCol * ( 0.44f + 0.46f * exp( -dens * 1.5f ) ) + RimCol * ( silverRim * 0.34f );
-								float stepTrans = exp( -dens * DensGain * OptUnit );
-								ScatterRGB += Trans * stepCol * ( 1.0f - stepTrans );
-								Trans *= stepTrans;
-							}
-							tCur += FineStep;
+							float ds1 = MaliangVolCloudDensity( pLoc + SunDirL * ( 7.0f * bs ), VolCenter, InvRadii, T, IsHeadSp, 0.0f );
+							float ds2 = MaliangVolCloudDensity( pLoc + SunDirL * ( 18.0f * bs ), VolCenter, InvRadii, T, IsHeadSp, 0.0f );
+							float ds3 = MaliangVolCloudDensity( pLoc + SunDirL * ( 34.0f * bs ), VolCenter, InvRadii, T, IsHeadSp, 0.0f );
+							float hGrad = saturate( ( pLoc.y - VolCenter.y ) * InvRadii.y * 0.5f + 0.5f );
+							float tauSun = ( dens * 0.40f + ds1 * 0.65f + ds2 * 0.90f + ds3 * 1.15f ) * ( 1.35f * ML_CFG_MIST_OPACITY + 0.42f );
+							float msBeer = 0.58f * exp( -tauSun ) + 0.30f * exp( -tauSun * 0.28f ) + 0.12f * exp( -tauSun * 0.07f );
+							float powder = lerp( 1.0f, 1.0f - 0.60f * exp( -tauSun * 2.1f ), powderGate * 0.65f );
+							float directL = msBeer * powder * phaseHG;
+							float silverRim = saturate( ( 1.0f - dens ) * exp( -tauSun * 0.85f ) * saturate( cosTheta * 0.5f + 0.5f ) );
+							float3 ambCol = lerp( ShadowCol, AmbTopCol, hGrad );
+							float3 stepCol = LitCol * ( directL * ( 0.62f + 0.38f * hGrad ) ) + ambCol * ( 0.44f + 0.46f * exp( -dens * 1.5f ) ) + RimCol * ( silverRim * 0.34f );
+							float stepTrans = exp( -dens * DensGain * OptUnit * ( stepLen / FineStep ) );
+							ScatterRGB += Trans * stepCol * ( 1.0f - stepTrans );
+							Trans *= stepTrans;
 						}
-						else
-						{
-							inEmpty = true;
-							tCur += FineStep * 2.0f;
-						}
+						tCur += stepLen;
+					}
+					else
+					{
+						inEmpty = true;
+						tCur = min( tFar, tCur + FineStep * 2.0f );
 					}
 				}
 

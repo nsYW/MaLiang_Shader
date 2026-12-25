@@ -1,3 +1,18 @@
+Code
+[[
+	#if defined( PDX_GLSL ) || defined( PDX_OPENGL )
+		#ifndef rsqrt
+			#define rsqrt inversesqrt
+		#endif
+		#ifndef ddx_fine
+			#define ddx_fine ddx
+		#endif
+		#ifndef ddy_fine
+			#define ddy_fine ddy
+		#endif
+	#endif
+]]
+
 PixelShader =
 {
 	Code

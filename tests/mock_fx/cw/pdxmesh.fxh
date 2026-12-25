@@ -14,10 +14,11 @@ VertexStruct VS_INPUT_PDXMESHSTANDARD
 	#ifdef PDX_MESH_UV2
 		float2 UV2       : TEXCOORD4;
 	#endif
-	uint2  InstanceIndices : TEXCOORD5;
+	uint3  InstanceIndices : TEXCOORD5;
+	uint   VertexID : SV_VertexID;
 	#ifdef PDX_MESH_SKINNED
 		uint4  BoneIndex  : TEXCOORD6;
-		float4 BoneWeight : TEXCOORD7;
+		float3 BoneWeight : TEXCOORD7;
 	#endif
 };
 
@@ -29,9 +30,9 @@ VertexStruct VS_INPUT_PDXMESH
 	float2 UV0           : TEXCOORD2;
 	float2 UV1           : TEXCOORD3;
 	float2 UV2           : TEXCOORD4;
-	uint2  InstanceIndices : TEXCOORD5;
+	uint3  InstanceIndices : TEXCOORD5;
 	uint4  BoneIndex     : TEXCOORD6;
-	float4 BoneWeight    : TEXCOORD7;
+	float3 BoneWeight    : TEXCOORD7;
 	uint   BlendShapeInstanceIndex : TEXCOORD8;
 	uint   ObjectInstanceIndex     : TEXCOORD9;
 	uint   VertexID                : SV_VertexID;
@@ -136,11 +137,11 @@ Code
 			Out.BoneWeight = In.BoneWeight;
 		#else
 			Out.BoneIndex = uint4( 0, 0, 0, 0 );
-			Out.BoneWeight = float4( 1.0f, 0.0f, 0.0f, 0.0f );
+			Out.BoneWeight = float3( 1.0f, 0.0f, 0.0f );
 		#endif
-		Out.BlendShapeInstanceIndex = In.InstanceIndices.x;
+		Out.BlendShapeInstanceIndex = In.InstanceIndices.z;
 		Out.ObjectInstanceIndex = In.InstanceIndices.y;
-		Out.VertexID = 0;
+		Out.VertexID = In.VertexID;
 		return Out;
 	}
 	VS_OUTPUT_PDXMESH PdxMeshVertexShaderStandard( VS_INPUT_PDXMESHSTANDARD In )

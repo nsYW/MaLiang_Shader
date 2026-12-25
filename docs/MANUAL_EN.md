@@ -28,7 +28,7 @@ tools/                                           # Zero-dependency Python 3 tool
 ├── maliang_maya_packer.py                       # Autodesk Maya 2020-2025 UI window (incl. Volume Proxy & Timeline VAT Baker)
 └── bake_luts.py                                 # Reproducible 4096-spp optics + Void-and-Cluster blue noise + Perlin-Worley LUT baker
 
-tests/                                           # 16 unit tests + zero-proprietary mock_fx DXC SM60 / Vulkan SPIR-V compile matrix
+tests/                                           # Unit tests + zero-proprietary mock_fx DXC SM60 / Vulkan SPIR-V compile matrix
 examples/                                        # Ready-to-drop starter assets, EU5 mesh2 snippet & tri-game mod descriptors
 ```
 
@@ -73,7 +73,7 @@ python tools/maliang.py config --set FLAME_COLOR_A=#11AAFF --set BLOOM_CHROMA_GA
 python tools/maliang.py grade --list
 python tools/maliang.py grade ancient_scroll
 
-# 4) Declaratively compose custom shaders from 17×28×31 orthogonal atoms (auto-generates matching Shadow pass)
+# 4) Declaratively compose custom shaders from 17×32×31 orthogonal atoms (auto-generates matching Shadow pass)
 python tools/maliang.py compose --list-atoms
 python tools/maliang.py compose my_wet_jade_armor --domain dqs,pom --base jade,bronze --layer wet_coat,ink_outline -o gfx/FX/my_wet_jade_armor.shader
 #    or clone an existing Effect with ML_OV_* local overrides (zero runtime cost)
@@ -105,7 +105,7 @@ Assign any Effect name to a material's `shader = "..."` field in `.mesh` or `.as
 | Variations / CoA | `maliang_silk_varied` / `maliang_silk_coa` / `maliang_silk_coa_varied` | Full pattern variation & Coat-of-Arms support (preserves `UV2`) |
 | Jade / Bronze / Scales | `maliang_jade` / `maliang_bronze_lacquer` / `maliang_mythic_scale` | Each ships with `_dyn` and `Shadow` variants |
 | Character Core | `maliang_skin` / `maliang_skin_face` / `maliang_eye` / `maliang_hair` / `maliang_hair_opaque` / `maliang_velvet` / `maliang_feather_irid` / `maliang_teeth` | Penner pre-integrated skin SSS, dual-surface Snell eye, Marschner azimuthal hair, velvet, iridescent feathers & teeth |
-| 3D Volumetric Clouds | `maliang_vfx_volumetric_cloud` / `maliang_vfx_volumetric_cloud_gold` / `maliang_vfx_volumetric_cloud_jade` / `maliang_vfx_volumetric_cloud_ink` | Blue-noise empty-space-skipping 3D cloud march + 3-step sun shadow + live bone SDF (with `volume` proxy shell) |
+| 3D Volumetric Clouds | `maliang_vfx_volumetric_cloud` / `maliang_vfx_volumetric_cloud_gold` / `maliang_vfx_volumetric_cloud_ziqi` / `maliang_vfx_volumetric_cloud_ink` | Blue-noise empty-space-skipping 3D cloud march + 3-step sun shadow + live bone SDF (with `volume` proxy shell) |
 | Royal Court & Adv. PBR | `maliang_court_pbr` / `maliang_court_hex_pbr` / `maliang_relief_pom` / `maliang_silk_dqs` / `maliang_ink_outline` | Court PBR, Hex-Tiling, 5-step Relief POM, DQS skinning, dry-brush ink outline |
 | Procedural VFX | `maliang_vfx_saber_{blade,thunder}` / `maliang_vfx_tao_knot` / `maliang_vfx_mir_surface` / `maliang_vfx_shine_rays` / `maliang_vfx_scroll_unroll` / `maliang_vfx_shatter` / `maliang_vfx_shatter_reassemble` | Analytic SDF plasma blades, torus-knot tube, faceted fractal terrain, radial rays, scroll unroll & shatter |
 | 3D Plexus Web | `maliang_vfx_plexus_{astral,head,prism,bounce}_{nodes,edges,facets}` | 3D ray-traced node primitives, distance-gated filaments, Fresnel triangles |
@@ -219,10 +219,18 @@ Effect my_custom_getcolor_emblem
      - **Autodesk Maya 2020–2025 (`PdxExporter`)**: Run `tools/maliang_maya_packer.py` in Maya Script Editor (packs `uvSet1` + locks custom normals while keeping `skinCluster` weights).
      - **Direct Paradox `.mesh` ↔ `.glb` & PBR Texture CLI (Zero DCC Required)**: Run `python tools/maliang_mesh_packer.py`:
        - Generate closed 3D volumetric cloud proxy shell: `python tools/maliang_mesh_packer.py volume -o my_cloud.mesh --shader maliang_vfx_volumetric_cloud`
-       - Lossless bidirectional `.mesh ↔ .glb` preserving `UV1`, `TANGENT`, full bone `skeleton`, 4-weight `skin`, and `locator`s: `export-glb my_unit.mesh -o my_unit.glb` / `import-glb my_unit.glb -o my_unit_out.mesh --shader maliang_silk_dyn`
+       - Export with `export-glb my_unit.mesh -o my_unit.glb` and reimport with `import-glb my_unit.glb -o my_unit_out.mesh`. `--shader` supplies a fallback for missing shader names. `--override-shader` replaces existing names. UV2 uses `TEXCOORD_2`. Check that external editors preserve glTF `extras` for PDX material paths, LODs and locators.
        - Pack PBR maps into mipmapped Paradox `properties.dds` & `RRxG` `normal.dds`: `pack-tex --ao ao.png --metal metal.png --rough rough.png --normal norm.png --out-properties out_properties.dds --out-normal out_normal.dds`
        - Generate 3-pass Plexus `.mesh`/`.glb` or patch existing skinned `.mesh` in-place: `plexus -o my_web.mesh --style astral` / `cloth my_robe.mesh -o my_robe_dyn.mesh --mode 2 --shader maliang_silk_dyn`
        - Inspect any `.mesh`: `python tools/maliang_mesh_packer.py inspect my_robe.mesh`
+
+### Bake VAT with matching shadows
+
+```bash
+python tools/maliang_vat_packer.py bake-seq "frames/flag_*.obj" -o flag.dds --out-mesh flag.mesh --out-shader fx_flag.shader --hdr16f --dual-row --fps 24
+```
+
+Keep vertex order and topology fixed. Frame one is the rest pose. Put `fx_flag.shader` in the target FX folder and bind `flag.dds` to `DiffuseMap` as linear data. Both passes inherit amplitude, rate, UV1 decoding and the dual-row layout. RGBA8 remaps signed values to [0, 1]. RGBA16F stores signed normalized displacements directly.
 
 ---
 
@@ -232,10 +240,10 @@ Effect my_custom_getcolor_emblem
 
 | Title | Graphics Backend | Track A (`maliang.shader` + 24 modules) | Track B (Live Vanilla Patcher) | Verification |
 | --- | --- | --- | --- | --- |
-| **Crusader Kings III** | DX11 | Native (incl. 8-Effect `maliang_map.shader` + 4 modular `.shader` files) | `B1`–`B5` (8 shaders) | FXC `/O3` **458/458** Track A (**0 spills**) + 16/16 Map + Track B PASS |
-| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | Native (0 inverted `smoothstep`, 0 raw `pow`, 0 `atan2(0,0)`) | `B1`–`B5` (8 shaders) | DXC `-spirv` + `spirv-val` CI gate PASS |
-| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]` (generated `maliang_platform_vic3.fxh` + 8-Effect Map) | `B1`, `B3`, `B4`, `B5` (6 shaders) | FXC `/O3` **458/458** Track A (**0 spills**) + 16/16 Map + Track B PASS |
-| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]` (`loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `maliang_eu5_mesh2.shader`) | `B1`, `B3`, `B4`, `B5` (6 shaders across `loading_screen/` & `main_menu/`) | DXC `vs_6_0`/`ps_6_0` **458/458** Track A + 16/16 Map + 12/12 `mesh2` PASS |
+| **Crusader Kings III** | DX11 | Native (incl. 8-Effect `maliang_map.shader` + 4 modular `.shader` files) | `B1`–`B5` (8 shaders) | FXC `/O3` 458/458 + 16/16 Map |
+| **Crusader Kings III** | Vulkan (`PDX_GLSL`) | GLSL compatibility macros and offline SPIR-V checks | `B1`–`B5` (8 shaders) | DXC `-spirv` + `spirv-val` |
+| **Victoria 3** | DX11 / Vulkan | `install --engine vic3 [--with-map]` (generated `maliang_platform_vic3.fxh` + 8-Effect Map) | `B1`, `B3`, `B4`, `B5` (6 shaders) | FXC `/O3` 458/458 + 16/16 Map |
+| **Europa Universalis V** | **DX12 & Vulkan (DXC SPIR-V)** | `install --engine eu5 [--with-map]` (`loading_screen/gfx/FX/` + `main_menu/gfx/FX/maliang_map.shader` + `maliang_eu5_mesh2.shader`) | `B1`, `B3`, `B4`, `B5` (6 shaders across `loading_screen/` & `main_menu/`) | DXC SM 6.0 458/458 + 16/16 Map + 12/12 mesh2 |
 
 ### Europa Universalis V (DX12 & Vulkan) — 1-Command Setup
 
@@ -255,7 +263,9 @@ What `install --engine eu5` handles automatically (if installing manually, repli
    - `maliang_materials.fxh` automatically switches to EU5's 4-argument `ApplyVariationPatterns` and `Overlay(Diffuse.rgb, CoaCol.rgb)` when `MALIANG_ENGINE_EU5` is active.
 3. Patches `maliang_shadow_rs` `DepthBias` from `40000` to `500` in the copied `maliang_states.fxh` (EU5 warns values above `10000` cause shadows to fall through meshes).
 
-> **EU5 Vulkan & Track B Technical Note**: EU5 compiles HLSL directly to DXIL (DX12) and **SPIR-V (Vulkan)** through bundled **DXC (`dxcompiler.dll`, SM 6.x)**. Every MaLiang v1.0 module is free of SPIR-V / GLSL 4.50 undefined behavior (~88 inverted `smoothstep` calls fixed, all `pow(neg, 2)` replaced with `x * x`, all `atan2` guarded, zero `rsqrt`, zero `PdxCalculateLod`, exact `VS_OUTPUT_PDXMESHSHADOWSTANDARD` stage matching). EU5 Track B `B3` (`main_menu/gfx/FX/pdxwater.shader` & `river_surface.shader`) injects `MaliangCoreWaterEnhance` right after `CalcWater`/`CalcRiverAdvanced` and **before** `ApplyIce`/`ApplySnow`/`FlatMapBlend` so 3D liquid water gains optical depth while ice, snow, and flatmap stay crisp. EU5 next-gen map units use bindless `cw/mesh2/pdx_mesh2.fxh` (hence no `B2` patch).
+> **Offline verification** covers the Track A stages in the table. Track B is compared with vanilla. CK3 GUI requires an engine-provided sprite count and Vic3/EU5 teeth need the matching vertex entry. DXC SPIR-V checks do not exercise the native game preprocessor, drivers or in-game rendering.
+>
+> EU5 Track B `B3` (`main_menu/gfx/FX/pdxwater.shader` & `river_surface.shader`) injects `MaliangCoreWaterEnhance` right after `CalcWater`/`CalcRiverAdvanced` and **before** `ApplyIce`/`ApplySnow`/`FlatMapBlend` so 3D liquid water gains optical depth while ice, snow, and flatmap stay crisp. EU5 next-gen map units use bindless `cw/mesh2/pdx_mesh2.fxh` (hence no `B2` patch).
 
 ### Victoria 3 — 1-Command Setup
 

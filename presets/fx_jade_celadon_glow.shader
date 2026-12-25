@@ -20,7 +20,7 @@ Effect fx_jade_celadon_glow
 
 Effect fx_jade_celadon_glowShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }

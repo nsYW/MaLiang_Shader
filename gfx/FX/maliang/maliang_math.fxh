@@ -26,9 +26,9 @@ Code
 	float3 MaliangHash3( float3 Key, float p1, float p2 )
 	{
 		uint3 v = uint3(
-			asuint( int( floor( Key.x * 64.0f + 0.5f ) ) + int( floor( p1 * 4096.0f + 0.5f ) ) * 73 ),
-			asuint( int( floor( Key.y * 64.0f + 0.5f ) ) + int( floor( p2 * 4096.0f + 0.5f ) ) * 151 ),
-			asuint( int( floor( Key.z * 64.0f + 0.5f ) ) + int( floor( ( p1 + p2 ) * 2048.0f + 0.5f ) ) * 283 )
+			uint( int( floor( Key.x * 64.0f + 0.5f ) ) + int( floor( p1 * 4096.0f + 0.5f ) ) * 73 ),
+			uint( int( floor( Key.y * 64.0f + 0.5f ) ) + int( floor( p2 * 4096.0f + 0.5f ) ) * 151 ),
+			uint( int( floor( Key.z * 64.0f + 0.5f ) ) + int( floor( ( p1 + p2 ) * 2048.0f + 0.5f ) ) * 283 )
 		);
 		v = v * 1664525u + 1013904223u;
 		v.x += v.y * v.z;
@@ -155,6 +155,12 @@ Code
 	{
 		float len2 = dot( V, V );
 		return ( len2 > 1e-10f ) ? ( V * rsqrt( len2 ) ) : Fallback;
+	}
+
+	float3 MaliangVertexTangent( float3 Normal, float3 Tangent )
+	{
+		float3 Fallback = ( abs( Normal.y ) < 0.99f ) ? cross( float3( 0.0f, 1.0f, 0.0f ), Normal ) : float3( 1.0f, 0.0f, 0.0f );
+		return MaliangSafeNormalize( Tangent, MaliangSafeNormalize( Fallback, float3( 1.0f, 0.0f, 0.0f ) ) );
 	}
 
 	float3 MaliangTransformNormalWorld( float4x4 W, float3 N )

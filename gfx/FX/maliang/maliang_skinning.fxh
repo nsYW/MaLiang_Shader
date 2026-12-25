@@ -159,7 +159,7 @@ VertexShader =
 				float3 NrmS = MaliangSafeNormalize( ( Cof0 * Nrm.x + Cof1 * Nrm.y + Cof2 * Nrm.z ) * DetSign, float3( 0.0f, 1.0f, 0.0f ) );
 
 				float FrobLBS = dot( C0, C0 ) + dot( C1, C1 ) + dot( C2, C2 );
-				float Collapse = saturate( 1.0f - FrobLBS / ( FrobAvg + 1e-5f ) );
+				float Collapse = saturate( 1.0f - FrobLBS / max( FrobAvg, 1e-5f ) );
 				float BoneScale = sqrt( max( FrobAvg * 0.333333f, 0.01f ) );
 				PosS += NrmS * ( Collapse * 0.65f * BoneScale );
 
@@ -168,23 +168,6 @@ VertexShader =
 				Pos = PosS;
 				Nrm = NrmS;
 				Tan = TanS;
-			#endif
-		}
-
-		void MaliangSkinPosOnly( VS_INPUT_PDXMESH In, uint JointsInstanceIndex, inout float3 Pos )
-		{
-			#ifdef PDX_MESH_SKINNED
-				float4 W = float4( In.BoneWeight.xyz, max( 0.0f, 1.0f - In.BoneWeight.x - In.BoneWeight.y - In.BoneWeight.z ) );
-				float3 C0 = vec3( 0.0f ); float3 C1 = vec3( 0.0f ); float3 C2 = vec3( 0.0f ); float3 C3 = vec3( 0.0f );
-				for ( int i = 0; i < PDXMESH_MAX_INFLUENCE; ++i )
-				{
-					float wi = W[i];
-					if ( wi <= 1e-5f ) { continue; }
-					float3 b0, b1, b2, b3;
-					MaliangLoadJointCols( In.BoneIndex[i] + JointsInstanceIndex, b0, b1, b2, b3 );
-					C0 += b0 * wi; C1 += b1 * wi; C2 += b2 * wi; C3 += b3 * wi;
-				}
-				Pos = C0 * Pos.x + C1 * Pos.y + C2 * Pos.z + C3;
 			#endif
 		}
 

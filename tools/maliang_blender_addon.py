@@ -246,21 +246,6 @@ class MALIANG_OT_GenPlexus(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def _float_to_half_py(val: float) -> int:
-    bits = struct.unpack("<I", struct.pack("<f", val))[0]
-    sign = (bits >> 16) & 0x8000
-    exp = ((bits >> 23) & 0xFF) - 127 + 15
-    mant = bits & 0x007FFFFF
-    if exp <= 0:
-        if exp < -10:
-            return sign
-        mant = (mant | 0x00800000) >> (1 - exp)
-        return sign | ((mant + 0x00001000) >> 13)
-    if exp >= 31:
-        return sign | 0x7C00
-    return sign | (exp << 10) | ((mant + 0x00001000) >> 13)
-
-
 class MALIANG_OT_GenVolumeProxy(bpy.types.Operator):
     bl_idname = "maliang.gen_volume_proxy"
     bl_label = "Generate 3D Volume Proxy Shell"
@@ -325,24 +310,35 @@ class MALIANG_OT_BakeVAT(bpy.types.Operator):
         depsgraph = context.evaluated_depsgraph_get()
         orig_frame = scene.frame_current
         frames_pos, frames_nrm = [], []
-        for fr in range(f_start, f_end + 1):
-            scene.frame_set(fr)
-            ev_obj = obj.evaluated_get(depsgraph)
-            ev_mesh = ev_obj.to_mesh()
-            # Convert Blender Z-up -> Paradox Y-up (x, z, -y)
-            frames_pos.append([(v.co.x, v.co.z, -v.co.y) for v in ev_mesh.vertices])
-            frames_nrm.append([(v.normal.x, v.normal.z, -v.normal.y) for v in ev_mesh.vertices])
-            ev_obj.to_mesh_clear()
-        scene.frame_set(orig_frame)
+        nv = len(obj.data.vertices)
+        height = (f_end - f_start + 1) * (2 if s.vat_dual_row else 1)
+        if nv == 0 or max(nv, height) > 16384:
+            self.report({"ERROR"}, f"Invalid VAT texture dimensions {nv}x{height}.")
+            return {"CANCELLED"}
+        try:
+            for fr in range(f_start, f_end + 1):
+                scene.frame_set(fr)
+                ev_obj = obj.evaluated_get(depsgraph)
+                ev_mesh = ev_obj.to_mesh()
+                try:
+                    if len(ev_mesh.vertices) != nv:
+                        self.report({"ERROR"}, f"Frame {fr} has a different vertex count than the base mesh.")
+                        return {"CANCELLED"}
+                    # Convert Blender Z-up to Paradox Y-up.
+                    frames_pos.append([(v.co.x, v.co.z, -v.co.y) for v in ev_mesh.vertices])
+                    frames_nrm.append([(v.normal.x, v.normal.z, -v.normal.y) for v in ev_mesh.vertices])
+                finally:
+                    ev_obj.to_mesh_clear()
+        finally:
+            scene.frame_set(orig_frame)
 
         rest = frames_pos[0]
-        nv = len(rest)
         nf = len(frames_pos)
         disp = [[(fr[i][0] - rest[i][0], fr[i][1] - rest[i][1], fr[i][2] - rest[i][2]) for i in range(nv)] for fr in frames_pos]
         max_abs = max((max(abs(d[0]), abs(d[1]), abs(d[2])) for fr in disp for d in fr), default=1e-5)
         max_abs = max(max_abs, 1e-5)
         inv_amp = 1.0 / max_abs
-        tex_h = nf * 2 if s.vat_dual_row else nf
+        tex_h = height
         out_dir = Path(bpy.path.abspath(s.vat_out_dir))
         out_dir.mkdir(parents=True, exist_ok=True)
         out_dds = out_dir / f"{obj.name}_vat.dds"
@@ -353,11 +349,11 @@ class MALIANG_OT_BakeVAT(bpy.types.Operator):
             off = 0
             for fi in range(nf):
                 for dx, dy, dz in disp[fi]:
-                    struct.pack_into("<4H", pix, off, _float_to_half_py(dx * inv_amp), _float_to_half_py(dy * inv_amp), _float_to_half_py(dz * inv_amp), _float_to_half_py(1.0))
+                    struct.pack_into("<4e", pix, off, dx * inv_amp, dy * inv_amp, dz * inv_amp, 1.0)
                     off += 8
                 if s.vat_dual_row:
                     for nx, ny, nz in frames_nrm[fi]:
-                        struct.pack_into("<4H", pix, off, _float_to_half_py(nx), _float_to_half_py(ny), _float_to_half_py(nz), _float_to_half_py(1.0))
+                        struct.pack_into("<4e", pix, off, nx, ny, nz, 1.0)
                         off += 8
         else:
             hdr = struct.pack("<4s7I44s8I5I", b"DDS ", 124, flags, tex_h, nv, nv * 4, 0, 1, b"\x00" * 44, 32, 0x41, 0, 32, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000, 0x1000, 0, 0, 0, 0)
@@ -393,7 +389,7 @@ class MALIANG_OT_BakeVAT(bpy.types.Operator):
                 u0, v0 = uv0.data[li].uv.x, uv0.data[li].uv.y
                 uv1.data[li].uv = (vat_u + (u0 - 0.5) * 0.02, q + (v0 - 0.5) * 0.02)
         mesh.update()
-        self.report({"INFO"}, f"Baked VAT {nv}x{tex_h} (max_amp={max_abs:.2f}cm) -> {out_dds}")
+        self.report({"INFO"}, f"Baked VAT {nv}x{tex_h} (ML_OV_VAT_AMP={max_abs:.9g}) -> {out_dds}")
         return {"FINISHED"}
 
 

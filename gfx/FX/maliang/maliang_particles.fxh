@@ -598,10 +598,10 @@ VertexShader =
 
 				float DirSign = 1.0f;
 
-				float3 RotP;
-				float3 VelLocal;
-				float Life;
-				float Fade;
+				float3 RotP = CenterPos;
+				float3 VelLocal = vec3( 0.0f );
+				float Life = 0.0f;
+				float Fade = 0.0f;
 				float SizeAnim;
 
 				float bsV = max( ML_CFG_BODY_SCALE, 0.25f );
@@ -611,11 +611,7 @@ VertexShader =
 					VortexCY = MALIANG_VORTEX_CY * bsV;
 				#endif
 				#ifdef MALIANG_VORTEX_BATCH
-					#ifdef PDX_MESH_TANGENTS
-						float IsConverge = step( 0.5f, Input.Tangent.x );
-					#else
-						float IsConverge = 0.0f;
-					#endif
+					float IsConverge = step( 0.5f, Input.Tangent.x );
 					if ( IsConverge > 0.5f )
 					{
 						runGalaxy = false;

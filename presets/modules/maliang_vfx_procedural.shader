@@ -100,7 +100,7 @@ Effect maliang_vfx_liquid_vessel
 
 Effect maliang_vfx_liquid_vesselShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -117,7 +117,7 @@ Effect maliang_vfx_interior_room
 
 Effect maliang_vfx_interior_roomShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -134,7 +134,7 @@ Effect maliang_vfx_gem_fire
 
 Effect maliang_vfx_gem_fireShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -151,7 +151,7 @@ Effect maliang_vfx_pocket_universe
 
 Effect maliang_vfx_pocket_universeShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }

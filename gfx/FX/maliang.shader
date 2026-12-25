@@ -27,7 +27,7 @@ Effect maliang_silk
 
 Effect maliang_silkShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -57,7 +57,7 @@ Effect maliang_jade
 
 Effect maliang_jadeShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -87,7 +87,7 @@ Effect maliang_bronze_lacquer
 
 Effect maliang_bronze_lacquerShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -117,7 +117,7 @@ Effect maliang_mythic_scale
 
 Effect maliang_mythic_scaleShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -149,10 +149,10 @@ Effect maliang_hair
 
 Effect maliang_hairShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
-	PixelShader = "PixelPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow_clip"
+	PixelShader = "PS_maliang_shadow_clip"
 	RasterizerState = "maliang_shadow_rs"
-	Defines = { "PDX_MESH_BLENDSHAPES" }
+	Defines = { "MALIANG_SHADOW_ALPHA" "MALIANG_HAIR" "PDX_MESH_BLENDSHAPES" }
 }
 
 Effect maliang_feather_fur
@@ -166,10 +166,10 @@ Effect maliang_feather_fur
 
 Effect maliang_feather_furShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
-	PixelShader = "PixelPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow_clip"
+	PixelShader = "PS_maliang_shadow_clip"
 	RasterizerState = "maliang_shadow_rs"
-	Defines = { "PDX_MESH_BLENDSHAPES" }
+	Defines = { "MALIANG_SHADOW_ALPHA" "MALIANG_FEATHER_FUR" "PDX_MESH_BLENDSHAPES" }
 }
 
 Effect maliang_court_pbr
@@ -181,7 +181,7 @@ Effect maliang_court_pbr
 
 Effect maliang_court_pbrShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -202,7 +202,7 @@ Effect maliang_skin
 
 Effect maliang_skinShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -217,7 +217,7 @@ Effect maliang_skin_face
 
 Effect maliang_skin_faceShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -232,7 +232,7 @@ Effect maliang_eye
 
 Effect maliang_eyeShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -247,7 +247,7 @@ Effect maliang_hair_opaque
 
 Effect maliang_hair_opaqueShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -262,7 +262,7 @@ Effect maliang_silk_varied
 
 Effect maliang_silk_variedShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -279,10 +279,10 @@ Effect maliang_silk_varied_a2c
 
 Effect maliang_silk_varied_a2cShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
-	PixelShader = "PixelPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow_clip"
+	PixelShader = "PS_maliang_shadow_clip"
 	RasterizerState = "maliang_shadow_rs"
-	Defines = { "PDX_MESH_BLENDSHAPES" }
+	Defines = { "MALIANG_SHADOW_ALPHA" "MALIANG_A2C_SHARPEN" "PDX_MESH_BLENDSHAPES" }
 }
 
 Effect maliang_silk_coa
@@ -294,7 +294,7 @@ Effect maliang_silk_coa
 
 Effect maliang_silk_coaShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -309,7 +309,7 @@ Effect maliang_silk_coa_varied
 
 Effect maliang_silk_coa_variedShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1137,7 +1137,7 @@ Effect maliang_neural_brocade
 
 Effect maliang_neural_brocadeShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1200,7 +1200,7 @@ Effect maliang_statue_gold
 
 Effect maliang_statue_goldShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1215,7 +1215,7 @@ Effect maliang_statue_jade
 
 Effect maliang_statue_jadeShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1230,7 +1230,7 @@ Effect maliang_statue_terracotta
 
 Effect maliang_statue_terracottaShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1245,7 +1245,7 @@ Effect maliang_frost_body
 
 Effect maliang_frost_bodyShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1260,7 +1260,7 @@ Effect maliang_ember_body
 
 Effect maliang_ember_bodyShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1291,7 +1291,7 @@ Effect maliang_relief_pom
 
 Effect maliang_relief_pomShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1306,7 +1306,7 @@ Effect maliang_court_hex_pbr
 
 Effect maliang_court_hex_pbrShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -1336,7 +1336,7 @@ Effect maliang_ink_outline
 
 Effect maliang_ink_outlineShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1454,7 +1454,7 @@ Effect maliang_wet_bronze
 
 Effect maliang_wet_bronzeShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1469,7 +1469,7 @@ Effect maliang_wet_silk
 
 Effect maliang_wet_silkShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1484,7 +1484,7 @@ Effect maliang_court_masonry_aa
 
 Effect maliang_court_masonry_aaShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -1508,7 +1508,7 @@ Effect maliang_porcelain_ge
 
 Effect maliang_porcelain_geShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1523,7 +1523,7 @@ Effect maliang_yohen_tenmoku
 
 Effect maliang_yohen_tenmokuShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1539,7 +1539,7 @@ Effect maliang_lantern_thin
 
 Effect maliang_lantern_thinShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1554,7 +1554,7 @@ Effect maliang_guofeng_ink
 
 Effect maliang_guofeng_inkShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1569,7 +1569,7 @@ Effect maliang_cel_toon
 
 Effect maliang_cel_toonShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1586,10 +1586,10 @@ Effect maliang_cel_hair
 
 Effect maliang_cel_hairShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
-	PixelShader = "PixelPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow_clip"
+	PixelShader = "PS_maliang_shadow_clip"
 	RasterizerState = "maliang_shadow_rs"
-	Defines = { "PDX_MESH_BLENDSHAPES" }
+	Defines = { "MALIANG_SHADOW_ALPHA" "MALIANG_HAIR" "PDX_MESH_BLENDSHAPES" }
 }
 
 Effect maliang_snow_armor
@@ -1601,7 +1601,7 @@ Effect maliang_snow_armor
 
 Effect maliang_snow_armorShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1616,7 +1616,7 @@ Effect maliang_dust_statue
 
 Effect maliang_dust_statueShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -1647,7 +1647,7 @@ Effect maliang_woodblock_print
 
 Effect maliang_woodblock_printShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1662,7 +1662,7 @@ Effect maliang_crisp_heraldry
 
 Effect maliang_crisp_heraldryShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1677,7 +1677,7 @@ Effect maliang_flow_silk
 
 Effect maliang_flow_silkShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1693,7 +1693,7 @@ Effect maliang_hex_shield
 
 Effect maliang_hex_shieldShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -1709,7 +1709,7 @@ Effect maliang_holo_glitch
 
 Effect maliang_holo_glitchShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -1773,7 +1773,7 @@ Effect maliang_vfx_liquid_vessel
 
 Effect maliang_vfx_liquid_vesselShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -1790,7 +1790,7 @@ Effect maliang_vfx_interior_room
 
 Effect maliang_vfx_interior_roomShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -1807,7 +1807,7 @@ Effect maliang_vfx_gem_fire
 
 Effect maliang_vfx_gem_fireShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -1824,7 +1824,7 @@ Effect maliang_vfx_pocket_universe
 
 Effect maliang_vfx_pocket_universeShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" }
@@ -1946,7 +1946,7 @@ Effect maliang_velvet
 
 Effect maliang_velvetShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }
@@ -1963,10 +1963,10 @@ Effect maliang_feather_irid
 
 Effect maliang_feather_iridShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
-	PixelShader = "PixelPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow_clip"
+	PixelShader = "PS_maliang_shadow_clip"
 	RasterizerState = "maliang_shadow_rs"
-	Defines = { "PDX_MESH_BLENDSHAPES" }
+	Defines = { "MALIANG_SHADOW_ALPHA" "MALIANG_FEATHER" "PDX_MESH_BLENDSHAPES" }
 }
 
 Effect maliang_teeth
@@ -1978,7 +1978,7 @@ Effect maliang_teeth
 
 Effect maliang_teethShadow
 {
-	VertexShader = "VertexPdxMeshStandardShadow"
+	VertexShader = "VS_maliang_shadow"
 	PixelShader = "PixelPdxMeshStandardShadow"
 	RasterizerState = "maliang_shadow_rs"
 	Defines = { "PDXMESH_DISABLE_DITHERED_OPACITY" "PDX_MESH_BLENDSHAPES" }

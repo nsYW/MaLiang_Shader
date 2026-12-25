@@ -21,7 +21,7 @@ Drop any preset `.shader` straight into your mod's `gfx/FX/` folder (`loading_sc
 
 ## Fast-Compile Modular Shaders (`presets/modules/`)
 
-When a mod only needs a subset of MaLiang's 229 Effects, install modular shaders instead of monolithic `maliang.shader` to dramatically cut cold-start and barbershop shader compilation time (never place both `maliang.shader` and `presets/modules/*.shader` in the same `gfx/FX/` folder):
+When a mod only needs a subset of MaLiang's 229 Effects, install modular shaders instead of monolithic `maliang.shader` to reduce the number of Effects compiled at startup (never place both `maliang.shader` and `presets/modules/*.shader` in the same `gfx/FX/` folder):
 
 | Module | File | Includes | Contents |
 | --- | --- | ---: | --- |
@@ -33,6 +33,8 @@ When a mod only needs a subset of MaLiang's 229 Effects, install modular shaders
 ```bash
 python tools/maliang.py install --mod "path/to/your_mod" --engine ck3 --modules pbr,volumetric
 ```
+
+Keep the monolithic install for assets that explicitly name `maliang.shader`, or adjust their `shader_file` paths to the selected modules. Check the result with `python tools/maliang.py check-mod "path/to/your_mod" --engine ck3`. For shared shaders add `--dependency "path/to/shared_mod"`.
 
 ## Compose Your Own via CLI
 

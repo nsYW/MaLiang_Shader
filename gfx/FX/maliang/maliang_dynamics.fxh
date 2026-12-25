@@ -91,7 +91,7 @@ VertexShader =
 				float2 VatDim;
 				PdxTex2DSize( DiffuseMap, VatDim );
 				float vatW = max( VatDim.x, 1.0f );
-				float vatH = max( VatDim.y, 2.0f );
+				float vatH = max( VatDim.y, 1.0f );
 				float uSnap = ( clamp( floor( saturate( UV1In.x ) * vatW ), 0.0f, vatW - 1.0f ) + 0.5f ) / vatW;
 				#ifdef MALIANG_VAT_DUAL_ROW
 					float nFrames = max( floor( vatH * 0.5f ), 1.0f );
@@ -107,9 +107,14 @@ VertexShader =
 					float4 d1 = PdxTex2DLod0( DiffuseMap, float2( uSnap, vDisp1 ) );
 					float4 n0 = PdxTex2DLod0( DiffuseMap, float2( uSnap, vNrm0 ) );
 					float4 n1 = PdxTex2DLod0( DiffuseMap, float2( uSnap, vNrm1 ) );
-					float3 VatDisp = lerp( d0.xyz, d1.xyz, ff ) * ML_CFG_VAT_AMP;
-					Pos += VatDisp;
-					Nrm = MaliangSafeNormalize( lerp( n0.xyz, n1.xyz, ff ), Nrm );
+					float3 VatDisp = lerp( d0.xyz, d1.xyz, ff );
+					float3 VatN = lerp( n0.xyz, n1.xyz, ff );
+					#ifndef MALIANG_VAT_HDR
+						VatDisp = VatDisp * 2.0f - vec3( 1.0f );
+						VatN = VatN * 2.0f - vec3( 1.0f );
+					#endif
+					Pos += VatDisp * ML_CFG_VAT_AMP;
+					Nrm = MaliangSafeNormalize( VatN, Nrm );
 					Tan = MaliangSafeNormalize( Tan - Nrm * dot( Tan, Nrm ), Tan );
 				#else
 					float fCont = frac( Tv / vatH + InstPhV ) * vatH;
@@ -308,6 +313,38 @@ VertexShader =
 			PosOut = float3( cA * R, Y_orb + sT * TiltAmp + sY * BobAmp, sA * R );
 			VelOut = float3( dR * cA - R * Omega * sA, Omega * cT * TiltAmp + wy * cY * BobAmp, dR * sA + R * Omega * cA );
 		}
+
+		float4 MaliangDeformStandard(
+			VS_INPUT_PDXMESHSTANDARD Input,
+			out float4x4 WorldMatrix,
+			out float3 Nrm,
+			out float3 Tan,
+			out float2 UV1In,
+			out float HandSign )
+		{
+			VS_INPUT_PDXMESH In = PdxMeshConvertInput( Input );
+			WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
+
+			float3 Pos = In.Position.xyz;
+			Nrm = In.Normal;
+			Tan = In.Tangent.xyz;
+
+			#ifdef PDX_MESH_BLENDSHAPES
+				ApplyBlendShapes( Pos, Nrm, Tan, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
+			#endif
+
+			MaliangSkinExactLBS( In, Input.InstanceIndices.x, Pos, Nrm, Tan );
+
+			#ifdef PDX_MESH_UV1
+				UV1In = MaliangRecoverUV1( Input.UV1, Input.UV0 );
+			#else
+				UV1In = vec2( 0.0f );
+			#endif
+
+			HandSign = ( In.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
+			MaliangApplyMicroMotion( UV1In, Input.UV0, WorldMatrix, HandSign, Pos, Nrm, Tan );
+			return mul( WorldMatrix, float4( Pos, 1.0f ) );
+		}
 	]]
 
 	MainCode VS_maliang_standard
@@ -318,29 +355,11 @@ VertexShader =
 		[[
 			PDX_MAIN
 			{
-				VS_INPUT_PDXMESH In = PdxMeshConvertInput( Input );
-				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
-
-				float3 Pos = In.Position.xyz;
-				float3 Nrm = In.Normal;
-				float3 Tan = In.Tangent.xyz;
-
-				#ifdef PDX_MESH_BLENDSHAPES
-					ApplyBlendShapes( Pos, Nrm, Tan, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
-				#endif
-
-				MaliangSkinExactLBS( In, Input.InstanceIndices.x, Pos, Nrm, Tan );
-
-				#ifdef PDX_MESH_UV1
-					float2 UV1In = MaliangRecoverUV1( Input.UV1, Input.UV0 );
-				#else
-					float2 UV1In = vec2( 0.0f );
-				#endif
-
-				float HandSign = ( In.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
-				MaliangApplyMicroMotion( UV1In, Input.UV0, WorldMatrix, HandSign, Pos, Nrm, Tan );
-
-				float4 WorldPos = mul( WorldMatrix, float4( Pos, 1.0f ) );
+				float4x4 WorldMatrix;
+				float3 Nrm, Tan;
+				float2 UV1In;
+				float HandSign;
+				float4 WorldPos = MaliangDeformStandard( Input, WorldMatrix, Nrm, Tan, UV1In, HandSign );
 				float3x3 W3 = CastTo3x3( WorldMatrix );
 				float3 WN = MaliangTransformNormalWorld( WorldMatrix, Nrm );
 				float3 WT = MaliangSafeNormalize( mul( W3, Tan ), float3( 1.0f, 0.0f, 0.0f ) );
@@ -378,34 +397,13 @@ VertexShader =
 		[[
 			PDX_MAIN
 			{
-				VS_INPUT_PDXMESH In = PdxMeshConvertInput( Input );
-				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
-				float3 Pos = In.Position.xyz;
-				float3 Nrm = In.Normal;
-				float3 Tan = In.Tangent.xyz;
-
-				#if defined( MALIANG_CLOTH_DYN ) || defined( MALIANG_SHATTER_FX ) || defined( MALIANG_DQS_SKIN )
-					#ifdef PDX_MESH_BLENDSHAPES
-						ApplyBlendShapes( Pos, Nrm, Tan, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
-					#endif
-					MaliangSkinExactLBS( In, Input.InstanceIndices.x, Pos, Nrm, Tan );
-				#else
-					#ifdef PDX_MESH_BLENDSHAPES
-						ApplyBlendShapesPositionOnly( Pos, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
-					#endif
-					MaliangSkinPosOnly( In, Input.InstanceIndices.x, Pos );
-				#endif
-
-				#ifdef PDX_MESH_UV1
-					float2 UV1In = MaliangRecoverUV1( Input.UV1, Input.UV0 );
-				#else
-					float2 UV1In = vec2( 0.0f );
-				#endif
-				float HandSignS = ( In.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
-				MaliangApplyMicroMotion( UV1In, Input.UV0, WorldMatrix, HandSignS, Pos, Nrm, Tan );
-
+				float4x4 WorldMatrix;
+				float3 Nrm, Tan;
+				float2 UV1In;
+				float HandSign;
+				float4 WorldPos = MaliangDeformStandard( Input, WorldMatrix, Nrm, Tan, UV1In, HandSign );
 				VS_OUTPUT_PDXMESHSHADOWSTANDARD Out;
-				Out.Position = FixProjectionAndMul( ViewProjectionMatrix, mul( WorldMatrix, float4( Pos, 1.0f ) ) );
+				Out.Position = FixProjectionAndMul( ViewProjectionMatrix, WorldPos );
 				Out.UV_InstanceIndex.xy = Input.UV0;
 				Out.UV_InstanceIndex.z = float( Input.InstanceIndices.y );
 				return Out;
@@ -421,32 +419,14 @@ VertexShader =
 		[[
 			PDX_MAIN
 			{
-				VS_INPUT_PDXMESH In = PdxMeshConvertInput( Input );
-				float4x4 WorldMatrix = PdxMeshGetWorldMatrix( Input.InstanceIndices.y );
-				float3 Pos = In.Position.xyz;
-				float3 Nrm = In.Normal;
-				float3 Tan = In.Tangent.xyz;
-				#if defined( MALIANG_CLOTH_DYN ) || defined( MALIANG_SHATTER_FX ) || defined( MALIANG_DQS_SKIN )
-					#ifdef PDX_MESH_BLENDSHAPES
-						ApplyBlendShapes( Pos, Nrm, Tan, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
-					#endif
-					MaliangSkinExactLBS( In, Input.InstanceIndices.x, Pos, Nrm, Tan );
-				#else
-					#ifdef PDX_MESH_BLENDSHAPES
-						ApplyBlendShapesPositionOnly( Pos, In.BlendShapeInstanceIndex, In.ObjectInstanceIndex, In.VertexID );
-					#endif
-					MaliangSkinPosOnly( In, Input.InstanceIndices.x, Pos );
-				#endif
-				#ifdef PDX_MESH_UV1
-					float2 UV1In = MaliangRecoverUV1( Input.UV1, Input.UV0 );
-				#else
-					float2 UV1In = vec2( 0.0f );
-				#endif
-				float HandSignS = ( In.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
-				MaliangApplyMicroMotion( UV1In, Input.UV0, WorldMatrix, HandSignS, Pos, Nrm, Tan );
-				float4 WorldPos = mul( WorldMatrix, float4( Pos, 1.0f ) );
+				float4x4 WorldMatrix;
+				float3 Nrm, Tan;
+				float2 UV1In;
+				float HandSign;
+				float4 WorldPos = MaliangDeformStandard( Input, WorldMatrix, Nrm, Tan, UV1In, HandSign );
 				VS_OUTPUT_MALIANG Out;
-				Out.WorldSpacePos = WorldPos.xyz;
+				float invW33 = 1.0f / max( abs( GetMatrixData( WorldMatrix, 3, 3 ) ), 1e-6f );
+				Out.WorldSpacePos = WorldPos.xyz * invW33;
 				Out.Position = FixProjectionAndMul( ViewProjectionMatrix, WorldPos );
 				Out.Normal = float3( 0.0f, 1.0f, 0.0f );
 				Out.Tangent = float3( 1.0f, 0.0f, 0.0f );
@@ -482,13 +462,8 @@ VertexShader =
 				float bsA = max( ML_CFG_BODY_SCALE, 0.25f );
 				float3 LP = Input.Position.xyz;
 				float3 LN = Input.Normal.xyz;
-				#ifdef PDX_MESH_TANGENTS
-					float3 LT = Input.Tangent.xyz;
-					float HandSignA = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
-				#else
-					float3 LT = ( abs( LN.y ) < 0.99f ) ? MaliangSafeNormalize( cross( float3( 0.0f, 1.0f, 0.0f ), LN ), float3( 1.0f, 0.0f, 0.0f ) ) : float3( 1.0f, 0.0f, 0.0f );
-					float HandSignA = 1.0f;
-				#endif
+				float3 LT = MaliangVertexTangent( LN, Input.Tangent.xyz );
+				float HandSignA = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
 				float2 UV2Out = float2( 1.0f, UV1In.x );
 
 				#ifdef MALIANG_VS_ARMILLARY
@@ -692,13 +667,8 @@ VertexShader =
 				float bsA = max( ML_CFG_BODY_SCALE, 0.25f );
 				float3 LP = Input.Position.xyz;
 				float3 LN = Input.Normal.xyz;
-				#ifdef PDX_MESH_TANGENTS
-					float3 LT = Input.Tangent.xyz;
-					float HandSignA = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
-				#else
-					float3 LT = float3( 1.0f, 0.0f, 0.0f );
-					float HandSignA = 1.0f;
-				#endif
+				float3 LT = MaliangVertexTangent( LN, Input.Tangent.xyz );
+				float HandSignA = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
 
 				#ifdef MALIANG_VS_ARMILLARY
 					float PivotY = 94.0f * bsA;
@@ -898,13 +868,8 @@ VertexShader =
 
 					float3 LP = Input.Position.xyz;
 					float3 LN = MaliangSafeNormalize( Input.Normal.xyz, float3( 0.0f, 1.0f, 0.0f ) );
-					#ifdef PDX_MESH_TANGENTS
-						float3 LT = MaliangSafeNormalize( Input.Tangent.xyz, float3( 1.0f, 0.0f, 0.0f ) );
-						float HandSignR = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
-					#else
-						float3 LT = ( abs( LN.y ) < 0.99f ) ? MaliangSafeNormalize( cross( float3( 0.0f, 1.0f, 0.0f ), LN ), float3( 1.0f, 0.0f, 0.0f ) ) : float3( 1.0f, 0.0f, 0.0f );
-						float HandSignR = 1.0f;
-					#endif
+					float3 LT = MaliangVertexTangent( LN, Input.Tangent.xyz );
+					float HandSignR = ( Input.Tangent.w < 0.0f ) ? -1.0f : 1.0f;
 					float Env = sin( Input.UV0.x * 3.14159265f );
 					float dEnv = 3.14159265f * cos( Input.UV0.x * 3.14159265f );
 					float Ph1 = Input.UV0.x * 6.2831853f - T * WaveSpeed + UV1In.x * 4.0f;
@@ -1074,11 +1039,7 @@ VertexShader =
 				float T = MaliangTime() * ML_CFG_GLOBAL_SPEED;
 				float3 LP = Input.Position.xyz;
 				float3 LN = MaliangSafeNormalize( Input.Normal.xyz, float3( 0.0f, 1.0f, 0.0f ) );
-				#ifdef PDX_MESH_TANGENTS
-					float3 LT = MaliangSafeNormalize( Input.Tangent.xyz, float3( 1.0f, 0.0f, 0.0f ) );
-				#else
-					float3 LT = ( abs( LN.y ) < 0.99f ) ? MaliangSafeNormalize( cross( float3( 0.0f, 1.0f, 0.0f ), LN ), float3( 1.0f, 0.0f, 0.0f ) ) : float3( 1.0f, 0.0f, 0.0f );
-				#endif
+				float3 LT = MaliangVertexTangent( LN, Input.Tangent.xyz );
 
 				float2 Q = Input.UV0 * 6.2831853f;
 				float w1 = sin( Q.x * 2.0f + Q.y * 1.0f - T * 1.35f );

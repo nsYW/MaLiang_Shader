@@ -1,0 +1,4 @@
+ConstantBuffer( MockSharedconstants )
+{
+	float GlobalTime;
+};

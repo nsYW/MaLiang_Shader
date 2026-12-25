@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 MaLiang Offline Vertex Animation Texture (VAT) & 8+8-Bit UV Packer
-Bridges offline cloth/fracture vertex simulations into 120 FPS Clausewitz Vertex Shaders
+Bridges offline cloth/fracture vertex simulations into Clausewitz vertex shaders
 (`MALIANG_VAT_DEFORM` / `maliang_vfx_vat_cloth`) with ZERO Compute Shaders at runtime.
 
 Outputs:
-  - Uncompressed RGBA8 (BGRA8) or RGBA16F (.dds) VAT texture (width = vertex count, height = frame count)
-  - Matching .glb (glTF 2.0) or .obj mesh with UV1.x = vertex VAT lookup coordinate and
+  - Uncompressed RGBA8 (BGRA8) or RGBA16F (.dds) VAT texture (width = vertex count, height = frame count or twice that with normals)
+  - Matching .mesh, .glb (glTF 2.0) or .obj mesh with UV1.x = vertex VAT lookup coordinate and
     UV1.y = 8+8-bit quantized (tint_weight, phase/stiffness) compatible with `MaliangUnpackQuant8x2`.
 """
 
@@ -44,22 +44,6 @@ def pack_quant_8x2(hi: float, lo: float) -> float:
     return (h * 256 + l) / 65535.0
 
 
-def _float_to_half(val: float) -> int:
-    """IEEE-754 binary32 -> binary16 encoder (stdlib only)."""
-    bits = struct.unpack("<I", struct.pack("<f", val))[0]
-    sign = (bits >> 16) & 0x8000
-    exp = ((bits >> 23) & 0xFF) - 127 + 15
-    mant = bits & 0x007FFFFF
-    if exp <= 0:
-        if exp < -10:
-            return sign
-        mant = (mant | 0x00800000) >> (1 - exp)
-        return sign | ((mant + 0x00001000) >> 13)
-    if exp >= 31:
-        return sign | 0x7C00
-    return sign | (exp << 10) | ((mant + 0x00001000) >> 13)
-
-
 def _natural_key(path: str | Path) -> list:
     return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", str(path))]
 
@@ -86,21 +70,8 @@ def compute_vertex_normals(
 
 
 def read_obj_positions(path: Path) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]]]:
-    verts: list[tuple[float, float, float]] = []
-    tris: list[tuple[int, int, int]] = []
-    for raw in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-        s = raw.strip()
-        if s.startswith("v "):
-            p = s.split()
-            verts.append((float(p[1]), float(p[2]), float(p[3])))
-        elif s.startswith("f "):
-            idx = []
-            for tok in s.split()[1:]:
-                vi = int(tok.split("/")[0])
-                idx.append((len(verts) + vi) if vi < 0 else (vi - 1))
-            for k in range(1, len(idx) - 1):
-                tris.append((idx[0], idx[k], idx[k + 1]))
-    return verts, tris
+    verts, _, _, faces = packer.load_obj_geometry(path)
+    return verts, [tuple(corner[0] for corner in face) for face in faces]
 
 
 def write_vat_dds(
@@ -110,18 +81,30 @@ def write_vat_dds(
     frames_normals: list[list[tuple[float, float, float]]] | None = None,
 ) -> tuple[float, int, int]:
     """Write displacement frames [frame][vert] = (dx, dy, dz) (and optional interleaved normals) into DDS VAT."""
+    if not frames_disp or not frames_disp[0]:
+        raise ValueError("VAT requires at least one frame and one vertex.")
     n_frames = len(frames_disp)
     n_verts = len(frames_disp[0])
     dual_row = frames_normals is not None
+    if dual_row and len(frames_normals) != n_frames:
+        raise ValueError("VAT displacement and normal frame counts differ.")
     tex_h = n_frames * 2 if dual_row else n_frames
     if n_verts > 16384 or tex_h > 16384:
         raise ValueError(f"VAT texture size {n_verts}x{tex_h} exceeds GPU 2D texture limit 16384.")
     max_abs = 1e-5
-    for fr in frames_disp:
+    for fi, fr in enumerate(frames_disp):
         if len(fr) != n_verts:
             raise ValueError(f"Frame vertex count mismatch: expected {n_verts}, got {len(fr)}")
         for dx, dy, dz in fr:
+            if not (math.isfinite(dx) and math.isfinite(dy) and math.isfinite(dz)):
+                raise ValueError(f"Non-finite displacement in frame {fi}.")
             max_abs = max(max_abs, abs(dx), abs(dy), abs(dz))
+        if dual_row:
+            if len(frames_normals[fi]) != n_verts:
+                raise ValueError(f"Normal vertex count mismatch in frame {fi}.")
+            for normal in frames_normals[fi]:
+                if len(normal) != 3 or not all(math.isfinite(x) and -1.0 <= x <= 1.0 for x in normal):
+                    raise ValueError(f"Invalid normal in frame {fi}.")
 
     inv_amp = 1.0 / max_abs
     flags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PITCH | DDSD_PIXELFORMAT | DDSD_MIPMAPCOUNT
@@ -138,23 +121,11 @@ def write_vat_dds(
         off = 0
         for fi, fr in enumerate(frames_disp):
             for dx, dy, dz in fr:
-                struct.pack_into(
-                    "<4H", pix, off,
-                    _float_to_half(dx * inv_amp),
-                    _float_to_half(dy * inv_amp),
-                    _float_to_half(dz * inv_amp),
-                    _float_to_half(1.0),
-                )
+                struct.pack_into("<4e", pix, off, dx * inv_amp, dy * inv_amp, dz * inv_amp, 1.0)
                 off += 8
             if dual_row:
                 for nx, ny, nz in frames_normals[fi]:
-                    struct.pack_into(
-                        "<4H", pix, off,
-                        _float_to_half(nx),
-                        _float_to_half(ny),
-                        _float_to_half(nz),
-                        _float_to_half(1.0),
-                    )
+                    struct.pack_into("<4e", pix, off, nx, ny, nz, 1.0)
                     off += 8
     else:
         pitch = n_verts * 4
@@ -199,27 +170,26 @@ def bake_obj_sequence(
     out_mesh: Path | None = None,
     hdr16f: bool = False,
     dual_row: bool = False,
+    shader: str = "maliang_vfx_vat_cloth",
 ) -> tuple[float, int, int]:
     """Bake a sequence of matching-topology OBJ frames into VAT DDS + UV1-packed .mesh/.glb/.obj."""
     if len(obj_paths) < 2:
         raise ValueError("Need at least 2 OBJ frames to bake a VAT sequence.")
-    raw_v0, raw_vt0, raw_vn0, faces_raw0 = packer.load_obj_geometry(obj_paths[0])
-    rest_v, tris = read_obj_positions(obj_paths[0])
+    rest_v, raw_vt0, raw_vn0, faces_raw0 = packer.load_obj_geometry(obj_paths[0])
     n_verts = len(rest_v)
-
-    uv0_by_v: dict[int, tuple[float, float]] = {}
-    vn_by_v: dict[int, tuple[float, float, float]] = {}
-    for tri in faces_raw0:
-        for vi, ti, ni in tri:
-            if vi not in uv0_by_v and 0 <= ti < len(raw_vt0):
-                uv0_by_v[vi] = raw_vt0[ti]
-            if vi not in vn_by_v and 0 <= ni < len(raw_vn0):
-                vn_by_v[vi] = raw_vn0[ni]
+    tris = [tuple(corner[0] for corner in face) for face in faces_raw0]
+    if not tris or any(i < 0 or i >= n_verts for tri in tris for i in tri):
+        raise ValueError(f"Invalid or missing rest-mesh faces in {obj_paths[0]}.")
+    if any(ti < -1 or ti >= len(raw_vt0) or ni < -1 or ni >= len(raw_vn0)
+           for tri in faces_raw0 for _, ti, ni in tri):
+        raise ValueError("Invalid rest-mesh UV or normal index.")
 
     frames_disp: list[list[tuple[float, float, float]]] = []
     frames_nrm: list[list[tuple[float, float, float]]] = []
-    for p in obj_paths:
-        fv, _ = read_obj_positions(p)
+    for fi, p in enumerate(obj_paths):
+        fv, faces = read_obj_positions(p) if fi else (rest_v, tris)
+        if faces and faces != tris:
+            raise ValueError(f"Face topology or vertex order changed in {p}.")
         if len(fv) != n_verts:
             raise ValueError(f"{p} has {len(fv)} vertices, expected {n_verts}")
         frames_disp.append([(fv[i][0] - rest_v[i][0], fv[i][1] - rest_v[i][1], fv[i][2] - rest_v[i][2]) for i in range(n_verts)])
@@ -234,24 +204,27 @@ def bake_obj_sequence(
         fallback_n = compute_vertex_normals(rest_v, tris)
         uv0s: list[tuple[float, float]] = []
         uv1s: list[tuple[float, float]] = []
-        normals = [vn_by_v.get(i, fallback_n[i]) for i in range(n_verts)]
-        for i, (_vx, vy, _vz) in enumerate(rest_v):
+        # Keep UV seams and hard edges without changing the source index used to fetch VAT.
+        corners = list(dict.fromkeys(corner for tri in faces_raw0 for corner in tri))
+        indices = {corner: i for i, corner in enumerate(corners, 1)}
+        faces_1based = [tuple(indices[corner] for corner in tri) for tri in faces_raw0]
+        verts = [rest_v[i] for i, _, _ in corners]
+        normals = [raw_vn0[ni] if ni >= 0 else fallback_n[i] for i, _, ni in corners]
+        for i, ti, _ in corners:
             vat_u = (i + 0.5) / n_verts
-            tint_w = (vy - y_min) / y_span
-            uv0 = uv0_by_v.get(i, (vat_u, tint_w))
-            uv1 = (vat_u, pack_quant_8x2(tint_w, 0.5))
+            tint_w = (rest_v[i][1] - y_min) / y_span
+            uv0 = raw_vt0[ti] if ti >= 0 else (vat_u, tint_w)
             uv0s.append(uv0)
-            uv1s.append((uv1[0] + (uv0[0] - 0.5) * 0.02, uv1[1] + (uv0[1] - 0.5) * 0.02))
-        faces_1based = [(a + 1, b + 1, c + 1) for a, b, c in tris]
-        tangents4 = packer.compute_uv_tangents(rest_v, uv0s, normals, faces_1based)
+            uv1s.append((vat_u + (uv0[0] - 0.5) * 0.02, pack_quant_8x2(tint_w, 0.5) + (uv0[1] - 0.5) * 0.02))
+        tangents4 = packer.compute_uv_tangents(verts, uv0s, normals, faces_1based)
         ext = out_mesh.suffix.lower()
         if ext == ".mesh":
-            sub = packer.build_pdxmesh_submesh(rest_v, uv0s, uv1s, normals, faces_1based, "maliang_vfx_vat_cloth", tangents4=tangents4, bounds_pad=max_amp)
+            sub = packer.build_pdxmesh_submesh(verts, uv0s, uv1s, normals, faces_1based, shader, tangents4=tangents4, bounds_pad=max_amp)
             packer.write_pdxmesh(out_mesh, f"{out_mesh.stem}Shape", [sub])
         elif ext == ".glb":
-            packer.write_glb(out_mesh, [("maliang_vfx_vat_cloth", rest_v, uv0s, uv1s, normals, faces_1based, tangents4)])
+            packer.write_glb(out_mesh, [(shader, verts, uv0s, uv1s, normals, faces_1based, tangents4, None, None, shader)])
         else:
-            packer.write_obj_and_meta(out_mesh, rest_v, uv0s, uv1s, normals, faces_1based, tangents4, {"vat_amp": max_amp, "vat_frames": len(obj_paths), "vat_dual_row": dual_row})
+            packer.write_obj_and_meta(out_mesh, verts, uv0s, uv1s, normals, faces_1based, tangents4, {"shader": shader, "vat_hdr": hdr16f, "vat_amp": max_amp, "vat_frames": len(obj_paths), "vat_dual_row": dual_row})
     return max_amp, w, h
 
 
@@ -262,8 +235,11 @@ def generate_demo_cloth_vat(
     rows: int = 16,
     n_frames: int = 48,
     hdr16f: bool = False,
+    shader: str = "maliang_vfx_vat_cloth",
 ) -> tuple[float, int, int]:
     """Generate a seamless looping simulated silk-banner VAT + GLB (zero external deps)."""
+    if min(rows, cols, n_frames) < 2:
+        raise ValueError("Demo requires at least two rows, columns and frames.")
     rest_v: list[tuple[float, float, float]] = []
     tris: list[tuple[int, int, int]] = []
     for r in range(rows):
@@ -311,7 +287,7 @@ def generate_demo_cloth_vat(
         uv0s.append(uv0)
         uv1s.append((uv1[0] + (uv0[0] - 0.5) * 0.02, uv1[1] + (uv0[1] - 0.5) * 0.02))
     faces_1based = [(a + 1, b + 1, c + 1) for a, b, c in tris]
-    packer.write_glb(out_glb, [("maliang_vfx_vat_cloth", rest_v, uv0s, uv1s, normals, faces_1based, tangents4)])
+    packer.write_glb(out_glb, [(shader, rest_v, uv0s, uv1s, normals, faces_1based, tangents4, None, None, shader)])
     return max_amp, w, h
 
 
@@ -331,23 +307,60 @@ def main() -> int:
     p_demo.add_argument("--out-glb", required=True, help="Output UV1-packed .glb mesh path")
     p_demo.add_argument("--hdr16f", action="store_true", help="Write RGBA16F HDR VAT")
 
+    for command in (p_seq, p_demo):
+        command.add_argument("--out-shader", type=Path, help="Generate matching Effect and Shadow (Effect name defaults to file stem)")
+        command.add_argument("--effect", help="Custom Effect name for --out-shader")
+        command.add_argument("--fps", type=float, help="VAT playback rate, frames per unit of shader time")
+
     sub.add_parser("self-test", help="Verify 8+8-bit packing, RGBA8/RGBA16F DDS VAT baking, and .mesh/GLB export")
 
     ns = ap.parse_args()
-    if ns.cmd == "bake-seq":
-        paths = [Path(p) for p in sorted(glob.glob(ns.pattern), key=_natural_key)]
-        amp, w, h = bake_obj_sequence(paths, Path(ns.out_dds), Path(ns.out_mesh) if ns.out_mesh else None, hdr16f=ns.hdr16f, dual_row=ns.dual_row)
-        extra_defs = ['"MALIANG_VAT_DEFORM"', '"MALIANG_VAT_PBR"', f'"ML_OV_VAT_AMP {amp:.3f}f"']
+    if ns.cmd in ("bake-seq", "demo-cloth"):
+        if ns.effect and not ns.out_shader:
+            ap.error("--effect requires --out-shader")
+        if ns.fps is not None and (not math.isfinite(ns.fps) or ns.fps <= 0):
+            ap.error("--fps must be finite and positive")
+        shader = "maliang_vfx_vat_cloth"
+        if ns.out_shader:
+            shader = ns.effect or ns.out_shader.stem
+            if ns.out_shader.suffix.lower() != ".shader" or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", shader):
+                ap.error("Use a .shader path and a valid Effect identifier, e.g. --effect fx_banner")
+            if shader == "maliang_vfx_vat_cloth":
+                ap.error("Use a unique Effect name to avoid overriding the built-in VAT Effect")
+        dual = getattr(ns, "dual_row", False)
+        dds = Path(ns.out_dds)
+        mesh = ns.out_mesh if ns.cmd == "bake-seq" else ns.out_glb
+        formats = (".mesh", ".glb", ".obj") if ns.cmd == "bake-seq" else (".glb",)
+        if dds.suffix.lower() != ".dds" or (mesh and Path(mesh).suffix.lower() not in formats):
+            ap.error("Use .dds for the texture and a supported mesh extension")
+        try:
+            if ns.cmd == "bake-seq":
+                paths = [Path(p) for p in sorted(glob.glob(ns.pattern), key=_natural_key)]
+                if mesh and Path(mesh).resolve() in {p.resolve() for p in paths}:
+                    ap.error("Output mesh would overwrite an input frame")
+                amp, w, h = bake_obj_sequence(paths, dds, Path(mesh) if mesh else None, ns.hdr16f, dual, shader)
+            else:
+                amp, w, h = generate_demo_cloth_vat(dds, Path(mesh), hdr16f=ns.hdr16f, shader=shader)
+        except (OSError, ValueError) as exc:
+            ap.error(str(exc))
+        overrides = [f"ML_OV_VAT_AMP {float(amp)}f"]
+        if ns.fps is not None:
+            overrides.append(f"ML_OV_VAT_FPS {ns.fps}f")
         if ns.hdr16f:
-            extra_defs.append('"MALIANG_VAT_HDR"')
-        if ns.dual_row:
-            extra_defs.append('"MALIANG_VAT_DUAL_ROW"')
-        print(f"Baked VAT {ns.out_dds} ({w} verts x {h} rows, frames={len(paths)}, fmt={'RGBA16F' if ns.hdr16f else 'RGBA8'}, dual_row={ns.dual_row})")
-        print("Defines snippet: Defines = { " + " ".join(extra_defs) + " }")
-        return 0
-    if ns.cmd == "demo-cloth":
-        amp, w, h = generate_demo_cloth_vat(Path(ns.out_dds), Path(ns.out_glb), hdr16f=ns.hdr16f)
-        print(f"Generated demo VAT {ns.out_dds} + {ns.out_glb} ({w} verts x {h} frames, ML_OV_VAT_AMP={amp:.3f}f)")
+            overrides.append("MALIANG_VAT_HDR")
+        if dual:
+            overrides.append("MALIANG_VAT_DUAL_ROW")
+        print(f"Baked VAT {dds} ({w} verts x {h} rows, frames={h // (2 if dual else 1)}, "
+              f"fmt={'RGBA16F' if ns.hdr16f else 'RGBA8'}, dual_row={dual})")
+        if ns.out_shader:
+            import maliang
+            args = ["new", shader, "--from", "vat_cloth", "-o", str(ns.out_shader)]
+            for flag in overrides:
+                args.extend(["--define", flag])
+            return maliang.cmd_new(maliang.build_parser().parse_args(args))
+        print("Apply these overrides to BOTH the VAT Effect and its Shadow, keeping MALIANG_UV1_EMBED:")
+        print(" ".join(f'"{flag}"' for flag in overrides))
+        print("Use --out-shader fx_banner.shader to generate a matching pair and bind the mesh.")
         return 0
 
     import tempfile
