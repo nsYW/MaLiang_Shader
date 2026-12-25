@@ -79,6 +79,62 @@ class TestMeshRoundTrip(unittest.TestCase):
         self.assertEqual(fields(mesh)["u2"][3][:2], [0.625, 0.875])
         self.assertEqual(fields(fields(mesh)["aabb"])["min"][3][0], -15)
 
+    def test_cloth_uv_after_bounds_preserves_field_order_and_edits(self):
+        cloth = submesh()
+        uv = fields(cloth)["u1"]
+        cloth[2].remove(uv)
+        cloth[2].insert(cloth[2].index(fields(cloth)["boundingsphere"]) + 1, uv)
+        mp.write_pdxmesh(self.src, "cloth", [cloth])
+        self.export()
+        mp.glb_to_pdxmesh(self.glb, self.dst)
+        self.assertEqual(self.src.read_bytes(), self.dst.read_bytes())
+        self.edit_float_attribute("TEXCOORD_1", 0.125, 0.25)
+        mp.glb_to_pdxmesh(self.glb, self.dst)
+        uv[3][:2] = [0.125, 0.25]
+        mp.write_pdxmesh(self.src, "cloth", [cloth])
+        self.assertEqual(self.src.read_bytes(), self.dst.read_bytes())
+
+    def test_legacy_bounds_integer_sfs_and_optional_version(self):
+        for prefix in ("bound", ""):
+            with self.subTest(prefix=prefix):
+                part = submesh()
+                fields(part)["sfs"][2:] = ["i", [1]]
+                box = fields(part)["aabb"]
+                part[2].remove(box)
+                part[2].remove(fields(part)["boundingsphere"])
+                for child in box[2]:
+                    child[1] = prefix + child[1]
+                    # Properties precede nested objects in the PDX stream.
+                    part[2].insert(part[2].index(fields(part)["material"]), child)
+                mp.write_pdxmesh(self.src, "legacy", [part])
+                tree = mp.parse_pdxmesh(self.src.read_bytes())
+                self.src.write_bytes(mp.serialize_pdxmesh(tree[1:]))
+                self.export()
+                mp.glb_to_pdxmesh(self.glb, self.dst)
+                self.assertEqual(self.src.read_bytes(), self.dst.read_bytes())
+                self.edit_float_attribute("POSITION", -23, 0, 0)
+                mp.glb_to_pdxmesh(self.glb, self.dst)
+                new = fields(mp.parse_pdxmesh(self.dst.read_bytes())[0][2][0][2][0])
+                self.assertEqual(new[prefix + "min"][3][0], -23)
+                self.assertNotIn("aabb", new)
+                self.assertNotIn("boundingsphere", new)
+
+    def test_skeleton_between_blend_shape_submeshes(self):
+        layer = submesh()
+        layer[2].remove(fields(layer)["material"])
+        mp.write_pdxmesh(self.src, "clothes_bs", [submesh("cloth"), layer], skeleton_bones=BONES)
+        tree = mp.parse_pdxmesh(self.src.read_bytes())
+        children = tree[1][2][0][2]
+        children.insert(1, children.pop())
+        self.assertEqual([node[1] for node in children], ["mesh", "skeleton", "mesh"])
+        self.src.write_bytes(mp.serialize_pdxmesh(tree))
+        self.export()
+        mp.glb_to_pdxmesh(self.glb, self.dst)
+        self.assertEqual(self.src.read_bytes(), self.dst.read_bytes())
+        mp.glb_to_pdxmesh(self.glb, self.dst, shader="fallback")
+        self.assertIn(b"fallback\0", self.dst.read_bytes())
+        self.assertIn(b"cloth\0", self.dst.read_bytes())
+
     def test_multiple_lods_independent_skins_locators_and_slot_stride(self):
         joints = [(1, 0, 0, 0), (0, 0, 0, 0), (1, 0, 0, 0)]
         first = submesh(skin_joints=joints, skin_weights=[(1, 0, 0, 0)] * 3)

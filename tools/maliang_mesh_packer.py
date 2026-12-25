@@ -279,10 +279,9 @@ def build_pdxmesh_submesh(
     return ["obj", "mesh", children]
 
 
-def _pdx_shape(shape_name: str, submeshes: list[list], skeleton_bones: list[dict] | None, lod: int | None = None) -> list:
+def _pdx_shape(shape_name: str, submeshes: list[list], skeleton_bones: list[dict] | None,
+               lod: int | None = None, skeleton_after: int | None = None) -> list:
     shape_children = list(submeshes)
-    if lod is not None:
-        shape_children.insert(0, ["prop", "lod", "i", [lod]])
     if skeleton_bones:
         skel_nodes = []
         for b in skeleton_bones:
@@ -291,7 +290,10 @@ def _pdx_shape(shape_name: str, submeshes: list[list], skeleton_bones: list[dict
                 b_props.append(["prop", "pa", "i", [int(b["pa"])]])
             b_props.append(["prop", "tx", "f", [float(x) for x in b["tx"][:12]]])
             skel_nodes.append(["obj", str(b["name"]), b_props])
-        shape_children.append(["obj", "skeleton", skel_nodes])
+        offset = skeleton_after if isinstance(skeleton_after, int) and 0 <= skeleton_after <= len(submeshes) else len(submeshes)
+        shape_children.insert(offset, ["obj", "skeleton", skel_nodes])
+    if lod is not None:
+        shape_children.insert(0, ["prop", "lod", "i", [lod]])
     return ["obj", shape_name, shape_children]
 
 
@@ -311,10 +313,9 @@ def _write_pdx_shapes(out_path: Path, shapes: list[list], locators: list[dict] |
             if loc.get("pa"):
                 l_props.append(["prop", "pa", "s", [str(loc["pa"]).encode("utf-8") + b"\x00"]])
             loc_nodes.append(["obj", str(loc["name"]), l_props])
-    tree = [
-        ["prop", "pdxasset", "i", header.get("version", [1, 0])],
-        ["obj", "object", shapes],
-    ]
+    tree = [["obj", "object", shapes]]
+    if not header.get("omit_version"):
+        tree.insert(0, ["prop", "pdxasset", "i", header.get("version", [1, 0])])
     if loc_nodes or header.get("locator", True):
         tree.append(["obj", "locator", loc_nodes])
     out_path.write_bytes(serialize_pdxmesh(tree))
@@ -605,6 +606,8 @@ def write_glb(
         mesh = {"name": shape["name"], "primitives": shape_prims}
         if shapes:
             mesh["extras"] = {"maliang_shape": True, "lod": shape.get("lod")}
+            if "skeleton_after" in shape:
+                mesh["extras"]["skeleton_after"] = shape["skeleton_after"]
         meshes.append(mesh)
         scene_roots.append(len(nodes))
         nodes.append(mesh_node)
@@ -831,6 +834,7 @@ def read_glb(in_glb: Path) -> dict:
             shapes.append({
                 "name": mesh.get("name") or f"Shape{mi}",
                 "lod": ex.get("lod"),
+                "skeleton_after": ex.get("skeleton_after"),
                 "indices": list(range(start, len(parts))),
                 "skeleton": skeletons[skin_index] if skin_index is not None else [],
             })
@@ -924,10 +928,15 @@ def pdxmesh_to_glb(in_mesh: Path, out_glb: Path) -> dict:
                 for name, width in (("p", 3), ("n", 3), ("ta", 4), ("u0", 2), ("u1", 2), ("u2", 2)):
                     if name in props and len(props[name]) != nv * width:
                         raise ValueError(f"Mesh {name} expects {width} components per vertex")
-                pdx = {"absent": [k for k in ("n", "ta", "u0", "u1", "boundingsphere") if k not in props]}
-                for name in ("sfs", "boundingsphere"):
+                pdx = {
+                    "absent": [k for k in ("n", "ta", "u0", "u1", "boundingsphere") if k not in props],
+                    "field_order": [child[1] for child in it[2]],
+                }
+                for name in ("sfs", "boundingsphere", "boundmin", "boundmax", "min", "max"):
                     if name in props:
                         pdx[name] = props[name]
+                if any(c[:3] == ["prop", "sfs", "i"] for c in it[2]):
+                    pdx["integer_sfs"] = True
                 verts = [(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) for i in range(nv)]
                 n_raw = props.get("n")
                 normals = [(n_raw[i * 3], n_raw[i * 3 + 1], n_raw[i * 3 + 2]) for i in range(nv)] if n_raw else [(0.0, 1.0, 0.0)] * nv
@@ -1012,7 +1021,7 @@ def pdxmesh_to_glb(in_mesh: Path, out_glb: Path) -> dict:
                     if "tx" in lp:
                         locators[-1]["tx"] = lp["tx"]
 
-    header = {"locator": False}
+    header = {"locator": False, "omit_version": not any(item[:2] == ["prop", "pdxasset"] for item in tree)}
     for item in tree:
         if item[:2] == ["prop", "pdxasset"]:
             header["version"] = item[3]
@@ -1031,6 +1040,11 @@ def pdxmesh_to_glb(in_mesh: Path, out_glb: Path) -> dict:
                 walk(shape[2], bones)
                 lod = next((n[3][0] for n in shape[2] if n[:2] == ["prop", "lod"]), None)
                 shapes.append({"name": shape[1], "lod": lod, "indices": list(range(start, len(parts))), "skeleton": bones})
+                # Some blend shapes have a skeleton between two mesh nodes.
+                if bones:
+                    nodes = [child[1] for child in shape[2] if child[0] == "obj"]
+                    if nodes[-1] != "skeleton":
+                        shapes[-1]["skeleton_after"] = nodes.index("skeleton")
     if not parts:
         raise ValueError(f"No submeshes found in {in_mesh}")
     write_glb(out_glb, parts, locators=locators, part_metadata=part_metadata, shapes=shapes, pdx_header=header)
@@ -1044,17 +1058,39 @@ def _restore_pdx_fields(submesh: list, pdx: dict, bounds_pad: float) -> None:
     same_positions = pdx.get("position_crc32") == zlib.crc32(
         struct.pack(f"<{len(positions)}f", *positions)
     )
-    if same_positions and not bounds_pad:
+    use_original_bounds = same_positions and not bounds_pad
+    if use_original_bounds:
         if "boundingsphere" in pdx:
             fields["boundingsphere"][3] = pdx["boundingsphere"]
         for field in fields["aabb"][2]:
             if field[1] in pdx.get("aabb", {}):
                 field[3] = pdx["aabb"][field[1]]
+    if "sfs" in fields and pdx.get("integer_sfs"):
+        fields["sfs"][2] = "i"
+    # Older files store the box directly on the mesh instead of under aabb.
+    # Refresh all representations from the new vertices after a geometry edit.
+    bounds = {child[1]: child[3] for child in fields["aabb"][2]}
+    legacy = {"boundmin": "min", "boundmax": "max", "min": "min", "max": "max"}
+    for key, axis in legacy.items():
+        if key in pdx:
+            values = pdx[key] if use_original_bounds else bounds[axis]
+            submesh[2].append(["prop", key, "f", values])
     optional = {"n", "ta", "u0", "u1"}
-    if same_positions and not bounds_pad:
+    if use_original_bounds or any(a in pdx and b in pdx for a, b in (("boundmin", "boundmax"), ("min", "max"))):
         optional.add("boundingsphere")
     absent = optional.intersection(pdx.get("absent", []))
+    order = pdx.get("field_order")
+    if isinstance(order, list) and "aabb" not in order:
+        absent.add("aabb")
     submesh[2] = [f for f in submesh[2] if f[1] not in absent]
+    # Cloth packers may insert UV1 after the bounds. Retain native ordering
+    # for unchanged layouts, but let newly added channels use canonical order.
+    if isinstance(order, list) and all(isinstance(key, str) for key in order):
+        rank = {key: i for i, key in enumerate(order)}
+        if len(order) == len(submesh[2]) and rank.keys() == {f[1] for f in submesh[2]}:
+            submesh[2].sort(key=lambda f: rank[f[1]])
+    # PDX properties following a nested object would belong to that object.
+    submesh[2].sort(key=lambda f: f[0] == "obj")
     if "skin" in fields and "stride" in pdx:
         skin = {f[1]: f for f in fields["skin"][2]}
         stride = pdx["stride"]
@@ -1080,7 +1116,7 @@ def _restore_pdx_fields(submesh: list, pdx: dict, bounds_pad: float) -> None:
 
 
 def glb_to_pdxmesh(
-    in_glb: Path, out_mesh: Path, shader: str = "maliang_silk", shape_name: str | None = None,
+    in_glb: Path, out_mesh: Path, shader: str | None = None, shape_name: str | None = None,
     bounds_pad: float = 0.0, *, override_shader: str | None = None,
 ) -> dict:
     """Use shader as fallback. override_shader replaces the effect in all submeshes."""
@@ -1091,11 +1127,18 @@ def glb_to_pdxmesh(
         _nm, verts, uv0s, uv1s, normals, faces, ta4, sj, sw, sh = part
         pdx = metadata["pdx"]
         effect = override_shader if override_shader is not None else (sh if sh is not None else shader)
+        # Native blend shapes can deliberately omit a material. Keep that
+        # distinction unless the caller or artist explicitly supplies a shader.
+        omit_material = effect is None and "material" not in pdx.get("field_order", ["material"])
+        if effect is None:
+            effect = "maliang_silk"
         submesh = build_pdxmesh_submesh(
             verts, uv0s, uv1s, normals, faces, effect, tangents4=ta4, bounds_pad=bounds_pad,
             skin_joints=sj, skin_weights=sw, material_props=_import_material(pdx.get("material", []), effect),
             uv2s=metadata["uv2"], sfs=pdx.get("sfs"),
         )
+        if omit_material:
+            submesh[2] = [f for f in submesh[2] if f[1] != "material"]
         if pdx:
             _restore_pdx_fields(submesh, pdx, bounds_pad)
         submeshes.append(submesh)
@@ -1106,7 +1149,8 @@ def glb_to_pdxmesh(
     if shape_name and len(groups) > 1:
         raise ValueError("--shape requires a single shape. Omit it to preserve the original LOD names.")
     shapes = [
-        _pdx_shape(shape_name or group["name"], [submeshes[i] for i in group["indices"]], group["skeleton"], group.get("lod"))
+        _pdx_shape(shape_name or group["name"], [submeshes[i] for i in group["indices"]],
+                   group["skeleton"], group.get("lod"), group.get("skeleton_after"))
         for group in groups
     ]
     _write_pdx_shapes(out_mesh, shapes, data["locators"], data["pdx_header"])
@@ -1804,7 +1848,7 @@ def main() -> int:
     p_im.add_argument("input_glb")
     p_im.add_argument("-o", "--out", required=True, help="Output .mesh path")
     shader_options = p_im.add_mutually_exclusive_group()
-    shader_options.add_argument("--shader", default="maliang_silk", help="Fallback Effect for primitives without an embedded shader")
+    shader_options.add_argument("--shader", help="Fallback Effect for missing shaders (default maliang_silk for new meshes, preserve material-free blend shapes)")
     shader_options.add_argument("--override-shader", help="Replace every submesh Effect, keeping all texture paths")
     p_im.add_argument("--shape", help="Override the name of a single Paradox shape (default: preserve embedded name)")
     p_im.add_argument("--bounds-pad", type=float, default=0.0, help="Extra AABB/sphere padding in cm for displaced meshes")
